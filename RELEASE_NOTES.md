@@ -1,3 +1,8 @@
+Mochy Remake 0.18.7 — viền kính dày hơn, cân theo ảnh iOS thật
+
+- Đo lại hai ảnh: viền mép trên/dưới sáng rõ hơn và dày 1pt (trước 0.6pt), ánh loang vào trong ngắn hơn nhưng đậm hơn ở sát mép; hai bên vẫn không có viền.
+- Nút Tìm kiếm tròn và thanh phát nhỏ cùng độ dày.
+
 Mochy Remake 0.18.6 — viền kính loang sáng đúng ảnh iOS thật
 
 - Đo trực tiếp từ ảnh mẫu: nền thanh xám #1F1F1F, viên chọn #0A0A0A phẳng gần kín chiều cao thanh.

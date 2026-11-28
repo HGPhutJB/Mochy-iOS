@@ -44,14 +44,14 @@ final class MiniPlayerView: UIView {
 
         if !Mat.active {
             // Viên thuốc kính như thanh tab: viền sáng ở mép trên và mép dưới.
-            rim.colors = [UIColor(white: 1, alpha: 0.14).cgColor, UIColor(white: 1, alpha: 0.0).cgColor,
-                          UIColor(white: 1, alpha: 0.0).cgColor, UIColor(white: 1, alpha: 0.08).cgColor]
-            rim.locations = [0, 0.3, 0.7, 1]
+            rim.colors = [UIColor(white: 1, alpha: 0.32).cgColor, UIColor(white: 1, alpha: 0.0).cgColor,
+                          UIColor(white: 1, alpha: 0.0).cgColor, UIColor(white: 1, alpha: 0.32).cgColor]
+            rim.locations = [0, 0.22, 0.78, 1]
             rim.startPoint = CGPoint(x: 0.5, y: 0)
             rim.endPoint = CGPoint(x: 0.5, y: 1)
             rimMask.fillColor = UIColor.clear.cgColor
             rimMask.strokeColor = UIColor.black.cgColor
-            rimMask.lineWidth = 0.6
+            rimMask.lineWidth = 1.0
             rim.mask = rimMask
             layer.addSublayer(rim)
         }
@@ -155,7 +155,7 @@ final class MiniPlayerView: UIView {
         blur.layer.cornerRadius = radius
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
         rim.frame = bounds
-        rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.35, dy: 0.35), cornerRadius: radius).cgPath
+        rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius).cgPath
         updateProgress()
     }
 
