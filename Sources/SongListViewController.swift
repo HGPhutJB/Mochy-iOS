@@ -14,12 +14,12 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let header = UIView()
     private let downloadButton = DownloadRingButton(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
-    private let importButton = UIButton(type: .system)
+    private let importButton = GlassPillButton(frame: .zero)
     private let cover = UIImageView()
     private let nameLabel = UILabel()
     private let countLabel = UILabel()
-    private let playButton = PressableButton(type: .custom)
-    private let shuffleButton = PressableButton(type: .custom)
+    private let playButton = GlassPillButton(frame: .zero)
+    private let shuffleButton = GlassPillButton(frame: .zero)
     private let emptyLabel = UILabel()
     private var shownCover: URL?
     private var animatedOnce = false
@@ -118,8 +118,6 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         header.addSubview(downloadButton)
         importButton.setImage(Icons.imported(22).withRenderingMode(.alwaysTemplate), for: .normal)
         importButton.tintColor = Theme.accent
-        importButton.backgroundColor = Theme.chip
-        importButton.layer.cornerRadius = 22
         importButton.isHidden = true
         importButton.addTarget(self, action: #selector(importTapped), for: .touchUpInside)
         header.addSubview(importButton)
@@ -127,8 +125,6 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
             b.tintColor = Theme.accent
             b.setTitleColor(Theme.accent, for: .normal)
             b.titleLabel?.font = Theme.bold(15)
-            b.backgroundColor = Theme.chip
-            b.layer.cornerRadius = 22
             header.addSubview(b)
         }
         playButton.addTarget(self, action: #selector(playAll), for: .touchUpInside)

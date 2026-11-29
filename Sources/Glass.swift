@@ -3,7 +3,11 @@ import UIKit
 /// Hiệu ứng "kéo giãn rồi nảy" của nút kính (như iOS mới): chạm xuống thì phình lên, kéo ngón tay thì nút
 /// giãn dài theo hướng kéo và bị ngón tay kéo theo (có sức cản), thả ra thì co lại và nảy vài nhịp.
 enum Elastic {
+    /// Các view đang bị giữ: nếu lò xo thu về bị ngắt giữa chừng (view vừa ẩn/đổi icon), vẫn ép về đúng cỡ khi xong.
+    private static var held = Set<ObjectIdentifier>()
+
     static func begin(_ v: UIView, pressedScale: CGFloat = 1.12) {
+        held.insert(ObjectIdentifier(v))
         v.layer.removeAllAnimations()
         UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.55, initialSpringVelocity: 3,
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
@@ -26,10 +30,108 @@ enum Elastic {
     }
 
     static func end(_ v: UIView) {
-        UIView.animate(withDuration: 0.7, delay: 0, usingSpringWithDamping: 0.34, initialSpringVelocity: 9,
+        held.remove(ObjectIdentifier(v))
+        UIView.animate(withDuration: 0.55, delay: 0, usingSpringWithDamping: 0.42, initialSpringVelocity: 8,
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
             v.transform = .identity
-        }, completion: nil)
+        }, completion: { _ in
+            if !held.contains(ObjectIdentifier(v)) && v.transform != .identity { v.transform = .identity }
+        })
+        // Lưới an toàn: nếu có gì chặn animation, vẫn thu về sau 0,8 giây.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak v] in
+            guard let v = v, !held.contains(ObjectIdentifier(v)) else { return }
+            if v.transform != .identity { v.transform = .identity }
+        }
+    }
+}
+
+/// Nền kính dùng chung: blur + lớp phủ + viền kính mảnh (sáng ở mép trên/dưới, thêm sợi viền tối rất nhẹ ở chế độ sáng).
+final class GlassBackdrop: UIView {
+    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let tint = UIView()
+    private let rim = CAGradientLayer()
+    private let rimMask = CAShapeLayer()
+    private let edge = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        blur.isUserInteractionEnabled = false
+        addSubview(blur)
+        tint.isUserInteractionEnabled = false
+        addSubview(tint)
+        rim.startPoint = CGPoint(x: 0.5, y: 0)
+        rim.endPoint = CGPoint(x: 0.5, y: 1)
+        rimMask.fillColor = UIColor.clear.cgColor
+        rimMask.strokeColor = UIColor.black.cgColor
+        rimMask.lineWidth = 0.8
+        rim.mask = rimMask
+        layer.addSublayer(rim)
+        layer.addSublayer(edge)
+        setLook(light: !Theme.isDark)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    func setLook(light: Bool) {
+        blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.30) : UIColor(white: 1, alpha: 0.10)
+        GlassRim.apply(rim: rim, edge: edge, light: light)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let r = bounds.height / 2
+        layer.cornerRadius = r
+        blur.frame = bounds
+        tint.frame = bounds
+        rim.frame = bounds
+        rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.4, dy: 0.4), cornerRadius: r).cgPath
+        GlassRim.layoutEdge(edge, bounds: bounds, radius: r)
+    }
+}
+
+/// Nút viên thuốc kính: nền kính + viền mảnh, chạm thì phồng nhẹ và kéo giãn theo ngón tay, nhả ra là nảy về đúng cỡ.
+final class GlassPillButton: UIButton {
+    private let backdrop = GlassBackdrop()
+    private var startPoint = CGPoint.zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backdrop.frame = bounds
+        backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        insertSubview(backdrop, at: 0)
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        sendSubviewToBack(backdrop)
+    }
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        startPoint = touch.location(in: nil)
+        Elastic.begin(self, pressedScale: 1.06)
+        return super.beginTracking(touch, with: event)
+    }
+
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        let p = touch.location(in: nil)
+        Elastic.move(self, delta: CGPoint(x: p.x - startPoint.x, y: p.y - startPoint.y), pressedScale: 1.06, reach: 18, stretch: 0.1)
+        return super.continueTracking(touch, with: event)
+    }
+
+    override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+        super.endTracking(touch, with: event)
+        Elastic.end(self)
+    }
+
+    override func cancelTracking(with event: UIEvent?) {
+        super.cancelTracking(with: event)
+        Elastic.end(self)
     }
 }
 

@@ -613,6 +613,7 @@ final class ControlButton: UIButton {
     private var startPoint = CGPoint.zero
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         startPoint = touch.location(in: nil)
+        Elastic.begin(self, pressedScale: 1)
         return super.beginTracking(touch, with: event)
     }
     override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {

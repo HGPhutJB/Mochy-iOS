@@ -16,8 +16,11 @@ final class DownloadRingButton: UIControl {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.cornerRadius = 22
-        backgroundColor = Theme.chip
+        backgroundColor = .clear
+        let backdrop = GlassBackdrop()
+        backdrop.frame = bounds
+        backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        insertSubview(backdrop, at: 0)
         for l in [track, arc] {
             l.fillColor = UIColor.clear.cgColor
             l.lineWidth = 2.6
