@@ -174,6 +174,7 @@ final class MiniPlayerView: UIView {
         let radius: CGFloat = Mat.active ? 24 : bounds.height / 2
         blur.layer.cornerRadius = radius
         for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = radius }
+        if !Mat.active { for b in [preBlur, preBlur2, blur] { b.stripTint() } }
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
         GlassRim.layoutEdge(edge, bounds: bounds, radius: radius)
         rim.frame = bounds
@@ -203,8 +204,9 @@ final class MiniPlayerView: UIView {
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        for b in [preBlur, preBlur2, blur] { b.stripTint() }
         GlassRim.apply(rim: rim, edge: edge, light: light)
-        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.06)
+        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.28) : UIColor(white: 0.03, alpha: 0.34)
     }
 
     @objc private func prevTapped() {

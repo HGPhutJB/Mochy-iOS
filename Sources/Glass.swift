@@ -75,6 +75,17 @@ final class ElasticTouch: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { return true }
 }
 
+extension UIVisualEffectView {
+    /// Giữ lại phần làm mờ, bỏ lớp phủ màu xám của kiểu blur (dark/extraLight) để màu phía sau còn lộ ra như kính trong.
+    /// Chồng nhiều lớp blur kiểu dark sẽ phủ xám dồn lại thành đặc, nên chỉ lấy phần mờ.
+    func stripTint() {
+        for v in subviews where v !== contentView {
+            let name = NSStringFromClass(type(of: v))
+            if name.contains("EffectSubview") { v.alpha = 0 }
+        }
+    }
+}
+
 /// Viền kính theo sáng/tối: bản tối giữ viền sáng mảnh; bản sáng thêm sợi viền tối rất nhẹ ngoài cùng và viền trắng đậm hơn bên trong
 /// để mép kính vẫn rõ trên nền sáng.
 enum GlassRim {
@@ -144,6 +155,7 @@ final class GlassCircleButton: UIControl {
         blur.frame = bounds
         blur.layer.cornerRadius = bounds.height / 2
         for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = bounds.height / 2 }
+        for b in [preBlur, preBlur2, blur] { b.stripTint() }
         tint.frame = blur.bounds
         GlassRim.layoutEdge(edge, bounds: bounds, radius: bounds.height / 2)
         rim.frame = bounds
@@ -156,8 +168,9 @@ final class GlassCircleButton: UIControl {
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        for b in [preBlur, preBlur2, blur] { b.stripTint() }
         GlassRim.apply(rim: rim, edge: edge, light: light)
-        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.06)
+        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.28) : UIColor(white: 0.03, alpha: 0.34)
         iconView.tintColor = light ? UIColor(white: 0.08, alpha: 1) : .white
         layer.shadowOpacity = light ? 0.16 : 0.32
     }

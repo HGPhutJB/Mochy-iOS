@@ -144,6 +144,7 @@ final class FloatingTabBar: UIView {
         glass.frame = bounds
         glass.layer.cornerRadius = bounds.height / 2
         for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = bounds.height / 2 }
+        for b in [preBlur, preBlur2, glass] { b.stripTint() }
         tint.frame = glass.bounds
         // Đo từ ảnh iOS thật: ánh sáng chỉ nằm ở mép trên (~13% chiều cao) và mép dưới (~11%), hai bên không có viền.
         sheen.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.11)
@@ -214,10 +215,11 @@ final class FloatingTabBar: UIView {
             self.glass.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             self.preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             self.preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+            for b in [self.preBlur, self.preBlur2, self.glass] { b.stripTint() }
             GlassRim.apply(rim: self.rim, edge: self.edge, light: light)
             // Bản tối: xám blur nhẹ (~#262626 trên nền đen), viên chọn tối hơn nền gần đen như thanh tab iOS thật.
             // Bản tối đo từ ảnh thật: nền thanh #1F1F1F phẳng, viên chọn #0A0A0A.
-            self.tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.06)
+            self.tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.28) : UIColor(white: 0.03, alpha: 0.34)
             self.lens.backgroundColor = light ? UIColor(white: 0, alpha: 0.09) : UIColor(white: 0.02, alpha: 0.42)
             let top: CGFloat = light ? 0.55 : 0.13, bottom: CGFloat = light ? 0.45 : 0.12
             self.sheen.colors = [UIColor(white: 1, alpha: top).cgColor, UIColor(white: 1, alpha: top * 0.35).cgColor, UIColor(white: 1, alpha: 0).cgColor]
