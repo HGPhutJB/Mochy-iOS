@@ -16,6 +16,7 @@ final class FloatingTabBar: UIView {
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
     /// Lớp blur thứ hai nằm dưới: hai lớp chồng nhau làm nền mờ nhoè hơn hẳn (blur của iOS 12 chỉ có một mức).
     private let preBlur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let preBlur2 = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
     private let tint = UIView()
     private let sheen = CAGradientLayer()        // ánh sáng loang từ mép trên xuống
     private let glowBottom = CAGradientLayer()   // ánh sáng loang từ mép dưới lên
@@ -44,9 +45,7 @@ final class FloatingTabBar: UIView {
         layer.shadowRadius = 20
         layer.shadowOffset = CGSize(width: 0, height: 8)
 
-        preBlur.clipsToBounds = true
-        preBlur.isUserInteractionEnabled = false
-        addSubview(preBlur)
+        for b in [preBlur, preBlur2] { b.clipsToBounds = true; b.isUserInteractionEnabled = false; addSubview(b) }
         glass.clipsToBounds = true
         addSubview(glass)
         tint.isUserInteractionEnabled = false
@@ -144,8 +143,7 @@ final class FloatingTabBar: UIView {
         super.layoutSubviews()
         glass.frame = bounds
         glass.layer.cornerRadius = bounds.height / 2
-        preBlur.frame = bounds
-        preBlur.layer.cornerRadius = bounds.height / 2
+        for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = bounds.height / 2 }
         tint.frame = glass.bounds
         // Đo từ ảnh iOS thật: ánh sáng chỉ nằm ở mép trên (~13% chiều cao) và mép dưới (~11%), hai bên không có viền.
         sheen.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.11)
@@ -215,10 +213,11 @@ final class FloatingTabBar: UIView {
         let changes = {
             self.glass.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             self.preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+            self.preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             GlassRim.apply(rim: self.rim, edge: self.edge, light: light)
             // Bản tối: xám blur nhẹ (~#262626 trên nền đen), viên chọn tối hơn nền gần đen như thanh tab iOS thật.
             // Bản tối đo từ ảnh thật: nền thanh #1F1F1F phẳng, viên chọn #0A0A0A.
-            self.tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.12)
+            self.tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.06)
             self.lens.backgroundColor = light ? UIColor(white: 0, alpha: 0.09) : UIColor(white: 0.02, alpha: 0.42)
             let top: CGFloat = light ? 0.55 : 0.13, bottom: CGFloat = light ? 0.45 : 0.12
             self.sheen.colors = [UIColor(white: 1, alpha: top).cgColor, UIColor(white: 1, alpha: top * 0.35).cgColor, UIColor(white: 1, alpha: 0).cgColor]

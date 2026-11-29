@@ -99,6 +99,7 @@ enum GlassRim {
 final class GlassCircleButton: UIControl {
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
     private let preBlur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let preBlur2 = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
     private let tint = UIView()
     private let rim = CAGradientLayer()
     private let rimMask = CAShapeLayer()
@@ -112,9 +113,7 @@ final class GlassCircleButton: UIControl {
         layer.shadowOpacity = 0.3
         layer.shadowRadius = 16
         layer.shadowOffset = CGSize(width: 0, height: 6)
-        preBlur.clipsToBounds = true
-        preBlur.isUserInteractionEnabled = false
-        addSubview(preBlur)
+        for b in [preBlur, preBlur2] { b.clipsToBounds = true; b.isUserInteractionEnabled = false; addSubview(b) }
         blur.clipsToBounds = true
         blur.isUserInteractionEnabled = false
         addSubview(blur)
@@ -144,8 +143,7 @@ final class GlassCircleButton: UIControl {
         super.layoutSubviews()
         blur.frame = bounds
         blur.layer.cornerRadius = bounds.height / 2
-        preBlur.frame = bounds
-        preBlur.layer.cornerRadius = bounds.height / 2
+        for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = bounds.height / 2 }
         tint.frame = blur.bounds
         GlassRim.layoutEdge(edge, bounds: bounds, radius: bounds.height / 2)
         rim.frame = bounds
@@ -157,8 +155,9 @@ final class GlassCircleButton: UIControl {
     func setLook(light: Bool) {
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         GlassRim.apply(rim: rim, edge: edge, light: light)
-        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.12)
+        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.06)
         iconView.tintColor = light ? UIColor(white: 0.08, alpha: 1) : .white
         layer.shadowOpacity = light ? 0.16 : 0.32
     }

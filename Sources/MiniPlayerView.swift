@@ -12,6 +12,7 @@ final class MiniPlayerView: UIView {
 
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: Theme.blurStyle))
     private let preBlur = UIVisualEffectView(effect: UIBlurEffect(style: Theme.blurStyle))
+    private let preBlur2 = UIVisualEffectView(effect: UIBlurEffect(style: Theme.blurStyle))
     private let art = UIImageView()
     private let titleLabel = UILabel()
     private let artistLabel = UILabel()
@@ -35,9 +36,7 @@ final class MiniPlayerView: UIView {
         layer.shadowOffset = CGSize(width: 0, height: 5)
 
         if !Mat.active {
-            preBlur.clipsToBounds = true
-            preBlur.isUserInteractionEnabled = false
-            addSubview(preBlur)
+            for b in [preBlur, preBlur2] { b.clipsToBounds = true; b.isUserInteractionEnabled = false; addSubview(b) }
         }
         blur.translatesAutoresizingMaskIntoConstraints = false
         blur.clipsToBounds = true
@@ -174,8 +173,7 @@ final class MiniPlayerView: UIView {
         super.layoutSubviews()
         let radius: CGFloat = Mat.active ? 24 : bounds.height / 2
         blur.layer.cornerRadius = radius
-        preBlur.frame = bounds
-        preBlur.layer.cornerRadius = radius
+        for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = radius }
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
         GlassRim.layoutEdge(edge, bounds: bounds, radius: radius)
         rim.frame = bounds
@@ -204,8 +202,9 @@ final class MiniPlayerView: UIView {
         guard !Mat.active else { return }
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         GlassRim.apply(rim: rim, edge: edge, light: light)
-        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.12)
+        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.06)
     }
 
     @objc private func prevTapped() {
