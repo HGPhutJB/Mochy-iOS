@@ -82,7 +82,7 @@ final class LiquidGlassView: UIView {
     var tintColor2: UIColor? { didSet { markDirty() } }
     var bezel: CGFloat? { didSet { markDirty() } }
     var strength: Float = 1.5 { didSet { markDirty() } }
-    var blurPoints: Float = 2.2 { didSet { markDirty() } }
+    var blurPoints: Float = 0.8 { didSet { markDirty() } }
 
     fileprivate var lastRect = CGRect.null
     fileprivate var dirty = true
@@ -148,7 +148,10 @@ final class LiquidGlassEngine {
     private var bitmap: UnsafeMutableRawPointer?
     private var ctx: CGContext?
     private var cap = (w: 0, h: 0)
-    private var pxPerPt: CGFloat = 1
+    private var pxPerPt: CGFloat = min(UIScreen.main.scale, 1.5)
+    private var atlasPPP: CGFloat = 1
+    private var slowStreak = 0
+    private var fastStreak = 0
     private var lastCapture: CFTimeInterval = 0
     private var activeUntil: CFTimeInterval = 0
     private var lastHash: UInt64 = 0
@@ -207,6 +210,11 @@ final class LiquidGlassEngine {
     }
 
     // MARK: Đăng ký
+
+    /// Báo nền sắp đổi (cuộn, đổi tab…): chụp ở tần số cao ngay thay vì chờ phát hiện.
+    func wake() {
+        activeUntil = CACurrentMediaTime() + 0.6
+    }
 
     func register(_ v: LiquidGlassView) {
         hosts.add(v)
@@ -269,7 +277,10 @@ final class LiquidGlassEngine {
 
     @objc private func tick(_ l: CADisplayLink) {
         guard LiquidGlass.isEnabled, let queue = queue, let pipeline = pipeline else { return }
-        let visible = hosts.allObjects.filter { isVisible($0) }
+        let all = hosts.allObjects
+        let visible = all.filter { isVisible($0) }
+        // Khối kính đang ẩn (tab khác, màn đã che) phải vẽ lại ngay khi hiện trở lại vì nền đã đổi trong lúc đó.
+        for v in all where !visible.contains(where: { $0 === v }) { v.dirty = true }
         guard let window = visible.first?.window else { return }
         let now = CACurrentMediaTime()
 
@@ -284,13 +295,13 @@ final class LiquidGlassEngine {
         let anyDirty = items.contains { $0.0.dirty }
 
         // Chụp nền: nhanh khi nền đang đổi (theo chi phí đo được), ~10 khung/giây khi đứng yên.
-        let activeInterval = max(1.0 / 60.0, min(1.0 / 20.0, costEMA * 2.2 / 1000))
-        let interval = now < activeUntil ? activeInterval : 0.1
+        let activeInterval = costEMA < 9 ? 1.0 / 60.0 : 1.0 / 30.0
+        let interval = now < activeUntil ? activeInterval : 1.0 / 20.0
         var bgChanged = false
         if layoutChanged || anyDirty || now - lastCapture >= interval {
             lastCapture = now
             bgChanged = captureBackground(window: window, rects: rects, signature: sig, layoutChanged: layoutChanged, visible: visible)
-            if bgChanged { activeUntil = now + 0.7 }
+            if bgChanged { activeUntil = now + 0.6 }
         }
         guard !textures.isEmpty else { return }
 
@@ -349,7 +360,7 @@ final class LiquidGlassEngine {
             u.regionX = Float(reg.rect.minX); u.regionY = Float(reg.rect.minY)
             u.atlasX = Float(reg.ax); u.atlasY = Float(reg.ay)
         }
-        u.ppp = Float(pxPerPt)
+        u.ppp = Float(atlasPPP)
         u.radius = Float(v.effectiveRadius)
         u.dark = v.light ? 0 : 1
         var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 0
@@ -365,17 +376,17 @@ final class LiquidGlassEngine {
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0.4 : 0.22
+        u.dispersion = v.isLens ? 0.14 : 0.08
         u.specular = v.isLens ? 0.75 : (v.light ? 0.42 : 0.4)
         u.saturation = 1.3
-        let px = max(v.blurPoints * Float(pxPerPt), 1)
+        let px = max(v.blurPoints * Float(atlasPPP), 1)
         u.mip = min(max(log2(px), 0), maxMip)
         let grow = max(u.scaleX, u.scaleY) - 1
         u.press = min(max(grow / 0.12, 0), 1)
         if let bar = barRect, v.isLens {
             u.lens = 1
-            u.mag = 1.3
-            u.mip = min(max(log2(max(1.5 * Float(pxPerPt), 1)), 0), maxMip)
+            u.mag = 1.36
+            u.mip = 0
             u.barX = Float(bar.minX); u.barY = Float(bar.minY)
             u.barW = Float(max(bar.width, 1)); u.barH = Float(max(bar.height, 1))
         }
@@ -403,6 +414,7 @@ final class LiquidGlassEngine {
         guard let ctx = ctx, let bitmap = bitmap else { return false }
         regions = laid
         signature = sig
+        atlasPPP = pxPerPt
 
         // Ẩn các khối kính (cả chữ/icon phía trên) để nền chụp được sạch.
         var restore: [(CALayer, Bool)] = []
@@ -438,13 +450,20 @@ final class LiquidGlassEngine {
             textures[texIndex].replace(region: MTLRegionMake2D(0, 0, cap.w, max(usedRows, 1)), mipmapLevel: 0, withBytes: bitmap, bytesPerRow: cap.w * 4)
         }
 
-        // Tự điều chỉnh: chụp chậm thì giảm độ phân giải; vẫn rất chậm thì tắt hiệu ứng trong phiên này.
+        // Tự điều chỉnh độ phân giải ảnh chụp dựa trên chi phí trung bình (không phản ứng với một lần chậm đột xuất,
+        // ví dụ lúc đổi tab phải dựng cả màn hình mới).
         let ms = (CACurrentMediaTime() - start) * 1000
         costEMA = costEMA == 0 ? ms : costEMA * 0.9 + ms * 0.1
-        if costEMA > 9, pxPerPt > 0.7 { pxPerPt = 0.7; costEMA = 0; cap = (0, 0) }
-        else if costEMA > 14, pxPerPt > 0.5 { pxPerPt = 0.5; costEMA = 0; cap = (0, 0) }
-        else if costEMA > 28 { slowTicks += 1; if slowTicks > 150 { LiquidGlass.degrade() } }
-        else { slowTicks = 0 }
+        let maxPPP = min(UIScreen.main.scale, 1.5)
+        if costEMA > 10 && pxPerPt > 0.5 { slowStreak += 1; fastStreak = 0 }
+        else if costEMA < 4 && pxPerPt < maxPPP { fastStreak += 1; slowStreak = 0 }
+        else { slowStreak = 0; fastStreak = 0 }
+        if slowStreak > 45 {
+            pxPerPt = max(0.5, pxPerPt - 0.25); slowStreak = 0; cap = (0, 0)
+        } else if fastStreak > 240 {
+            pxPerPt = min(maxPPP, pxPerPt + 0.25); fastStreak = 0; cap = (0, 0)
+        }
+        if costEMA > 30 && pxPerPt <= 0.5 { slowTicks += 1; if slowTicks > 300 { LiquidGlass.degrade() } } else { slowTicks = 0 }
         return changed
     }
 

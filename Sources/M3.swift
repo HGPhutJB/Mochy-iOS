@@ -411,7 +411,7 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
             c.alpha = (vc === topViewController && transitionCoordinator == nil) ? 1 : 0
             buttonLayer.addSubview(c)
         }
-        c.frame = buttonLayer.bounds
+        c.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 44)
         c.left = (vc.glassLeft ?? []).compactMap { $0.customView }
         c.right = (vc.glassRight ?? []).compactMap { $0.customView }
         view.setNeedsLayout()
@@ -437,6 +437,19 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
         }
     }
 
+    /// Xong chuyển màn: bảo đảm nút của màn trên cùng đúng/đủ (kể cả nút quay lại) và lớp nút nằm trên cùng.
+    func navigationController(_ nc: UINavigationController, didShow vc: UIViewController, animated: Bool) {
+        if !Mat.active, viewControllers.count > 1, vc.glassLeft?.isEmpty ?? true, vc.navigationItem.leftBarButtonItems?.isEmpty ?? true {
+            let previous = viewControllers[viewControllers.count - 2]
+            vc.navigationItem.hidesBackButton = true
+            vc.setGlassBar(left: [GlassBar.back(title: previous.navigationItem.title ?? previous.title, target: self, action: #selector(glassBackTapped))])
+        }
+        syncGlassButtons(for: vc)
+        showButtons(of: topViewController, cleanup: true)
+        view.bringSubviewToFront(buttonLayer)
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         backdrop.isHidden = navigationBar.isHidden
@@ -444,7 +457,7 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
         buttonLayer.isHidden = navigationBar.isHidden
         buttonLayer.frame = CGRect(x: 0, y: navigationBar.frame.minY, width: view.bounds.width, height: 44)
         view.bringSubviewToFront(buttonLayer)
-        for c in buttonLayer.subviews { c.frame = buttonLayer.bounds }
+        for c in buttonLayer.subviews { c.frame = CGRect(origin: .zero, size: buttonLayer.bounds.size) }
     }
 }
 

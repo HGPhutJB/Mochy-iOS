@@ -132,11 +132,19 @@ final class FloatingTabBar: UIView {
     private var liquidObserved = false
 
     /// Thấu kính Liquid Glass nhấc lên khi giữ/kéo: khúc xạ và phóng đại icon của thanh.
+    private var lensLifted = false
+
     private func setLensLifted(_ on: Bool) {
         guard let l = liquidLens, !l.isHidden else { return }
+        lensLifted = on
+        // Nhấc lên thì thấu kính nằm trên icon để khúc xạ chúng; hạ xuống thì về dưới icon như viên chọn thường.
+        if on { lens.superview?.bringSubviewToFront(lens) }
         UIView.animate(withDuration: on ? 0.14 : 0.22, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
             l.alpha = on ? 1 : 0
-        }, completion: nil)
+        }, completion: { [weak self] _ in
+            guard let self = self, !self.lensLifted else { return }
+            self.lens.superview?.sendSubviewToBack(self.lens)
+        })
     }
 
     @objc private func touchEnded() { if !dragging { setLensLifted(false) } }
@@ -180,6 +188,7 @@ final class FloatingTabBar: UIView {
         for l in [sheen, glowBottom, rim, edge] { l.isHidden = on }
         tint.isHidden = on
         glass.effect = on ? nil : UIBlurEffect(style: lightBackdrop == true ? .extraLight : .dark)
+        glass.clipsToBounds = !on          // thấu kính được phép phồng ra ngoài thanh
         for b in [preBlur, preBlur2, glass] { b.stripTint() }
         setNeedsLayout()
     }
@@ -403,7 +412,7 @@ final class FloatingTabBar: UIView {
         // Chạm xuống: thấu kính phồng lên như giọt nước dưới ngón tay.
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.lens.transform = CGAffineTransform(scaleX: 1.34, y: 1.22)
+            self.lens.transform = CGAffineTransform(scaleX: 1.5, y: 1.32)
         }, completion: nil)
         setLensLifted(true)
     }
@@ -434,7 +443,7 @@ final class FloatingTabBar: UIView {
             setLensLifted(true)
             UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 3,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-                self.lens.transform = CGAffineTransform(scaleX: 1.4, y: 1.26)
+                self.lens.transform = CGAffineTransform(scaleX: 1.56, y: 1.36)
                 self.lens.center = CGPoint(x: x, y: self.bounds.midY)
             }, completion: nil)
         case .changed:

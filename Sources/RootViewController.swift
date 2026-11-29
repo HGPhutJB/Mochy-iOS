@@ -230,6 +230,7 @@ final class RootViewController: UIViewController {
         lastOffsetY = scroll.contentOffset.y
         travel = 0
         scrollObservation = scroll.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
+            LiquidGlassEngine.shared.wake()
             guard let self = self, s.isTracking || s.isDecelerating else { return }
             let y = s.contentOffset.y
             let top = -s.adjustedContentInset.top
@@ -266,6 +267,7 @@ final class RootViewController: UIViewController {
             controllers[index].popToRootViewController(animated: true)
             return
         }
+        LiquidGlassEngine.shared.wake()
         let old = controllers[selectedIndex]
         let new = controllers[index]
         selectedIndex = index
