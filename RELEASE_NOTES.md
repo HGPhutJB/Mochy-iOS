@@ -1,3 +1,8 @@
+Mochy Remake 0.18.11 — kính trong hơn, viền đậm hơn
+
+- Thanh tab, thanh phát nhỏ và nút Tìm kiếm: nền kính trong hơn để thấy nội dung phía sau mờ qua như iOS mới (trước gần như đặc).
+- Viền sáng trên/dưới đậm và dày hơn một chút.
+
 Mochy Remake 0.18.10 — căn lại ảnh bìa thanh phát nhỏ
 
 - Ảnh bìa trên thanh phát nhỏ cách đều mép trên, dưới và trái 11pt, bo góc hợp với viên thuốc.
