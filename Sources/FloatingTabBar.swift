@@ -21,6 +21,7 @@ final class FloatingTabBar: UIView {
     private let glowBottom = CAGradientLayer()   // ánh sáng loang từ mép dưới lên
     private let rim = CAGradientLayer()
     private let rimMask = CAShapeLayer()
+    private let edge = CAShapeLayer()
     private let lens = UIView()
     private let lensRim = CAGradientLayer()
     private let lensRimMask = CAShapeLayer()
@@ -87,6 +88,7 @@ final class FloatingTabBar: UIView {
         rimMask.lineWidth = 1.0
         rim.mask = rimMask
         layer.addSublayer(rim)
+        layer.addSublayer(edge)
         elastic = ElasticTouch(attachedTo: self, pressedScale: 1.035, reach: 16, stretch: 0.06)
 
         for (i, icon) in icons.enumerated() {
@@ -148,6 +150,7 @@ final class FloatingTabBar: UIView {
         // Đo từ ảnh iOS thật: ánh sáng chỉ nằm ở mép trên (~13% chiều cao) và mép dưới (~11%), hai bên không có viền.
         sheen.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.11)
         glowBottom.frame = CGRect(x: 0, y: bounds.height * 0.89, width: bounds.width, height: bounds.height * 0.11)
+        GlassRim.layoutEdge(edge, bounds: bounds, radius: bounds.height / 2)
         rim.frame = bounds
         rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: bounds.height / 2).cgPath
         let path = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2)
@@ -212,6 +215,7 @@ final class FloatingTabBar: UIView {
         let changes = {
             self.glass.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             self.preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+            GlassRim.apply(rim: self.rim, edge: self.edge, light: light)
             // Bản tối: xám blur nhẹ (~#262626 trên nền đen), viên chọn tối hơn nền gần đen như thanh tab iOS thật.
             // Bản tối đo từ ảnh thật: nền thanh #1F1F1F phẳng, viên chọn #0A0A0A.
             self.tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.12)

@@ -167,7 +167,7 @@ final class RootViewController: UIViewController {
 
     /// Đổi trạng thái do cuộn: có thời gian nghỉ để hiệu ứng lò xo chạy xong, tránh nhấp nháy.
     private func requestCompact(_ value: Bool) {
-        guard !Mat.active, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
+        guard !Mat.active, selectedIndex != 3, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
         lastToggle = Date()
         setCompact(value)
     }
@@ -258,6 +258,8 @@ final class RootViewController: UIViewController {
     }
 
     func select(_ index: Int, animated: Bool) {
+        // Tab Tìm kiếm luôn mở rộng thanh tab: tránh hiện hai nút tìm kiếm (nút tròn bên trái và nút bên phải).
+        if index == 3 && compact { setCompact(false) }
         guard index >= 0 && index < controllers.count else { return }
         if index == selectedIndex {
             // Chạm lại tab hiện tại: quay về màn hình đầu của tab.

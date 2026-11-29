@@ -25,6 +25,7 @@ final class MiniPlayerView: UIView {
     private let rim = CAGradientLayer()
     private let glassTint = UIView()
     private let rimMask = CAShapeLayer()
+    private let edge = CAShapeLayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -71,6 +72,8 @@ final class MiniPlayerView: UIView {
             rimMask.lineWidth = 1.0
             rim.mask = rimMask
             layer.addSublayer(rim)
+            layer.addSublayer(edge)
+            GlassRim.apply(rim: rim, edge: edge, light: !Theme.isDark)
         }
 
         art.translatesAutoresizingMaskIntoConstraints = false
@@ -174,6 +177,7 @@ final class MiniPlayerView: UIView {
         preBlur.frame = bounds
         preBlur.layer.cornerRadius = radius
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
+        GlassRim.layoutEdge(edge, bounds: bounds, radius: radius)
         rim.frame = bounds
         rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius).cgPath
         updateProgress()
@@ -200,6 +204,7 @@ final class MiniPlayerView: UIView {
         guard !Mat.active else { return }
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        GlassRim.apply(rim: rim, edge: edge, light: light)
         glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.12)
     }
 
