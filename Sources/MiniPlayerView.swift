@@ -191,7 +191,7 @@ final class MiniPlayerView: UIView {
     func setLook(light: Bool) {
         guard !Mat.active else { return }
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.12, alpha: 0.66)
+        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
     }
 
     @objc private func prevTapped() {

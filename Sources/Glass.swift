@@ -127,7 +127,7 @@ final class GlassCircleButton: UIControl {
 
     func setLook(light: Bool) {
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.12, alpha: 0.66)
+        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
         iconView.tintColor = light ? UIColor(white: 0.08, alpha: 1) : .white
         layer.shadowOpacity = light ? 0.16 : 0.32
     }
