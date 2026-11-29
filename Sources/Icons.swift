@@ -174,6 +174,28 @@ enum Icons {
         }
     }
 
+    /// Khay nhạc có mũi tên đi vào: biểu tượng "Nhạc đã nhập".
+    static func imported(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            let tray = UIBezierPath()
+            tray.move(to: CGPoint(x: s * 0.16, y: s * 0.56))
+            tray.addLine(to: CGPoint(x: s * 0.16, y: s * 0.82))
+            tray.addLine(to: CGPoint(x: s * 0.84, y: s * 0.82))
+            tray.addLine(to: CGPoint(x: s * 0.84, y: s * 0.56))
+            Icons.line(tray, s, 0.09)
+            let arrow = UIBezierPath()
+            arrow.move(to: CGPoint(x: s * 0.5, y: s * 0.12))
+            arrow.addLine(to: CGPoint(x: s * 0.5, y: s * 0.58))
+            arrow.move(to: CGPoint(x: s * 0.32, y: s * 0.42))
+            arrow.addLine(to: CGPoint(x: s * 0.5, y: s * 0.6))
+            arrow.addLine(to: CGPoint(x: s * 0.68, y: s * 0.42))
+            Icons.line(arrow, s, 0.09)
+            // nốt nhạc nhỏ trong khay
+            UIBezierPath(ovalIn: CGRect(x: s * 0.36, y: s * 0.64, width: s * 0.12, height: s * 0.1)).fill()
+            UIBezierPath(rect: CGRect(x: s * 0.46, y: s * 0.52, width: s * 0.025, height: s * 0.2)).fill()
+        }
+    }
+
     static func check(_ size: CGFloat) -> UIImage {
         return make(size) { s in
             let p = UIBezierPath()

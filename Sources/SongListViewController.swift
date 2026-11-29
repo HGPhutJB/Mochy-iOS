@@ -6,6 +6,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case liked
         case downloads
         case history
+        case imported
         case playlist(String)
     }
 
@@ -13,6 +14,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let header = UIView()
     private let downloadButton = DownloadRingButton(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+    private let importButton = UIButton(type: .system)
     private let cover = UIImageView()
     private let nameLabel = UILabel()
     private let countLabel = UILabel()
@@ -38,6 +40,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case .liked: return Library.shared.liked
         case .downloads: return Library.shared.downloads
         case .history: return Library.shared.history.map { $0.song }
+        case .imported: return Library.shared.allImported
         case .playlist(let id): return Library.shared.playlist(id: id)?.songs ?? []
         }
     }
@@ -47,6 +50,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case .liked: return L("Yêu thích")
         case .downloads: return L("Đã tải xuống")
         case .history: return L("Lịch sử nghe")
+        case .imported: return L("Nhạc đã nhập")
         case .playlist(let id): return Library.shared.playlist(id: id)?.name ?? "Playlist"
         }
     }
@@ -56,6 +60,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case .liked: return L("Chưa có bài yêu thích.\nBấm biểu tượng trái tim ở màn hình đang phát.")
         case .downloads: return L("Chưa tải bài nào.\nChọn \"Tải xuống\" trong menu \"…\" của một bài.")
         case .history: return L("Lịch sử trống.\nCác bài bạn nghe sẽ hiện ở đây.")
+        case .imported: return L("Chưa nhập bài nào.\nBấm nút nhập nhạc để nhập từ link hoặc từ file trong máy.")
         case .playlist: return L("Playlist trống.\nChọn \"Thêm vào playlist…\" trong menu \"…\" của một bài.")
         }
     }
@@ -111,6 +116,13 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         downloadButton.addTarget(self, action: #selector(downloadTapped), for: .touchUpInside)
         downloadButton.isHidden = true
         header.addSubview(downloadButton)
+        importButton.setImage(Icons.imported(22).withRenderingMode(.alwaysTemplate), for: .normal)
+        importButton.tintColor = Theme.accent
+        importButton.backgroundColor = Theme.chip
+        importButton.layer.cornerRadius = 22
+        importButton.isHidden = true
+        importButton.addTarget(self, action: #selector(importTapped), for: .touchUpInside)
+        header.addSubview(importButton)
         for b in [playButton, shuffleButton] {
             b.tintColor = Theme.accent
             b.setTitleColor(Theme.accent, for: .normal)
@@ -137,7 +149,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
             items.append(UIBarButtonItem(title: L("Xoá hết"), style: .plain, target: self, action: #selector(clearHistory)))
         case .downloads:
             items.append(UIBarButtonItem(title: L("Xoá hết"), style: .plain, target: self, action: #selector(clearDownloads)))
-        case .liked:
+        case .liked, .imported:
             break
         }
         navigationItem.rightBarButtonItems = items
@@ -170,12 +182,14 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         countLabel.frame = CGRect(x: 20, y: nameLabel.frame.maxY, width: width - 40, height: 22)
         let rowY = countLabel.frame.maxY + 16
         emptyLabel.frame = CGRect(x: 32, y: rowY + 44 + 24, width: width - 64, height: 70)
-        if showsDownload {
+        importButton.isHidden = !showsImport
+        if showsDownload || showsImport {
             let avail = width - 32 - 24 - 44
             let playW = floor(avail * 0.47)
             playButton.frame = CGRect(x: 16, y: rowY, width: playW, height: 44)
             shuffleButton.frame = CGRect(x: 16 + playW + 12, y: rowY, width: avail - playW, height: 44)
             downloadButton.frame = CGRect(x: width - 16 - 44, y: rowY, width: 44, height: 44)
+            importButton.frame = downloadButton.frame
         } else {
             let buttonWidth = (width - 32 - 12) / 2
             playButton.frame = CGRect(x: 16, y: rowY, width: buttonWidth, height: 44)
@@ -253,9 +267,40 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
 
     private var downloadBase = 0.0
 
+    /// Playlist và "Nhạc đã nhập" dùng nút nhập nhạc thay cho nút tải xuống (tải tất cả vẫn nằm trong menu ⋯).
     private var showsDownload: Bool {
-        if case .downloads = source { return false }
-        return true
+        switch source {
+        case .downloads, .playlist, .imported: return false
+        default: return true
+        }
+    }
+
+    private var showsImport: Bool {
+        switch source {
+        case .playlist, .imported: return true
+        default: return false
+        }
+    }
+
+    @objc private func importTapped() {
+        let sheet = UIAlertController(title: L("Nhập nhạc"), message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: L("Nhập từ link playlist"), style: .default) { [weak self] _ in
+            self?.navigationController?.pushViewController(ImportViewController(), animated: true)
+        })
+        sheet.addAction(UIAlertAction(title: L("Chọn file nhạc từ máy"), style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            LocalImporter.shared.present(from: self) { songs in
+                guard !songs.isEmpty else { return }
+                for s in songs {
+                    Library.shared.addImported(s)
+                    if case .playlist(let id) = self.source { _ = Library.shared.add(s, toPlaylist: id) }
+                }
+                Toast.show(Lf("Đã nhập %@ bài", songs.count))
+            }
+        })
+        sheet.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
+        if let pop = sheet.popoverPresentationController { pop.sourceView = importButton; pop.sourceRect = importButton.bounds }
+        present(sheet, animated: true, completion: nil)
     }
 
     @objc private func downloadTapped() {
@@ -435,6 +480,12 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
             let list = Library.shared.downloads
             if index < list.count { Library.shared.removeDownload(list[index]) }
         case .history: Library.shared.removeHistory(at: index)
+        case .imported:
+            let list = Library.shared.allImported
+            if index < list.count {
+                if list[index].videoId.hasPrefix("local-") { Library.shared.removeImported(list[index]) }
+                else { Toast.show(L("Bài này thuộc playlist đã nhập. Hãy xoá bài khỏi playlist đó.")) }
+            }
         case .playlist(let id): Library.shared.removeSong(at: index, fromPlaylist: id)
         }
     }

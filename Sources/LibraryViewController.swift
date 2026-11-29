@@ -139,7 +139,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return section == 0 ? 3 : Library.shared.playlists.count
+        return section == 0 ? 4 : Library.shared.playlists.count
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
@@ -179,6 +179,9 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
                 let size = ByteCountFormatter.string(fromByteCount: library.totalDownloadBytes(), countStyle: .file)
                 cell.configure(title: L("Đã tải xuống"), detail: Lf("%@ bài · %@", library.downloads.count, size),
                                icon: Icons.download(26), color: UIColor(red: 0.2, green: 0.6, blue: 0.95, alpha: 1))
+            case 2:
+                cell.configure(title: L("Nhạc đã nhập"), detail: Lf("%@ bài", library.allImported.count),
+                               icon: Icons.imported(26), color: UIColor(red: 0.18, green: 0.7, blue: 0.5, alpha: 1))
             default:
                 cell.configure(title: L("Lịch sử nghe"), detail: Lf("%@ lượt nghe", library.history.count),
                                icon: Icons.clock(26), color: UIColor(red: 0.45, green: 0.35, blue: 0.85, alpha: 1))
@@ -199,6 +202,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             switch indexPath.row {
             case 0: vc = SongListViewController(source: .liked)
             case 1: vc = SongListViewController(source: .downloads)
+            case 2: vc = SongListViewController(source: .imported)
             default: vc = SongListViewController(source: .history)
             }
         } else {

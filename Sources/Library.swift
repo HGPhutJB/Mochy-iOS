@@ -13,12 +13,14 @@ final class Library {
     private(set) var playlists: [Playlist] = []
     private(set) var history: [HistoryEntry] = []
     private(set) var downloads: [Song] = []
+    private(set) var imported: [Song] = []   // nhạc nhập từ file trong máy
 
     struct Store: Codable {
         var liked: [Song]
         var playlists: [Playlist]
         var history: [HistoryEntry]
         var downloads: [Song]
+        var imported: [Song]? = nil
     }
 
     private let ioQueue = DispatchQueue(label: "mochyios.library.io")
@@ -52,10 +54,11 @@ final class Library {
         playlists = store.playlists
         history = store.history
         downloads = store.downloads
+        imported = store.imported ?? []
     }
 
     private func save() {
-        let store = Store(liked: liked, playlists: playlists, history: history, downloads: downloads)
+        let store = Store(liked: liked, playlists: playlists, history: history, downloads: downloads, imported: imported)
         let url = fileURL
         ioQueue.async {
             if let data = try? JSONEncoder().encode(store) {
@@ -297,12 +300,46 @@ final class Library {
     // MARK: - Tải xuống
 
     func isDownloaded(_ song: Song) -> Bool {
+        if song.videoId.hasPrefix("local-") { return localURL(for: song.videoId) != nil }
         return downloads.contains(song) && localURL(for: song.videoId) != nil
     }
 
     func localURL(for videoId: String) -> URL? {
-        let url = Library.downloadsDirectory.appendingPathComponent(videoId + ".m4a")
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        let exts = videoId.hasPrefix("local-") ? ["m4a", "mp3", "aac", "wav", "flac", "caf", "aiff", "aif", "mp4", "m4b", "ogg", "opus"] : ["m4a"]
+        for ext in exts {
+            let url = Library.downloadsDirectory.appendingPathComponent(videoId + "." + ext)
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return nil
+    }
+
+    // MARK: - Nhạc đã nhập
+
+    /// Mọi bài đã nhập: file nhập từ máy và bài của các playlist nhập từ dịch vụ khác (không trùng).
+    var allImported: [Song] {
+        var seen = Set<String>(), out: [Song] = []
+        for s in imported + playlists.filter({ $0.sourceURL != nil }).flatMap({ $0.songs }) where !seen.contains(s.videoId) {
+            seen.insert(s.videoId)
+            out.append(s)
+        }
+        return out
+    }
+
+    func addImported(_ song: Song) {
+        imported.removeAll { $0 == song }
+        imported.insert(song, at: 0)
+        save()
+    }
+
+    func removeImported(_ song: Song) {
+        guard song.videoId.hasPrefix("local-") else { return }
+        if let url = localURL(for: song.videoId) { try? FileManager.default.removeItem(at: url) }
+        try? FileManager.default.removeItem(at: Library.downloadsDirectory.appendingPathComponent(song.videoId + ".jpg"))
+        DownloadStore.remove(song.videoId)
+        imported.removeAll { $0 == song }
+        for i in playlists.indices { playlists[i].songs.removeAll { $0 == song } }
+        liked.removeAll { $0 == song }
+        save()
     }
 
     func addDownload(_ song: Song) {
