@@ -44,6 +44,15 @@ final class RootViewController: UIViewController {
         return Theme.statusBarStyle
     }
 
+    override var prefersStatusBarHidden: Bool { return false }
+    override var childForStatusBarStyle: UIViewController? { return nil }
+    override var childForStatusBarHidden: UIViewController? { return nil }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         RootViewController.shared = self
@@ -134,6 +143,7 @@ final class RootViewController: UIViewController {
     }
 
     override func viewDidAppear(_ animated: Bool) {
+        setNeedsStatusBarAppearanceUpdate()
         super.viewDidAppear(animated)
         tabBar.adaptToBackdrop()
         adaptTimer?.invalidate()

@@ -26,6 +26,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             _ = PlayerEngine.shared
             ScrobbleTracker.shared.start()
             window.rootViewController = RootViewController()
+            window.rootViewController?.setNeedsStatusBarAppearanceUpdate()
             SplashView.bringToFront(in: window)
             _ = self
         }
