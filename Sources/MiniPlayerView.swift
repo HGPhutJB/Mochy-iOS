@@ -36,7 +36,7 @@ final class MiniPlayerView: UIView {
         layer.shadowOffset = CGSize(width: 0, height: 5)
 
         if !Mat.active {
-            for b in [preBlur, preBlur2] { b.clipsToBounds = true; b.isUserInteractionEnabled = false; addSubview(b) }
+            for b in [preBlur, preBlur2] { b.clipsToBounds = true; b.isUserInteractionEnabled = false; b.isHidden = !GlassConfig.extraBlur; addSubview(b) }
         }
         blur.translatesAutoresizingMaskIntoConstraints = false
         blur.clipsToBounds = true
@@ -206,7 +206,7 @@ final class MiniPlayerView: UIView {
         preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         for b in [preBlur, preBlur2, blur] { b.stripTint() }
         GlassRim.apply(rim: rim, edge: edge, light: light)
-        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.28) : UIColor(white: 0.03, alpha: 0.34)
+        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
     }
 
     @objc private func prevTapped() {
