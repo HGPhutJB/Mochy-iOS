@@ -79,7 +79,7 @@ enum GlassBar {
 }
 
 /// View không nhận chạm ở vùng trống, chỉ chuyển chạm cho nút con.
-final class PassthroughView: UIView {
+class PassthroughView: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let v = super.hitTest(point, with: event)
         return v === self ? nil : v
