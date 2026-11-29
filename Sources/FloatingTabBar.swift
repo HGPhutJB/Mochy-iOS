@@ -109,6 +109,7 @@ final class FloatingTabBar: UIView {
             button.tag = i
             button.addTarget(self, action: #selector(tapped(_:)), for: .touchUpInside)
             button.addTarget(self, action: #selector(touchDown(_:)), for: .touchDown)
+            button.addTarget(self, action: #selector(touchEnded), for: [.touchUpOutside, .touchCancel])
             glass.contentView.addSubview(button)
             buttons.append(button)
         }
@@ -127,7 +128,18 @@ final class FloatingTabBar: UIView {
     deinit { NotificationCenter.default.removeObserver(self) }
 
     private var liquid: LiquidGlassView?
+    private var liquidLens: LiquidGlassView?
     private var liquidObserved = false
+
+    /// Thấu kính Liquid Glass nhấc lên khi giữ/kéo: khúc xạ và phóng đại icon của thanh.
+    private func setLensLifted(_ on: Bool) {
+        guard let l = liquidLens, !l.isHidden else { return }
+        UIView.animate(withDuration: on ? 0.14 : 0.22, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            l.alpha = on ? 1 : 0
+        }, completion: nil)
+    }
+
+    @objc private func touchEnded() { if !dragging { setLensLifted(false) } }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -151,7 +163,19 @@ final class FloatingTabBar: UIView {
             }
             liquid?.hostView = self
             liquid?.light = lightBackdrop == true
+            if liquidLens == nil {
+                let ll = LiquidGlassView(frame: lens.bounds)
+                ll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                ll.isLens = true
+                ll.contentSource = self
+                ll.excludeFromContent = lens
+                ll.alpha = 0
+                lens.addSubview(ll)
+                liquidLens = ll
+            }
+            liquidLens?.light = lightBackdrop == true
         }
+        liquidLens?.isHidden = !on
         liquid?.isHidden = !on
         for l in [sheen, glowBottom, rim, edge] { l.isHidden = on }
         tint.isHidden = on
@@ -263,6 +287,7 @@ final class FloatingTabBar: UIView {
         if animated { UIView.animate(withDuration: 0.35, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: changes, completion: nil) } else { changes() }
         layer.shadowOpacity = light ? 0.16 : 0.38
         liquid?.light = light
+        liquidLens?.light = light
     }
 
     private func updateTints() {
@@ -378,12 +403,14 @@ final class FloatingTabBar: UIView {
         // Chạm xuống: thấu kính phồng lên như giọt nước dưới ngón tay.
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.lens.transform = CGAffineTransform(scaleX: 1.14, y: 1.12)
+            self.lens.transform = CGAffineTransform(scaleX: 1.34, y: 1.22)
         }, completion: nil)
+        setLensLifted(true)
     }
 
     @objc private func tapped(_ sender: UIButton) {
         Haptics.tap()
+        setLensLifted(false)
         if collapsed {
             onTapWhileCollapsed?()
             return
@@ -404,9 +431,10 @@ final class FloatingTabBar: UIView {
         switch g.state {
         case .began:
             dragging = true
+            setLensLifted(true)
             UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 3,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-                self.lens.transform = CGAffineTransform(scaleX: 1.18, y: 1.14)
+                self.lens.transform = CGAffineTransform(scaleX: 1.4, y: 1.26)
                 self.lens.center = CGPoint(x: x, y: self.bounds.midY)
             }, completion: nil)
         case .changed:
@@ -420,6 +448,7 @@ final class FloatingTabBar: UIView {
             }
         case .ended, .cancelled, .failed:
             dragging = false
+            setLensLifted(false)
             let width = bounds.width / CGFloat(buttons.count)
             let index = min(buttons.count - 1, max(0, Int(x / width)))
             let changed = index != selectedIndex

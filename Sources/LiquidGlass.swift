@@ -8,8 +8,7 @@ extension Notification.Name {
 }
 
 /// Liquid Glass thật cho iOS 12: khúc xạ + tán sắc + highlight chạy trên GPU bằng Metal.
-/// Một lần chụp nền dùng chung cho mọi khối kính; không có Metal / chế độ tiết kiệm pin / máy quá chậm thì
-/// `isEnabled` = false và mọi nơi tự quay về kính mờ cũ.
+/// Không có Metal / chế độ tiết kiệm pin / máy quá chậm thì `isEnabled` = false và mọi nơi tự quay về kính mờ cũ.
 enum LiquidGlass {
     private static let key = "mochy.liquidGlass"
 
@@ -38,23 +37,28 @@ enum LiquidGlass {
     }
 }
 
-/// Mọi thành viên là Float để bố cục khớp `LGUniforms` trong LiquidGlass.metal.
+/// Mọi thành viên là Float để bố cục khớp `LGUniforms` trong LiquidGlass.metal (cùng thứ tự).
 private struct LGUniforms {
     var sizeX: Float = 0, sizeY: Float = 0
     var originX: Float = 0, originY: Float = 0
     var scaleX: Float = 1, scaleY: Float = 1
-    var screenX: Float = 1, screenY: Float = 1
+    var regionX: Float = 0, regionY: Float = 0
+    var atlasX: Float = 0, atlasY: Float = 0
+    var ppp: Float = 1
     var radius: Float = 0
     var dark: Float = 1
     var tintR: Float = 0, tintG: Float = 0, tintB: Float = 0, tintA: Float = 0
     var ior: Float = 1.5
     var bezel: Float = 10
-    var dispersion: Float = 0.06
-    var specular: Float = 0.25
-    var mip: Float = 2
+    var dispersion: Float = 0.1
+    var specular: Float = 0.3
+    var mip: Float = 1
     var press: Float = 0
     var saturation: Float = 1.15
-    var refraction: Float = 0.8
+    var refraction: Float = 1
+    var lens: Float = 0
+    var mag: Float = 1
+    var barX: Float = 0, barY: Float = 0, barW: Float = 1, barH: Float = 1
 }
 
 /// Khối kính lỏng: một CAMetalLayer do `LiquidGlassEngine` vẽ.
@@ -65,14 +69,20 @@ final class LiquidGlassView: UIView {
     /// View chứa chữ/icon nằm đè lên kính: bị ẩn tạm lúc chụp nền để chữ không in bóng xuống dưới kính.
     weak var hostView: UIView?
 
+    /// Thấu kính nhấc lên: khúc xạ cả nội dung của `contentSource` (thanh tab) chứ không chỉ nền phía sau.
+    var isLens = false { didSet { markDirty() } }
+    weak var contentSource: UIView?
+    /// View bị ẩn khi chụp nội dung của `contentSource` (viên chọn cũ bên dưới thấu kính).
+    weak var excludeFromContent: UIView?
+
     /// Bo góc (pt); mặc định viên thuốc (nửa chiều cao).
     var cornerRadius: CGFloat? { didSet { markDirty() } }
     var light = false { didSet { markDirty() } }
     /// Màu phủ (nút nổi bật); nil = trắng/đen nhạt theo sáng/tối.
     var tintColor2: UIColor? { didSet { markDirty() } }
     var bezel: CGFloat? { didSet { markDirty() } }
-    var strength: Float = 0.8 { didSet { markDirty() } }
-    var blurPoints: Float = 7 { didSet { markDirty() } }
+    var strength: Float = 1.5 { didSet { markDirty() } }
+    var blurPoints: Float = 2.2 { didSet { markDirty() } }
 
     fileprivate var lastRect = CGRect.null
     fileprivate var dirty = true
@@ -109,7 +119,11 @@ final class LiquidGlassView: UIView {
     }
 
     fileprivate var effectiveRadius: CGFloat { return cornerRadius ?? bounds.height / 2 }
-    fileprivate var effectiveBezel: CGFloat { return bezel ?? min(12, max(5, min(bounds.width, bounds.height) * 0.3)) }
+    fileprivate var effectiveBezel: CGFloat {
+        if let b = bezel { return b }
+        let m = min(bounds.width, bounds.height)
+        return min(isLens ? 26 : 24, max(7, m * (isLens ? 0.45 : 0.42)))
+    }
 }
 
 final class LiquidGlassEngine {
@@ -119,24 +133,34 @@ final class LiquidGlassEngine {
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
     private var sampler: MTLSamplerState?
+    private var dummy: MTLTexture?
     var isAvailable: Bool { return pipeline != nil }
 
     private let hosts = NSHashTable<LiquidGlassView>.weakObjects()
     private var link: CADisplayLink?
 
-    // Ảnh nền chụp từ cây layer của cửa sổ (1 lần cho mọi khối kính), hai texture luân phiên để GPU không đọc dở.
+    // Ảnh nền: chỉ chụp các vùng nhỏ quanh những khối kính (xếp dọc trong một "atlas"), không chụp cả màn hình.
+    private struct Region { var rect: CGRect; var ax: Int; var ay: Int; var wpx: Int; var hpx: Int }
+    private var regions: [Region] = []
+    private var signature: [Int] = []
     private var textures: [MTLTexture] = []
     private var texIndex = 0
     private var bitmap: UnsafeMutableRawPointer?
     private var ctx: CGContext?
-    private var bitmapSize = (w: 0, h: 0)
+    private var cap = (w: 0, h: 0)
     private var pxPerPt: CGFloat = 1
     private var lastCapture: CFTimeInterval = 0
     private var activeUntil: CFTimeInterval = 0
     private var lastHash: UInt64 = 0
-    private var bgChanged = true
     private var costEMA: Double = 0
-    private var slowFrames = 0
+    private var slowTicks = 0
+
+    // Ảnh nội dung thanh tab (icon + chữ, nền trong suốt) cho thấu kính.
+    private var contentTex: MTLTexture?
+    private var contentBitmap: UnsafeMutableRawPointer?
+    private var contentCtx: CGContext?
+    private var contentSize = (w: 0, h: 0)
+    private let contentScale: CGFloat = 2
 
     private init() {
         let dev = MTLCreateSystemDefaultDevice()
@@ -154,6 +178,10 @@ final class LiquidGlassEngine {
         sd.minFilter = .linear; sd.magFilter = .linear; sd.mipFilter = .linear
         sd.sAddressMode = .clampToEdge; sd.tAddressMode = .clampToEdge
         sampler = d.makeSamplerState(descriptor: sd)
+        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)
+        dummy = d.makeTexture(descriptor: td)
+        var zero: UInt32 = 0
+        dummy?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 4)
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(settingsChanged), name: .liquidGlassChanged, object: nil)
         nc.addObserver(self, selector: #selector(settingsChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
@@ -175,13 +203,13 @@ final class LiquidGlassEngine {
 
     @objc private func lowMemory() {
         textures.removeAll()
+        cap = (0, 0)
     }
 
     // MARK: Đăng ký
 
     func register(_ v: LiquidGlassView) {
         hosts.add(v)
-        bgChanged = true
         updateLink()
     }
 
@@ -214,46 +242,78 @@ final class LiquidGlassEngine {
         return true
     }
 
+    /// Chia các khối kính thành vài vùng chụp (đệm quanh mỗi khối, gộp các vùng chạm nhau).
+    private func makeRegions(_ rects: [CGRect], bounds wb: CGRect) -> [CGRect] {
+        let pad: CGFloat = 26
+        var rs: [CGRect] = rects.compactMap { r in
+            let p = r.insetBy(dx: -pad, dy: -pad).intersection(wb)
+            if p.isNull || p.width < 2 || p.height < 2 { return nil }
+            let x0 = floor(p.minX / 4) * 4, y0 = floor(p.minY / 4) * 4
+            let x1 = ceil(p.maxX / 4) * 4, y1 = ceil(p.maxY / 4) * 4
+            return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+        }
+        var merged = true
+        while merged {
+            merged = false
+            outer: for i in 0..<rs.count {
+                for j in (i + 1)..<max(rs.count, i + 1) where rs[i].insetBy(dx: -6, dy: -6).intersects(rs[j]) {
+                    rs[i] = rs[i].union(rs[j])
+                    rs.remove(at: j)
+                    merged = true
+                    break outer
+                }
+            }
+        }
+        return rs
+    }
+
     @objc private func tick(_ l: CADisplayLink) {
         guard LiquidGlass.isEnabled, let queue = queue, let pipeline = pipeline else { return }
         let visible = hosts.allObjects.filter { isVisible($0) }
         guard let window = visible.first?.window else { return }
         let now = CACurrentMediaTime()
 
-        // Chụp nền: 30 khung/giây khi nền đang đổi, ~12 khung/giây khi đứng yên (chỉ để phát hiện thay đổi).
-        let interval = now < activeUntil ? 1.0 / 30.0 : 1.0 / 12.0
-        let anyDirty = visible.contains { $0.dirty }
-        var captured = false
-        if now - lastCapture >= interval || (anyDirty && now - lastCapture >= 1.0 / 40.0) {
-            lastCapture = now
-            capture(window: window, hosts: visible)
-            captured = true
-            if bgChanged { activeUntil = now + 0.7 }
-        }
-
-        // Tính độ rộng/cao chụp có thể đổi (xoay màn hình) nên texture được kiểm trong capture().
-        guard !textures.isEmpty else { return }
-
-        // Vẽ lại khi nền mới, hoặc kính đổi vị trí/trạng thái.
-        var rects: [(LiquidGlassView, CGRect)] = []
-        var needDraw = captured && bgChanged
+        var items: [(LiquidGlassView, CGRect)] = []
         for v in visible {
             let pl = v.layer.presentation() ?? v.layer
-            let r = pl.convert(pl.bounds, to: window.layer)
-            rects.append((v, r))
-            if v.dirty || r != v.lastRect { needDraw = true }
+            items.append((v, pl.convert(pl.bounds, to: window.layer)))
         }
+        let rects = makeRegions(items.map { $0.1 }, bounds: window.bounds)
+        let sig = rects.flatMap { [Int($0.minX), Int($0.minY), Int($0.width), Int($0.height)] }
+        let layoutChanged = sig != signature
+        let anyDirty = items.contains { $0.0.dirty }
+
+        // Chụp nền: nhanh khi nền đang đổi (theo chi phí đo được), ~10 khung/giây khi đứng yên.
+        let activeInterval = max(1.0 / 60.0, min(1.0 / 20.0, costEMA * 2.2 / 1000))
+        let interval = now < activeUntil ? activeInterval : 0.1
+        var bgChanged = false
+        if layoutChanged || anyDirty || now - lastCapture >= interval {
+            lastCapture = now
+            bgChanged = captureBackground(window: window, rects: rects, signature: sig, layoutChanged: layoutChanged, visible: visible)
+            if bgChanged { activeUntil = now + 0.7 }
+        }
+        guard !textures.isEmpty else { return }
+
+        // Nội dung thanh tab cho thấu kính (chỉ khi thấu kính đang hiện).
+        var lensTarget: (UIView, CGRect)?
+        if let lv = items.first(where: { $0.0.isLens && $0.0.contentSource != nil }), let src = lv.0.contentSource {
+            let pl = src.layer.presentation() ?? src.layer
+            let barRect = pl.convert(pl.bounds, to: window.layer)
+            captureContent(of: src, excluding: lv.0.excludeFromContent)
+            lensTarget = (src, barRect)
+        }
+
+        let needDraw = bgChanged || anyDirty || layoutChanged || lensTarget != nil || items.contains { $0.1 != $0.0.lastRect }
         guard needDraw, let cb = queue.makeCommandBuffer() else { return }
 
-        if captured && bgChanged, let blit = cb.makeBlitCommandEncoder() {
+        if bgChanged, let blit = cb.makeBlitCommandEncoder() {
             blit.generateMipmaps(for: textures[texIndex])
             blit.endEncoding()
         }
         let tex = textures[texIndex]
-        let screen = window.bounds.size
         let maxMip = Float(max(tex.mipmapLevelCount - 1, 0))
 
-        for (v, r) in rects {
+        for (v, r) in items {
             v.lastRect = r
             v.dirty = false
             guard let drawable = v.metalLayer.nextDrawable() else { v.dirty = true; continue }
@@ -263,10 +323,11 @@ final class LiquidGlassEngine {
             pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
             pass.colorAttachments[0].storeAction = .store
             guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { continue }
-            var u = uniforms(for: v, rect: r, screen: screen, maxMip: maxMip)
+            var u = uniforms(for: v, rect: r, maxMip: maxMip, lens: v.isLens ? lensTarget?.1 : nil)
             enc.setRenderPipelineState(pipeline)
             enc.setFragmentBytes(&u, length: MemoryLayout<LGUniforms>.stride, index: 0)
             enc.setFragmentTexture(tex, index: 0)
+            enc.setFragmentTexture(v.isLens ? (contentTex ?? dummy) : dummy, index: 1)
             enc.setFragmentSamplerState(sampler, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             enc.endEncoding()
@@ -275,87 +336,121 @@ final class LiquidGlassEngine {
         cb.commit()
     }
 
-    private func uniforms(for v: LiquidGlassView, rect r: CGRect, screen: CGSize, maxMip: Float) -> LGUniforms {
+    private func uniforms(for v: LiquidGlassView, rect r: CGRect, maxMip: Float, lens barRect: CGRect?) -> LGUniforms {
         var u = LGUniforms()
         let b = v.bounds
         u.sizeX = Float(b.width); u.sizeY = Float(b.height)
         u.originX = Float(r.minX); u.originY = Float(r.minY)
         u.scaleX = b.width > 0 ? Float(r.width / b.width) : 1
         u.scaleY = b.height > 0 ? Float(r.height / b.height) : 1
-        u.screenX = Float(screen.width); u.screenY = Float(screen.height)
+        // Vùng nền chứa khối kính này.
+        let c = CGPoint(x: r.midX, y: r.midY)
+        if let reg = regions.first(where: { $0.rect.contains(c) }) ?? regions.first {
+            u.regionX = Float(reg.rect.minX); u.regionY = Float(reg.rect.minY)
+            u.atlasX = Float(reg.ax); u.atlasY = Float(reg.ay)
+        }
+        u.ppp = Float(pxPerPt)
         u.radius = Float(v.effectiveRadius)
         u.dark = v.light ? 0 : 1
         var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 0
-        if let c = v.tintColor2, c.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) {
+        if v.isLens {
+            u.tintR = 1; u.tintG = 1; u.tintB = 1; u.tintA = 0.05
+        } else if let col = v.tintColor2, col.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) {
             u.tintR = Float(tr); u.tintG = Float(tg); u.tintB = Float(tb); u.tintA = Float(min(ta, 0.7))
         } else if v.light {
-            u.tintR = 1; u.tintG = 1; u.tintB = 1; u.tintA = 0.26
+            u.tintR = 1; u.tintG = 1; u.tintB = 1; u.tintA = 0.10
         } else {
-            u.tintR = 0.04; u.tintG = 0.04; u.tintB = 0.06; u.tintA = 0.26
+            u.tintR = 0.04; u.tintG = 0.04; u.tintB = 0.06; u.tintA = 0.12
         }
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.strength
         u.ior = 1.5
-        u.dispersion = 0.07
-        u.specular = v.light ? 0.30 : 0.26
-        u.saturation = 1.18
-        // Mức mip tương ứng độ mờ (điểm ảnh chụp = pt * pxPerPt).
+        u.dispersion = v.isLens ? 0.4 : 0.22
+        u.specular = v.isLens ? 0.75 : (v.light ? 0.42 : 0.4)
+        u.saturation = 1.3
         let px = max(v.blurPoints * Float(pxPerPt), 1)
-        u.mip = min(max(log2(px) , 0), maxMip)
-        let grow = Float(max(u.scaleX, u.scaleY)) - 1
+        u.mip = min(max(log2(px), 0), maxMip)
+        let grow = max(u.scaleX, u.scaleY) - 1
         u.press = min(max(grow / 0.12, 0), 1)
+        if let bar = barRect, v.isLens {
+            u.lens = 1
+            u.mag = 1.3
+            u.mip = min(max(log2(max(1.5 * Float(pxPerPt), 1)), 0), maxMip)
+            u.barX = Float(bar.minX); u.barY = Float(bar.minY)
+            u.barW = Float(max(bar.width, 1)); u.barH = Float(max(bar.height, 1))
+        }
         return u
     }
 
     // MARK: Chụp nền
 
-    private func capture(window: UIWindow, hosts visible: [LiquidGlassView]) {
+    /// Trả về true nếu ảnh nền đã đổi (cần tạo lại mip và vẽ lại).
+    private func captureBackground(window: UIWindow, rects: [CGRect], signature sig: [Int], layoutChanged: Bool, visible: [LiquidGlassView]) -> Bool {
         let start = CACurrentMediaTime()
-        let size = window.bounds.size
-        let w = max(Int((size.width * pxPerPt).rounded()), 8), h = max(Int((size.height * pxPerPt).rounded()), 8)
-        if w != bitmapSize.w || h != bitmapSize.h || ctx == nil || textures.count != 2 { rebuild(w, h) }
-        guard let ctx = ctx, let bitmap = bitmap, let dev = device else { return }
+        // Xếp các vùng chồng dọc trong atlas.
+        var laid: [Region] = []
+        var y = 0, maxW = 8
+        for r in rects {
+            let wpx = max(Int(ceil(r.width * pxPerPt)), 4), hpx = max(Int(ceil(r.height * pxPerPt)), 4)
+            laid.append(Region(rect: r, ax: 0, ay: y, wpx: wpx, hpx: hpx))
+            y += hpx + 4
+            maxW = max(maxW, wpx)
+        }
+        let needW = (maxW + 63) / 64 * 64, needH = max((y + 63) / 64 * 64, 64)
+        if needW > cap.w || needH > cap.h || cap.w > needW * 2 || cap.h > needH * 3 || ctx == nil || textures.count != 2 {
+            rebuild(needW, needH)
+        }
+        guard let ctx = ctx, let bitmap = bitmap else { return false }
+        regions = laid
+        signature = sig
 
         // Ẩn các khối kính (cả chữ/icon phía trên) để nền chụp được sạch.
         var restore: [(CALayer, Bool)] = []
-        for v in visible {
+        for v in visible where !v.isLens {
             let host = v.hostView ?? v
             restore.append((host.layer, host.layer.isHidden))
             host.layer.isHidden = true
         }
-        ctx.saveGState()
-        ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
-        ctx.translateBy(x: 0, y: CGFloat(h))
-        ctx.scaleBy(x: pxPerPt, y: -pxPerPt)
-        window.layer.render(in: ctx)
-        ctx.restoreGState()
+        ctx.clear(CGRect(x: 0, y: 0, width: cap.w, height: cap.h))
+        for reg in laid {
+            ctx.saveGState()
+            ctx.translateBy(x: 0, y: CGFloat(cap.h))
+            ctx.scaleBy(x: 1, y: -1)                                   // hệ toạ độ px, y hướng xuống
+            ctx.clip(to: CGRect(x: reg.ax, y: reg.ay, width: reg.wpx, height: reg.hpx))
+            ctx.translateBy(x: CGFloat(reg.ax) - reg.rect.minX * pxPerPt, y: CGFloat(reg.ay) - reg.rect.minY * pxPerPt)
+            ctx.scaleBy(x: pxPerPt, y: pxPerPt)
+            window.layer.render(in: ctx)
+            ctx.restoreGState()
+        }
         for (l, was) in restore { l.isHidden = was }
 
-        // Băm thưa để biết nền có đổi không.
-        let count = w * h
-        let words = bitmap.bindMemory(to: UInt32.self, capacity: count)
+        // Băm thưa phần đã dùng để biết nền có đổi không.
+        let usedRows = min(y, cap.h)
+        let count = cap.w * usedRows
+        let words = bitmap.bindMemory(to: UInt32.self, capacity: cap.w * cap.h)
         var hash: UInt64 = 1469598103934665603
         var i = 0
-        while i < count { hash = (hash ^ UInt64(words[i])) &* 1099511628211; i += 53 }
-        bgChanged = hash != lastHash
+        while i < count { hash = (hash ^ UInt64(words[i])) &* 1099511628211; i += 37 }
+        let changed = hash != lastHash || layoutChanged
         lastHash = hash
-        if bgChanged {
+        if changed {
             texIndex = (texIndex + 1) % 2
-            textures[texIndex].replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: bitmap, bytesPerRow: w * 4)
+            textures[texIndex].replace(region: MTLRegionMake2D(0, 0, cap.w, max(usedRows, 1)), mipmapLevel: 0, withBytes: bitmap, bytesPerRow: cap.w * 4)
         }
-        _ = dev
 
-        // Tự điều chỉnh: chụp chậm thì giảm độ phân giải, vẫn chậm thì tắt hiệu ứng trong phiên.
+        // Tự điều chỉnh: chụp chậm thì giảm độ phân giải; vẫn rất chậm thì tắt hiệu ứng trong phiên này.
         let ms = (CACurrentMediaTime() - start) * 1000
         costEMA = costEMA == 0 ? ms : costEMA * 0.9 + ms * 0.1
-        if costEMA > 12, pxPerPt > 0.55 { pxPerPt = 0.55; costEMA = 0; bitmapSize = (0, 0); bgChanged = true }
-        else if costEMA > 20 { slowFrames += 1; if slowFrames > 90 { LiquidGlass.degrade() } }
-        else { slowFrames = 0 }
+        if costEMA > 9, pxPerPt > 0.7 { pxPerPt = 0.7; costEMA = 0; cap = (0, 0) }
+        else if costEMA > 14, pxPerPt > 0.5 { pxPerPt = 0.5; costEMA = 0; cap = (0, 0) }
+        else if costEMA > 28 { slowTicks += 1; if slowTicks > 150 { LiquidGlass.degrade() } }
+        else { slowTicks = 0 }
+        return changed
     }
 
     private func rebuild(_ w: Int, _ h: Int) {
         guard let dev = device else { return }
-        bitmapSize = (w, h)
+        cap = (w, h)
         if let b = bitmap { free(b) }
         bitmap = calloc(w * h, 4)
         let cs = CGColorSpaceCreateDeviceRGB()
@@ -367,6 +462,35 @@ final class LiquidGlassEngine {
         textures = (0..<2).compactMap { _ in dev.makeTexture(descriptor: td) }
         texIndex = 0
         lastHash = 0
-        bgChanged = true
+        signature = []
+    }
+
+    // MARK: Nội dung thanh tab (cho thấu kính)
+
+    private func captureContent(of src: UIView, excluding: UIView?) {
+        guard let dev = device else { return }
+        let w = max(Int((src.bounds.width * contentScale).rounded()), 8), h = max(Int((src.bounds.height * contentScale).rounded()), 8)
+        if w != contentSize.w || h != contentSize.h || contentCtx == nil {
+            contentSize = (w, h)
+            if let b = contentBitmap { free(b) }
+            contentBitmap = calloc(w * h, 4)
+            let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+            contentCtx = CGContext(data: contentBitmap, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info)
+            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+            td.usage = .shaderRead
+            contentTex = dev.makeTexture(descriptor: td)
+        }
+        guard let c = contentCtx, let bm = contentBitmap else { return }
+        let wasHidden = excluding?.layer.isHidden ?? false
+        excluding?.layer.isHidden = true
+        c.clear(CGRect(x: 0, y: 0, width: w, height: h))
+        c.saveGState()
+        c.translateBy(x: 0, y: CGFloat(h))
+        c.scaleBy(x: contentScale, y: -contentScale)
+        src.layer.render(in: c)
+        c.restoreGState()
+        excluding?.layer.isHidden = wasHidden
+        contentTex?.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: bm, bytesPerRow: w * 4)
     }
 }

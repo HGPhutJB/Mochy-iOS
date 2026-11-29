@@ -14,7 +14,9 @@ struct LGUniforms {
     float sizeX, sizeY;       // kích thước kính (pt)
     float originX, originY;   // góc trái trên của kính trong cửa sổ (pt)
     float scaleX, scaleY;     // tỉ lệ hiển thị / kích thước gốc (nút đang phồng)
-    float screenX, screenY;   // kích thước cửa sổ (pt)
+    float regionX, regionY;   // vùng nền được chụp: góc trái trên trong cửa sổ (pt)
+    float atlasX, atlasY;     // vị trí vùng đó trong ảnh chụp (px)
+    float ppp;                // số px chụp trên mỗi pt
     float radius;             // bo góc (pt)
     float dark;               // 1 = giao diện tối
     float tintR, tintG, tintB, tintA;
@@ -26,6 +28,9 @@ struct LGUniforms {
     float press;              // 0..1 độ nhấn
     float saturation;
     float refraction;         // hệ số độ dày (0 = không khúc xạ)
+    float lens;               // 1 = thấu kính nhấc lên: khúc xạ cả icon của thanh tab
+    float mag;                // độ phóng đại bên trong thấu kính
+    float barX, barY, barW, barH;  // khung thanh tab trong cửa sổ (pt) để ánh xạ ảnh icon
 };
 
 vertex LGOut lg_vertex(uint vid [[vertex_id]]) {
@@ -36,22 +41,32 @@ vertex LGOut lg_vertex(uint vid [[vertex_id]]) {
     return o;
 }
 
-static float3 lg_bg(texture2d<float> bg, sampler s, constant LGUniforms &u, float2 local, float lvl) {
-    float2 w = float2(u.originX, u.originY) + local * float2(u.scaleX, u.scaleY);
-    float2 uv = w / float2(u.screenX, u.screenY);
-    // Bốn mẫu lệch nhau để làm mờ đều, đỡ lộ ô vuông của mip.
-    float2 px = 1.0 / float2(bg.get_width(), bg.get_height());
+// Màu "cảnh" tại một điểm trong cửa sổ: nền đã mờ; với thấu kính thì cộng thêm thân thanh tab + icon của nó.
+static float3 lg_scene(texture2d<float> bg, texture2d<float> content, sampler s, constant LGUniforms &u, float2 w, float lvl) {
+    float2 atlas = (w - float2(u.regionX, u.regionY)) * u.ppp + float2(u.atlasX, u.atlasY);
+    float2 size = float2(bg.get_width(), bg.get_height());
+    float2 uv = atlas / size;
+    float2 px = 1.0 / size;
     float k = exp2(lvl) * 0.5;
     float3 c = bg.sample(s, uv + float2(-k,  k) * px, level(lvl)).rgb;
     c += bg.sample(s, uv + float2( k,  k) * px, level(lvl)).rgb;
     c += bg.sample(s, uv + float2(-k, -k) * px, level(lvl)).rgb;
     c += bg.sample(s, uv + float2( k, -k) * px, level(lvl)).rgb;
-    return c * 0.25;
+    c *= 0.25;
+    if (u.lens > 0.5) {
+        float3 body = mix(c, u.dark > 0.5 ? float3(0.04, 0.04, 0.06) : float3(1.0), 0.26);
+        float2 cuv = (w - float2(u.barX, u.barY)) / float2(u.barW, u.barH);
+        constexpr sampler cs(coord::normalized, address::clamp_to_zero, filter::linear);
+        float4 ic = content.sample(cs, cuv);
+        c = ic.rgb + body * (1.0 - ic.a);
+    }
+    return c;
 }
 
 fragment float4 lg_fragment(LGOut in [[stage_in]],
                             constant LGUniforms &u [[buffer(0)]],
                             texture2d<float> bg [[texture(0)]],
+                            texture2d<float> content [[texture(1)]],
                             sampler s [[sampler(0)]]) {
     float2 size = float2(u.sizeX, u.sizeY);
     float2 p = in.uv * size;
@@ -82,15 +97,20 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float tanT = sinT * rsqrt(max(1.0 - sinT * sinT, 0.0004));
     float tanR = sinR * rsqrt(max(1.0 - sinR * sinR, 0.0004));
     float thickness = bz * u.refraction;
-    float disp = min(thickness * (tanT - tanR), bz * 1.5) * (t < 1.0 ? 1.0 : 0.0);
+    float disp = min(thickness * (tanT - tanR), bz * 2.4) * (t < 1.0 ? 1.0 : 0.0);
 
-    float3 col;
+    float2 c0 = hs;
+    float mg = max(u.mag, 1.0);
+    float2 base = c0 + (p - c0) / mg;                       // phóng đại bên trong thấu kính
+    float2 org = float2(u.originX, u.originY);
+    float2 sc = float2(u.scaleX, u.scaleY);
     float dr = disp * (1.0 - u.dispersion);
     float dg = disp;
     float db = disp * (1.0 + u.dispersion);
-    col.r = lg_bg(bg, s, u, p - n * dr, u.mip).r;
-    col.g = lg_bg(bg, s, u, p - n * dg, u.mip).g;
-    col.b = lg_bg(bg, s, u, p - n * db, u.mip).b;
+    float3 col;
+    col.r = lg_scene(bg, content, s, u, org + (base - n * dr) * sc, u.mip).r;
+    col.g = lg_scene(bg, content, s, u, org + (base - n * dg) * sc, u.mip).g;
+    col.b = lg_scene(bg, content, s, u, org + (base - n * db) * sc, u.mip).b;
 
     // Độ rực màu như kính của Apple + lớp phủ màu nhẹ.
     float lum = dot(col, float3(0.299, 0.587, 0.114));
