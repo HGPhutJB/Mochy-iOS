@@ -1,4 +1,4 @@
-Version 0.20.0-1, package version 0.20.0-1.181, build 181, channel dev, commit a832884
+Version 0.20.0-2, package version 0.20.0-2.182, build 182, channel dev, commit c42c8a3
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
@@ -70,20 +70,20 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.0-1.181_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.0-2.182_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
 total 6872
--rw-r--r--  1 runner  staff  1748284 Nov 29 15:06 com.puc.mochyios_0.20.0-1.181_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  1766485 Nov 29 15:06 MochyiOS_0.20.0-1.181.ipa
+-rw-r--r--  1 runner  staff  1748366 Nov 29 15:11 com.puc.mochyios_0.20.0-2.182_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  1766598 Nov 29 15:11 MochyiOS_0.20.0-2.182.ipa
  new Debian package, version 2.0.
- size 1748284 bytes: control archive=617 bytes.
+ size 1748366 bytes: control archive=618 bytes.
      453 bytes,    10 lines      control
      183 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.puc.mochyios
  Name: Mochy Remake
- Version: 0.20.0-1.181
+ Version: 0.20.0-2.182
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
