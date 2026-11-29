@@ -240,19 +240,21 @@ final class InnerTube {
 
     // MARK: - Lấy link phát
 
-    func resolveStream(videoId: String, retried: Bool = false, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+    func resolveStream(videoId: String, retried: Bool = false, rotate: Int = 0, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
         // Mỗi link được kiểm tra bằng cách xin byte cuối tệp (giống Mochy Music): link bị cắt sẽ bị từ chối ở đó,
         // khi đó chuyển sang client kế tiếp. Nếu không client nào qua kiểm tra, dùng link đầu tiên lấy được.
-        let clients: [PlayerClient] = [PlayerClient.visionOS(origin: "https://www.youtube.com"),
+        var clients: [PlayerClient] = [PlayerClient.visionOS(origin: "https://www.youtube.com"),
                                        PlayerClient.androidVR161, PlayerClient.androidVR143,
                                        PlayerClient.ios]
+        // Link bị 403 thì lần thử sau đổi sang client khác (đưa client đã bị chặn xuống cuối).
+        if rotate > 0 { let r = rotate % clients.count; clients = Array(clients[r...] + clients[..<r]) }
         attempt(videoId: videoId, clients: clients, index: 0, notes: [], fallback: nil) { [weak self] result in
             guard let self = self else { return }
             if case .failure(let error) = result, InnerTube.isBotCheck(error.localizedDescription) {
                 if !retried {
                     // YouTube đang hỏi xác minh (thường do IP của VPN): xin visitor id mới rồi thử lại một lần.
                     self.visitorLock.lock(); self.visitorCache.removeAll(); self.visitorLock.unlock()
-                    self.resolveStream(videoId: videoId, retried: true, completion: completion)
+                    self.resolveStream(videoId: videoId, retried: true, rotate: rotate, completion: completion)
                     return
                 }
                 completion(.failure(MochyError.noStream(L("YouTube đang yêu cầu xác minh \"không phải robot\" (thường do IP của VPN bị nghi ngờ). Hãy đổi máy chủ VPN khác hoặc tắt VPN rồi thử lại.") + "\n\n" + error.localizedDescription)))

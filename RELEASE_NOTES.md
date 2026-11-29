@@ -1,3 +1,11 @@
+Mochy Remake 0.18.8 — nảy thanh tab/thanh phát, nút lặp trong Hàng đợi, sửa lỗi 403, lời, dịch
+
+- Thanh tab và thanh phát nhỏ giờ kéo giãn và nảy khi chạm giống nút Tìm kiếm.
+- Màn Hàng đợi có nút lặp 3 chế độ (tắt / cả danh sách / một bài) đồng bộ với nút ở màn đang phát.
+- Lỗi HTTP 403 khi phát và khi tải: tự lấy link mới bằng client khác rồi phát/tải tiếp, không báo lỗi ngay.
+- Lời chạy từng từ: từ đầu dòng không còn bị mờ khi các từ sau đã sáng (chuẩn hoá thời gian từng từ).
+- Dịch lời: nhận diện ngôn ngữ chính xác hơn (Pháp/Tây Ban Nha/Bồ Đào Nha không còn bị coi là tiếng Việt), đoạn dịch lỗi không làm hỏng cả bài.
+
 Mochy Remake 0.18.7 — viền kính dày hơn, cân theo ảnh iOS thật
 
 - Đo lại hai ảnh: viền mép trên/dưới sáng rõ hơn và dày 1pt (trước 0.6pt), ánh loang vào trong ngắn hơn nhưng đậm hơn ở sát mép; hai bên vẫn không có viền.

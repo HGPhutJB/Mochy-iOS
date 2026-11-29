@@ -12,15 +12,15 @@ enum Elastic {
     }
 
     /// `delta` là quãng ngón tay đã kéo kể từ lúc chạm (theo toạ độ màn hình).
-    static func move(_ v: UIView, delta: CGPoint, pressedScale: CGFloat = 1.12) {
+    static func move(_ v: UIView, delta: CGPoint, pressedScale: CGFloat = 1.12, reach: CGFloat = 34, stretch: CGFloat = 0.38) {
         let d = hypot(delta.x, delta.y)
         guard d > 0.5 else { return }
         // Sức cản: kéo càng xa thì nút đi theo càng ít (tiệm cận ~34pt).
-        let follow = 34 * tanh(d / 90) / d
+        let follow = reach * tanh(d / 90) / d
         let angle = atan2(delta.y, delta.x)
         let r = min(d, 120) / 120
         var t = CGAffineTransform(translationX: delta.x * follow, y: delta.y * follow)
-        t = t.rotated(by: angle).scaledBy(x: pressedScale * (1 + 0.38 * r), y: pressedScale * (1 - 0.14 * r)).rotated(by: -angle)
+        t = t.rotated(by: angle).scaledBy(x: pressedScale * (1 + stretch * r), y: pressedScale * (1 - stretch * 0.37 * r)).rotated(by: -angle)
         v.layer.removeAllAnimations()
         v.transform = t
     }
@@ -31,6 +31,48 @@ enum Elastic {
             v.transform = .identity
         }, completion: nil)
     }
+}
+
+/// Gắn độ nảy/kéo giãn cho cả một khối (thanh tab, mini player) mà không chặn các nút bên trong.
+final class ElasticTouch: NSObject, UIGestureRecognizerDelegate {
+    private weak var target: UIView?
+    private let pressedScale: CGFloat, reach: CGFloat, stretch: CGFloat
+    private var origin = CGPoint.zero
+    private let press = UILongPressGestureRecognizer()
+
+    init(attachedTo view: UIView, pressedScale: CGFloat, reach: CGFloat, stretch: CGFloat) {
+        self.target = view
+        self.pressedScale = pressedScale
+        self.reach = reach
+        self.stretch = stretch
+        super.init()
+        press.minimumPressDuration = 0
+        press.allowableMovement = 10_000
+        press.cancelsTouchesInView = false
+        press.delaysTouchesBegan = false
+        press.delaysTouchesEnded = false
+        press.delegate = self
+        press.addTarget(self, action: #selector(handle(_:)))
+        view.addGestureRecognizer(press)
+    }
+
+    @objc private func handle(_ g: UILongPressGestureRecognizer) {
+        guard let v = target else { return }
+        let p = g.location(in: nil)
+        switch g.state {
+        case .began:
+            origin = p
+            Elastic.begin(v, pressedScale: pressedScale)
+        case .changed:
+            Elastic.move(v, delta: CGPoint(x: p.x - origin.x, y: p.y - origin.y),
+                         pressedScale: pressedScale, reach: reach, stretch: stretch)
+        case .ended, .cancelled, .failed:
+            Elastic.end(v)
+        default: break
+        }
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { return true }
 }
 
 /// Nút tròn kính: nền mờ, viền kính sáng ở mép trên/dưới, icon ở giữa; kéo giãn và nảy khi chạm.

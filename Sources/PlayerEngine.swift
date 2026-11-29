@@ -364,7 +364,7 @@ final class PlayerEngine: NSObject {
     /// Phát lại từ vị trí hiện tại bằng link mới khi luồng bị đứt / hết hạn / kẹt. Trả về false nếu đã thử quá 3 lần.
     @discardableResult
     private func recover() -> Bool {
-        guard let song = currentSong, recoveries < 3 else { return false }
+        guard let song = currentSong, recoveries < 4 else { return false }
         recoveries += 1
         let resumeAt = currentTime
         requestToken += 1
@@ -378,7 +378,7 @@ final class PlayerEngine: NSObject {
             begin(url: local, headers: nil)
             return true
         }
-        InnerTube.shared.resolveStream(videoId: song.videoId) { [weak self] result in
+        InnerTube.shared.resolveStream(videoId: song.videoId, rotate: recoveries) { [weak self] result in
             guard let self = self, token == self.requestToken else { return }
             switch result {
             case .success(let info):

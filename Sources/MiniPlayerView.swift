@@ -2,6 +2,7 @@ import UIKit
 
 /// Thanh phát nhỏ nổi phía trên thanh tab: ảnh bìa, tên bài, nút phát/tạm dừng và bài kế tiếp. Chạm hoặc vuốt lên để mở màn hình đang phát.
 final class MiniPlayerView: UIView {
+    private var elastic: ElasticTouch?
     static let height: CGFloat = 62
 
     var onTap: (() -> Void)?
@@ -123,6 +124,7 @@ final class MiniPlayerView: UIView {
             progressTrack.heightAnchor.constraint(equalToConstant: 2)
         ])
 
+        elastic = ElasticTouch(attachedTo: self, pressedScale: 1.04, reach: 16, stretch: 0.07)
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(tapped))
         swipe.direction = .up

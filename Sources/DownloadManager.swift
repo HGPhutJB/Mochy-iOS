@@ -142,7 +142,7 @@ final class DownloadManager {
         }
     }
 
-    private func fetch(_ song: Song, info: StreamInfo, handle: FileHandle, temp: URL, offset: Int64, total: Int64?) {
+    private func fetch(_ song: Song, info: StreamInfo, handle: FileHandle, temp: URL, offset: Int64, total: Int64?, retries: Int = 0) {
         if cancelled.contains(song.videoId) {
             abort(song, handle: handle, temp: temp, error: nil)
             return
@@ -154,6 +154,10 @@ final class DownloadManager {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if let error = error {
+                    if retries < 2 {
+                        self.fetch(song, info: info, handle: handle, temp: temp, offset: offset, total: total, retries: retries + 1)
+                        return
+                    }
                     self.abort(song, handle: handle, temp: temp, error: error.localizedDescription)
                     return
                 }
@@ -169,6 +173,27 @@ final class DownloadManager {
                     // Máy chủ bỏ qua Range và trả cả tệp.
                     handle.write(data)
                     self.complete(song, info: info, handle: handle, temp: temp)
+                    return
+                }
+                if [401, 403, 410].contains(http.statusCode) && retries < 3 {
+                    // Link bị chặn/hết hạn: lấy link mới bằng client khác rồi tải tiếp từ đúng vị trí đang dở.
+                    InnerTube.shared.resolveStream(videoId: song.videoId, rotate: retries + 1) { [weak self] result in
+                        guard let self = self else { return }
+                        DispatchQueue.main.async {
+                            if case .success(let fresh) = result {
+                                // Client khác có thể cho định dạng khác (dung lượng khác): ghép dở sẽ hỏng tệp nên tải lại từ đầu.
+                                if offset > 0 && fresh.contentLength != info.contentLength {
+                                    handle.truncateFile(atOffset: 0)
+                                    handle.seek(toFileOffset: 0)
+                                    self.fetch(song, info: fresh, handle: handle, temp: temp, offset: 0, total: nil, retries: retries + 1)
+                                } else {
+                                    self.fetch(song, info: fresh, handle: handle, temp: temp, offset: offset, total: total, retries: retries + 1)
+                                }
+                            } else {
+                                self.abort(song, handle: handle, temp: temp, error: Lf("Máy chủ trả về HTTP %@.", http.statusCode))
+                            }
+                        }
+                    }
                     return
                 }
                 guard http.statusCode == 206 else {

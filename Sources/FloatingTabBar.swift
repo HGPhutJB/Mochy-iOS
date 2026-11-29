@@ -24,6 +24,7 @@ final class FloatingTabBar: UIView {
     private let lensRimMask = CAShapeLayer()
     private let lensSheen = CAGradientLayer()
     private var buttons: [UIButton] = []
+    private var elastic: ElasticTouch?
     private var iconViews: [UIImageView] = []
     private var labelViews: [UILabel] = []
     /// Báo khi giao diện đổi sáng/tối để nút tròn bên cạnh (Tìm kiếm) đổi theo.
@@ -81,6 +82,7 @@ final class FloatingTabBar: UIView {
         rimMask.lineWidth = 1.0
         rim.mask = rimMask
         layer.addSublayer(rim)
+        elastic = ElasticTouch(attachedTo: self, pressedScale: 1.035, reach: 16, stretch: 0.06)
 
         for (i, icon) in icons.enumerated() {
             let button = UIButton(type: .custom)

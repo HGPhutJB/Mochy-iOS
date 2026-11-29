@@ -674,8 +674,15 @@ final class LyricCell: UITableViewCell {
         }
         guard karaoke else { return }
         if wordViews.isEmpty, bounds.width > 0 { buildWordsIfNeeded(width: max(10, bounds.width - LyricCell.sideInset * 2)) }
-        for (i, v) in wordViews.enumerated() where i < words.count {
-            v.update(time: time, start: words[i].start, end: words[i].end)
+        // Làm sạch thời gian từng từ: các từ hát nối tiếp nhau, nên bắt đầu không được muộn hơn từ sau và mỗi từ
+        // phải xong khi từ sau bắt đầu. (Trước đây từ đầu dòng có thời gian lệch/kéo dài thì cứ mờ trong khi các từ sau đã sáng.)
+        let n = min(words.count, wordViews.count)
+        var starts = words.prefix(n).map { $0.start }
+        if n >= 2 { for i in stride(from: n - 2, through: 0, by: -1) { starts[i] = min(starts[i], starts[i + 1]) } }
+        for i in 0..<n {
+            var end = words[i].end
+            if i + 1 < n { end = min(end, max(starts[i + 1], starts[i] + 0.08)) }
+            wordViews[i].update(time: time, start: starts[i], end: max(end, starts[i] + 0.05))
         }
     }
 }

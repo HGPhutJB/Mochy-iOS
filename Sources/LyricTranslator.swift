@@ -39,7 +39,9 @@ final class LyricTranslator {
     /// Đoán ngôn ngữ của lời theo chữ viết ("auto" nếu là chữ Latin, để dịch vụ tự nhận).
     static func detect(_ lines: [String]) -> String {
         var hangul = 0, kana = 0, han = 0, cyr = 0, thai = 0, viet = 0, latin = 0
-        let vietChars = Set("ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ")
+        // Chỉ các ký tự RIÊNG của tiếng Việt (ă đ ơ ư và dấu chấm/hỏi). Trước đây có cả à á é í ó ú â ê ô… nên lời tiếng Pháp,
+        // Tây Ban Nha, Bồ Đào Nha bị nhận nhầm thành tiếng Việt rồi báo "lời này đã là tiếng Việt" (không dịch).
+        let vietChars = Set("ăđơưạảằắặẳẵầấậẩẫẹẻẽềếệểễịỉĩọỏồốộổỗờớợởỡụủũừứựửữỳỵỷỹ")
         for ch in lines.joined(separator: " ").lowercased() {
             for u in ch.unicodeScalars {
                 switch u.value {
@@ -59,7 +61,7 @@ final class LyricTranslator {
         if han > 5 { return "zh-CN" }
         if cyr > 5 { return "ru" }
         if thai > 5 { return "th" }
-        if viet > 3 { return "vi" }
+        if viet > 6 && viet * 40 > latin { return "vi" }
         return latin > 0 ? "auto" : "auto"
     }
 
@@ -103,7 +105,7 @@ final class LyricTranslator {
         var current: [String] = []
         var chars = 0
         for t in texts {
-            if !current.isEmpty && (current.count >= 30 || chars + t.count > 1500) { chunks.append(current); current = []; chars = 0 }
+            if !current.isEmpty && (current.count >= 24 || chars + t.count > 1100) { chunks.append(current); current = []; chars = 0 }
             current.append(t)
             chars += t.count
         }
@@ -112,6 +114,7 @@ final class LyricTranslator {
         var out: [String] = []
         var provider = 0
         var lastError: String?
+        var failedChunks = 0
 
         func next(_ i: Int) {
             if i >= chunks.count {
@@ -121,9 +124,9 @@ final class LyricTranslator {
                     let t = out[k].trimmingCharacters(in: .whitespacesAndNewlines)
                     full[idx] = t.lowercased() == original.lowercased() ? "" : t
                 }
-                if out.count < texts.count { self.finish(key, videoId, target, nil, lastError ?? L("Không dịch được.")); return }
+                if out.count < texts.count || failedChunks == chunks.count { self.finish(key, videoId, target, nil, lastError ?? L("Không dịch được.")); return }
                 // Còn dòng chưa dịch được thì vẫn hiện nhưng không lưu, lần sau sẽ thử dịch bù.
-                let incomplete = out.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                let incomplete = failedChunks > 0 || out.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
                 self.finish(key, videoId, target, full, nil, store: !incomplete)
                 return
             }
@@ -133,8 +136,11 @@ final class LyricTranslator {
                     out += result
                     next(i + 1)
                 } else {
+                    // Một cụm lỗi thì bỏ qua cụm đó, vẫn dịch các cụm còn lại (trước đây một cụm lỗi là hỏng cả bài).
                     lastError = error
-                    self.finish(key, videoId, target, nil, error ?? L("Không dịch được."))
+                    failedChunks += 1
+                    out += Array(repeating: "", count: chunks[i].count)
+                    next(i + 1)
                 }
             }
         }
@@ -195,7 +201,7 @@ final class LyricTranslator {
     private func googleBatch(_ lines: [String], _ source: String, _ target: String, _ done: @escaping ([String]?) -> Void) {
         var comps = URLComponents(string: "https://translate.googleapis.com/translate_a/single")!
         comps.queryItems = [
-            URLQueryItem(name: "client", value: "gtx"), URLQueryItem(name: "sl", value: source),
+            URLQueryItem(name: "client", value: "gtx"), URLQueryItem(name: "sl", value: "auto"),
             URLQueryItem(name: "tl", value: target), URLQueryItem(name: "dt", value: "t"),
             URLQueryItem(name: "q", value: lines.joined(separator: "\n"))
         ]

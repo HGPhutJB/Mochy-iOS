@@ -4,6 +4,8 @@ import UIKit
 final class QueueViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let tableView = UITableView(frame: .zero, style: .plain)
     private var editButton: UIBarButtonItem?
+    private let repeatButton = UIButton(type: .system)
+    private let headerView = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 56))
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -22,6 +24,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
         tableView.separatorColor = Theme.separator
         tableView.separatorInset = UIEdgeInsets(top: 0, left: 78, bottom: 0, right: 0)
         tableView.tableFooterView = UIView()
+        setupRepeatHeader()
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -40,6 +43,47 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
         }
     }
 
+    /// Nút lặp 3 chế độ như Spotify: tắt → lặp cả danh sách → lặp một bài.
+    private func setupRepeatHeader() {
+        repeatButton.translatesAutoresizingMaskIntoConstraints = false
+        repeatButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        repeatButton.layer.cornerRadius = 20
+        repeatButton.layer.masksToBounds = true
+        repeatButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 18, bottom: 0, right: 18)
+        repeatButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
+        repeatButton.addTarget(self, action: #selector(repeatTapped), for: .touchUpInside)
+        headerView.addSubview(repeatButton)
+        NSLayoutConstraint.activate([
+            repeatButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
+            repeatButton.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
+            repeatButton.heightAnchor.constraint(equalToConstant: 40)
+        ])
+        tableView.tableHeaderView = headerView
+        refreshRepeat()
+    }
+
+    private func refreshRepeat() {
+        let on = PlayerEngine.shared.repeatMode != .off
+        let title: String
+        let icon: UIImage
+        switch PlayerEngine.shared.repeatMode {
+        case .off: title = L("Lặp lại: tắt"); icon = Icons.repeatAll(20)
+        case .all: title = L("Lặp lại cả danh sách"); icon = Icons.repeatAll(20)
+        case .one: title = L("Lặp lại một bài"); icon = Icons.repeatOne(20)
+        }
+        repeatButton.setTitle(title, for: .normal)
+        repeatButton.setImage(icon.withRenderingMode(.alwaysTemplate), for: .normal)
+        repeatButton.tintColor = on ? UIColor.black : Theme.secondaryText
+        repeatButton.setTitleColor(on ? UIColor.black : Theme.secondaryText, for: .normal)
+        repeatButton.backgroundColor = on ? Theme.accent : Theme.secondaryText.withAlphaComponent(0.16)
+    }
+
+    @objc private func repeatTapped() {
+        PlayerEngine.shared.cycleRepeat()
+        refreshRepeat()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
     @objc private func close() {
         dismiss(animated: true, completion: nil)
     }
@@ -51,6 +95,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
     }
 
     @objc private func stateChanged() {
+        refreshRepeat()
         if !tableView.isEditing { tableView.reloadData() }
     }
 
