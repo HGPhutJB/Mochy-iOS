@@ -440,7 +440,6 @@ final class NowPlayingViewController: UIViewController {
         icon(lyricsButton, Icons.lyrics(28), #selector(lyricsTapped))
         icon(deviceButton, Icons.reverb(28), #selector(reverbTapped))
         icon(queueButton, Icons.queue(28), #selector(queueTapped))
-        for b in [shuffleButton, prevButton, playButton, nextButton, repeatButton, lyricsButton, deviceButton, queueButton] { b.enableGlass() }
         routePicker.isUserInteractionEnabled = false
         routePicker.translatesAutoresizingMaskIntoConstraints = false
         routePicker.tintColor = UIColor.clear
@@ -525,11 +524,11 @@ final class NowPlayingViewController: UIViewController {
             shuffleDot.heightAnchor.constraint(equalToConstant: 5),
 
             ratio(lyricsButton, 0.4), lyricsButton.centerYAnchor.constraint(equalTo: guide.bottomAnchor, constant: -24),
-            lyricsButton.widthAnchor.constraint(equalToConstant: 52), lyricsButton.heightAnchor.constraint(equalToConstant: 52),
+            lyricsButton.widthAnchor.constraint(equalToConstant: 64), lyricsButton.heightAnchor.constraint(equalToConstant: 48),
             deviceButton.centerXAnchor.constraint(equalTo: view.centerXAnchor), deviceButton.centerYAnchor.constraint(equalTo: lyricsButton.centerYAnchor),
-            deviceButton.widthAnchor.constraint(equalToConstant: 52), deviceButton.heightAnchor.constraint(equalToConstant: 52),
+            deviceButton.widthAnchor.constraint(equalToConstant: 64), deviceButton.heightAnchor.constraint(equalToConstant: 48),
             ratio(queueButton, 1.6), queueButton.centerYAnchor.constraint(equalTo: lyricsButton.centerYAnchor),
-            queueButton.widthAnchor.constraint(equalToConstant: 52), queueButton.heightAnchor.constraint(equalToConstant: 52),
+            queueButton.widthAnchor.constraint(equalToConstant: 64), queueButton.heightAnchor.constraint(equalToConstant: 48),
             routePicker.centerXAnchor.constraint(equalTo: deviceButton.centerXAnchor),
             routePicker.centerYAnchor.constraint(equalTo: deviceButton.centerYAnchor),
             routePicker.widthAnchor.constraint(equalToConstant: 8),

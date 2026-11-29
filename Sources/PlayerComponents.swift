@@ -159,6 +159,9 @@ final class WeightPanel: UIView {
 final class GlassView: UIView {
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
     private let tintLayer = UIView()
+    private let rim = CAGradientLayer()
+    private let rimMask = CAShapeLayer()
+    private let edge = CAShapeLayer()
     let iconView = UIImageView()
     let titleLabel = UILabel()
     var onTap: (() -> Void)?
@@ -175,8 +178,15 @@ final class GlassView: UIView {
         tintLayer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         tintLayer.backgroundColor = tint ?? UIColor(white: 1, alpha: 0.12)
         addSubview(tintLayer)
-        layer.borderWidth = 1
-        layer.borderColor = UIColor(white: 1, alpha: 0.28).cgColor
+        rim.startPoint = CGPoint(x: 0.5, y: 0)
+        rim.endPoint = CGPoint(x: 0.5, y: 1)
+        rimMask.fillColor = UIColor.clear.cgColor
+        rimMask.strokeColor = UIColor.black.cgColor
+        rimMask.lineWidth = 0.8
+        rim.mask = rimMask
+        layer.addSublayer(rim)
+        layer.addSublayer(edge)
+        GlassRim.apply(rim: rim, edge: edge, light: false)
         iconView.contentMode = .center
         iconView.tintColor = .white
         iconView.isUserInteractionEnabled = false
@@ -210,7 +220,12 @@ final class GlassView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        layer.cornerRadius = bounds.height / 2
+        let r = bounds.height / 2
+        layer.cornerRadius = r
+        rim.frame = bounds
+        rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.4, dy: 0.4), cornerRadius: r).cgPath
+        GlassRim.layoutEdge(edge, bounds: bounds, radius: r)
+        layer.addSublayer(rim); layer.addSublayer(edge)
     }
 
     func setTint(_ color: UIColor) {
