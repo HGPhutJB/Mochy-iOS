@@ -140,7 +140,7 @@ final class GlassCircleButton: UIControl {
 
     override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         let p = touch.location(in: nil)
-        Elastic.move(self, delta: CGPoint(x: p.x - startPoint.x, y: p.y - startPoint.y))
+        Elastic.move(self, delta: CGPoint(x: p.x - startPoint.x, y: p.y - startPoint.y), reach: 22, stretch: 0.14)
         return true
     }
 

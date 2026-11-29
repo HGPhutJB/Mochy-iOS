@@ -157,7 +157,7 @@ final class FloatingTabBar: UIView {
     private func lensSize() -> CGSize {
         if collapsed { return CGSize(width: bounds.height - 10, height: bounds.height - 10) }
         let item = itemFrame(0)
-        return CGSize(width: item.width - 2, height: bounds.height - 6)
+        return CGSize(width: item.width - 10, height: bounds.height - 14)
     }
 
     private func layoutItems() {

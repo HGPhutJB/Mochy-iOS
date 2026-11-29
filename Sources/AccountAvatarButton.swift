@@ -71,11 +71,11 @@ final class AccountAvatarButton: UIButton {
                 (letter as NSString).draw(at: CGPoint(x: (s - size.width) / 2, y: (s - size.height) / 2), withAttributes: attrs)
             } else {
                 // Nền xám nhạt + hình người (đầu tròn, vai bán nguyệt) như biểu tượng person.crop.circle.fill.
-                (Theme.isDark ? UIColor(white: 0.30, alpha: 1) : UIColor(white: 0.84, alpha: 1)).setFill()
+                UIColor(red: 0.07, green: 0.47, blue: 0.97, alpha: 1).setFill()
                 c.fill(rect)
-                (Theme.isDark ? UIColor(white: 0.62, alpha: 1) : UIColor(white: 0.62, alpha: 1)).setFill()
-                UIBezierPath(ovalIn: CGRect(x: s * 0.31, y: s * 0.17, width: s * 0.38, height: s * 0.38)).fill()
-                UIBezierPath(ovalIn: CGRect(x: s * 0.14, y: s * 0.60, width: s * 0.72, height: s * 0.70)).fill()
+                UIColor.white.setFill()
+                UIBezierPath(ovalIn: CGRect(x: s * 0.30, y: s * 0.16, width: s * 0.40, height: s * 0.40)).fill()
+                UIBezierPath(ovalIn: CGRect(x: s * 0.14, y: s * 0.62, width: s * 0.72, height: s * 0.66)).fill()
             }
             c.restoreGState()
         }

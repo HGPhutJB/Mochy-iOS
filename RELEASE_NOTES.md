@@ -1,3 +1,9 @@
+Mochy Remake 0.18.9 — thu nhỏ viên chọn, nút Tìm kiếm bớt dãn, ảnh đại diện kiểu Apple
+
+- Viên chọn trên thanh tab nhỏ lại, chừa viền quanh như iOS gốc.
+- Nút Tìm kiếm kéo bớt dãn, gần với các nút khác.
+- Chưa đăng nhập: hình người trắng trên nền xanh giống biểu tượng Apple.
+
 Mochy Remake 0.18.8 — nảy thanh tab/thanh phát, nút lặp trong Hàng đợi, sửa lỗi 403, lời, dịch
 
 - Thanh tab và thanh phát nhỏ giờ kéo giãn và nảy khi chạm giống nút Tìm kiếm.
