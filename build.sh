@@ -61,6 +61,16 @@ cp app/Info.plist "$APPDIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :MochyBuildCommit ${BUILD_COMMIT:0:7}" "$APPDIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :MochyChannel $BUILD_CHANNEL" "$APPDIR/Info.plist"
 cp -R app/Resources/. "$APPDIR/"
+
+echo "==> Compiling Metal shader (Liquid Glass)"
+if METAL_LOG="$(xcrun --sdk iphoneos metal -mios-version-min=12.0 -c app/Resources/LiquidGlass.metal -o "$OUT/LiquidGlass.air" 2>&1 \
+     && xcrun --sdk iphoneos metallib "$OUT/LiquidGlass.air" -o "$APPDIR/LiquidGlass.metallib" 2>&1)"; then
+  echo "LiquidGlass.metallib OK"
+else
+  echo "$METAL_LOG"
+  if echo "$METAL_LOG" | grep -q "error:"; then echo "Shader có lỗi biên dịch"; exit 1; fi
+  echo "WARNING: không có bộ biên dịch Metal; app sẽ biên dịch shader từ mã nguồn lúc chạy"
+fi
 printf 'APPL????' > "$APPDIR/PkgInfo"
 
 echo "==> Compiling launch screen"

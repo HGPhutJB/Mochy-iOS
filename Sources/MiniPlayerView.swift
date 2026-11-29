@@ -184,6 +184,43 @@ final class MiniPlayerView: UIView {
 
     @objc private func tapped() { onTap?() }
 
+    private var liquid: LiquidGlassView?
+    private var liquidObserved = false
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, !Mat.active else { return }
+        if !liquidObserved {
+            liquidObserved = true
+            NotificationCenter.default.addObserver(self, selector: #selector(refreshLiquid), name: .liquidGlassChanged, object: nil)
+        }
+        refreshLiquid()
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    /// Bật Liquid Glass (Metal) cho mini player; tắt thì trả lại blur cũ.
+    @objc private func refreshLiquid() {
+        guard !Mat.active else { return }
+        let on = LiquidGlass.isEnabled
+        if on {
+            if liquid == nil {
+                let l = LiquidGlassView(frame: bounds)
+                l.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                insertSubview(l, belowSubview: blur)
+                liquid = l
+            }
+            liquid?.hostView = self
+            liquid?.light = !Theme.isDark
+        }
+        liquid?.isHidden = !on
+        glassTint.isHidden = on
+        rim.isHidden = on
+        edge.isHidden = on
+        setLook(light: !Theme.isDark)
+        setNeedsLayout()
+    }
+
     @objc private func playTapped() {
         Haptics.tap()
         PlayerEngine.shared.togglePlayPause()
@@ -201,7 +238,8 @@ final class MiniPlayerView: UIView {
 
     func setLook(light: Bool) {
         guard !Mat.active else { return }
-        blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        blur.effect = LiquidGlass.isEnabled ? nil : UIBlurEffect(style: light ? .extraLight : .dark)
+        liquid?.light = light
         preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         for b in [preBlur, preBlur2, blur] { b.stripTint() }

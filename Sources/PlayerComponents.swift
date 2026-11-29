@@ -187,6 +187,8 @@ final class GlassView: UIView {
         layer.addSublayer(rim)
         layer.addSublayer(edge)
         GlassRim.apply(rim: rim, edge: edge, light: false)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshLiquid), name: .liquidGlassChanged, object: nil)
+        refreshLiquid()
         iconView.contentMode = .center
         iconView.tintColor = .white
         iconView.isUserInteractionEnabled = false
@@ -203,6 +205,30 @@ final class GlassView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    private var liquid: LiquidGlassView?
+
+    /// Bật Liquid Glass (Metal) thay cho blur + viền khi được phép.
+    @objc private func refreshLiquid() {
+        let on = LiquidGlass.isEnabled
+        if on {
+            if liquid == nil {
+                let l = LiquidGlassView(frame: bounds)
+                l.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                insertSubview(l, aboveSubview: tintLayer)
+                liquid = l
+            }
+            liquid?.hostView = self
+            liquid?.light = false
+        }
+        liquid?.isHidden = !on
+        blur.isHidden = on
+        tintLayer.isHidden = on
+        rim.isHidden = on
+        edge.isHidden = on
+    }
 
     private var startPoint = CGPoint.zero
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

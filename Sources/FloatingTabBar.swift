@@ -126,6 +126,40 @@ final class FloatingTabBar: UIView {
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
+    private var liquid: LiquidGlassView?
+    private var liquidObserved = false
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        if !liquidObserved {
+            liquidObserved = true
+            NotificationCenter.default.addObserver(self, selector: #selector(refreshLiquid), name: .liquidGlassChanged, object: nil)
+        }
+        refreshLiquid()
+    }
+
+    /// Bật Liquid Glass (Metal) cho cả thanh; tắt thì trả lại blur + ánh sáng cũ.
+    @objc private func refreshLiquid() {
+        let on = LiquidGlass.isEnabled
+        if on {
+            if liquid == nil {
+                let l = LiquidGlassView(frame: bounds)
+                l.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                insertSubview(l, belowSubview: glass)
+                liquid = l
+            }
+            liquid?.hostView = self
+            liquid?.light = lightBackdrop == true
+        }
+        liquid?.isHidden = !on
+        for l in [sheen, glowBottom, rim, edge] { l.isHidden = on }
+        tint.isHidden = on
+        glass.effect = on ? nil : UIBlurEffect(style: lightBackdrop == true ? .extraLight : .dark)
+        for b in [preBlur, preBlur2, glass] { b.stripTint() }
+        setNeedsLayout()
+    }
+
     @objc private func accentChanged() {
         UIView.animate(withDuration: 0.5) {
             self.badge.backgroundColor = Theme.accent
@@ -212,7 +246,7 @@ final class FloatingTabBar: UIView {
         lightBackdrop = light
         onLookChanged?(light)
         let changes = {
-            self.glass.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+            self.glass.effect = LiquidGlass.isEnabled ? nil : UIBlurEffect(style: light ? .extraLight : .dark)
             self.preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             self.preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             for b in [self.preBlur, self.preBlur2, self.glass] { b.stripTint() }
@@ -228,6 +262,7 @@ final class FloatingTabBar: UIView {
         }
         if animated { UIView.animate(withDuration: 0.35, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: changes, completion: nil) } else { changes() }
         layer.shadowOpacity = light ? 0.16 : 0.38
+        liquid?.light = light
     }
 
     private func updateTints() {
