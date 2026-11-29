@@ -1,24 +1,24 @@
-Version 0.20.0-2, package version 0.20.0-2.182, build 182, channel dev, commit c42c8a3
+Version 0.20.0-3, package version 0.20.0-3.183, build 183, channel dev, commit 0e3c19a
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Compiling Swift (arm64, iOS 12.2+)
-Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
-232 | 
-233 |     private func updateTints() {
-234 |         for (i, button) in buttons.enumerated() {
+Sources/FloatingTabBar.swift:269:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
+267 | 
+268 |     private func updateTints() {
+269 |         for (i, button) in buttons.enumerated() {
     |                 `- warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
-235 |             let c = i == selectedIndex ? Theme.accent : inkColor.withAlphaComponent(0.78)
-236 |             iconViews[i].tintColor = c
+270 |             let c = i == selectedIndex ? Theme.accent : inkColor.withAlphaComponent(0.78)
+271 |             iconViews[i].tintColor = c
 
-Sources/FloatingTabBar.swift:381:21: warning: immutable value 'b' was never used; consider replacing with '_' or removing it [#no-usage]
-379 |             let width = bounds.width / CGFloat(buttons.count)
-380 |             let hover = min(buttons.count - 1, max(0, Int(x / width)))
-381 |             for (i, b) in buttons.enumerated() {
+Sources/FloatingTabBar.swift:416:21: warning: immutable value 'b' was never used; consider replacing with '_' or removing it [#no-usage]
+414 |             let width = bounds.width / CGFloat(buttons.count)
+415 |             let hover = min(buttons.count - 1, max(0, Int(x / width)))
+416 |             for (i, b) in buttons.enumerated() {
     |                     `- warning: immutable value 'b' was never used; consider replacing with '_' or removing it [#no-usage]
-382 |                 let c = i == hover ? Theme.accent : inkColor.withAlphaComponent(0.78)
-383 |                 iconViews[i].tintColor = c
+417 |                 let c = i == hover ? Theme.accent : inkColor.withAlphaComponent(0.78)
+418 |                 iconViews[i].tintColor = c
 ==> Binary info
 build/pkg/Applications/MochyiOS.app/MochyiOS: Mach-O 64-bit executable arm64
 build/pkg/Applications/MochyiOS.app/MochyiOS:
@@ -43,6 +43,7 @@ build/pkg/Applications/MochyiOS.app/MochyiOS:
 	/System/Library/Frameworks/Foundation.framework/Foundation (compatibility version 300.0.0, current version 5026.5.4)
 	/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer (compatibility version 1.0.0, current version 1.0.0)
 	/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox (compatibility version 1.0.0, current version 3320.8.1)
+	/System/Library/Frameworks/Metal.framework/Metal (compatibility version 1.0.0, current version 373.2.0)
 	/System/Library/Frameworks/QuartzCore.framework/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
 	/System/Library/Frameworks/Security.framework/Security (compatibility version 1.0.0, current version 61901.120.67)
 	/System/Library/Frameworks/UIKit.framework/UIKit (compatibility version 1.0.0, current version 9126.5.5)
@@ -60,30 +61,31 @@ build/pkg/Applications/MochyiOS.app/MochyiOS:
 	/usr/lib/swift/libswiftDispatch.dylib (compatibility version 1.0.0, current version 1542.100.32)
 	/usr/lib/swift/libswiftMetal.dylib (compatibility version 1.0.0, current version 373.2.0, weak)
 	/usr/lib/swift/libswiftOSLog.dylib (compatibility version 1.0.0, current version 10.0.0, weak)
-	/usr/lib/swift/libswiftObjectiveC.dylib (compatibility version 1.0.0, current version 951.7.0)
           cmd LC_RPATH
       cmdsize 32
          path /usr/lib/swift (offset 12)
 ==> Assembling bundle
+==> Compiling Metal shader (Liquid Glass)
+LiquidGlass.metallib OK
 ==> Compiling launch screen
 LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.0-2.182_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.0-3.183_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
-total 6872
--rw-r--r--  1 runner  staff  1748366 Nov 29 15:11 com.puc.mochyios_0.20.0-2.182_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  1766598 Nov 29 15:11 MochyiOS_0.20.0-2.182.ipa
+total 7008
+-rw-r--r--  1 runner  staff  1782722 Nov 29 15:29 com.puc.mochyios_0.20.0-3.183_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  1800500 Nov 29 15:29 MochyiOS_0.20.0-3.183.ipa
  new Debian package, version 2.0.
- size 1748366 bytes: control archive=618 bytes.
+ size 1782722 bytes: control archive=618 bytes.
      453 bytes,    10 lines      control
      183 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.puc.mochyios
  Name: Mochy Remake
- Version: 0.20.0-2.182
+ Version: 0.20.0-3.183
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
