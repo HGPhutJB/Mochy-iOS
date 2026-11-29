@@ -1,24 +1,24 @@
-Version 0.20.0-3, package version 0.20.0-3.183, build 183, channel dev, commit 0e3c19a
+Version 0.20.0-4, package version 0.20.0-4.184, build 184, channel dev, commit 640a1d8
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Compiling Swift (arm64, iOS 12.2+)
-Sources/FloatingTabBar.swift:269:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
-267 | 
-268 |     private func updateTints() {
-269 |         for (i, button) in buttons.enumerated() {
+Sources/FloatingTabBar.swift:294:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
+292 | 
+293 |     private func updateTints() {
+294 |         for (i, button) in buttons.enumerated() {
     |                 `- warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
-270 |             let c = i == selectedIndex ? Theme.accent : inkColor.withAlphaComponent(0.78)
-271 |             iconViews[i].tintColor = c
+295 |             let c = i == selectedIndex ? Theme.accent : inkColor.withAlphaComponent(0.78)
+296 |             iconViews[i].tintColor = c
 
-Sources/FloatingTabBar.swift:416:21: warning: immutable value 'b' was never used; consider replacing with '_' or removing it [#no-usage]
-414 |             let width = bounds.width / CGFloat(buttons.count)
-415 |             let hover = min(buttons.count - 1, max(0, Int(x / width)))
-416 |             for (i, b) in buttons.enumerated() {
+Sources/FloatingTabBar.swift:444:21: warning: immutable value 'b' was never used; consider replacing with '_' or removing it [#no-usage]
+442 |             let width = bounds.width / CGFloat(buttons.count)
+443 |             let hover = min(buttons.count - 1, max(0, Int(x / width)))
+444 |             for (i, b) in buttons.enumerated() {
     |                     `- warning: immutable value 'b' was never used; consider replacing with '_' or removing it [#no-usage]
-417 |                 let c = i == hover ? Theme.accent : inkColor.withAlphaComponent(0.78)
-418 |                 iconViews[i].tintColor = c
+445 |                 let c = i == hover ? Theme.accent : inkColor.withAlphaComponent(0.78)
+446 |                 iconViews[i].tintColor = c
 ==> Binary info
 build/pkg/Applications/MochyiOS.app/MochyiOS: Mach-O 64-bit executable arm64
 build/pkg/Applications/MochyiOS.app/MochyiOS:
@@ -72,20 +72,20 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.0-3.183_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.0-4.184_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
-total 7008
--rw-r--r--  1 runner  staff  1782722 Nov 29 15:29 com.puc.mochyios_0.20.0-3.183_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  1800500 Nov 29 15:29 MochyiOS_0.20.0-3.183.ipa
+total 7040
+-rw-r--r--  1 runner  staff  1791006 Nov 29 22:42 com.puc.mochyios_0.20.0-4.184_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  1807827 Nov 29 22:42 MochyiOS_0.20.0-4.184.ipa
  new Debian package, version 2.0.
- size 1782722 bytes: control archive=618 bytes.
+ size 1791006 bytes: control archive=618 bytes.
      453 bytes,    10 lines      control
      183 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.puc.mochyios
  Name: Mochy Remake
- Version: 0.20.0-3.183
+ Version: 0.20.0-4.184
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
