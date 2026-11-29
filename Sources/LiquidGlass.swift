@@ -74,6 +74,8 @@ final class LiquidGlassView: UIView {
     weak var contentSource: UIView?
     /// View bị ẩn khi chụp nội dung của `contentSource` (viên chọn cũ bên dưới thấu kính).
     weak var excludeFromContent: UIView?
+    /// Thấu kính nằm ngoài viên chọn (để không bị cắt) nhưng bám theo vị trí/kích thước/biến dạng của nó.
+    weak var followView: UIView?
 
     /// Bo góc (pt); mặc định viên thuốc (nửa chiều cao).
     var cornerRadius: CGFloat? { didSet { markDirty() } }
@@ -118,6 +120,18 @@ final class LiquidGlassView: UIView {
         markDirty()
     }
 
+    fileprivate func follow(_ pl: CALayer) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.bounds = pl.bounds
+        layer.position = pl.position
+        layer.transform = pl.transform
+        CATransaction.commit()
+        let s = metalLayer.contentsScale
+        let size = CGSize(width: max(pl.bounds.width * s, 1), height: max(pl.bounds.height * s, 1))
+        if metalLayer.drawableSize != size { metalLayer.drawableSize = size; markDirty() }
+    }
+
     fileprivate var effectiveRadius: CGFloat { return cornerRadius ?? bounds.height / 2 }
     fileprivate var effectiveBezel: CGFloat {
         if let b = bezel { return b }
@@ -148,15 +162,13 @@ final class LiquidGlassEngine {
     private var bitmap: UnsafeMutableRawPointer?
     private var ctx: CGContext?
     private var cap = (w: 0, h: 0)
-    private var pxPerPt: CGFloat = min(UIScreen.main.scale, 1.5)
+    /// Độ phân giải ảnh nền cố định (không bao giờ tự hạ) để kính luôn nét.
+    private let pxPerPt: CGFloat = min(UIScreen.main.scale, 1.5)
     private var atlasPPP: CGFloat = 1
-    private var slowStreak = 0
-    private var fastStreak = 0
     private var lastCapture: CFTimeInterval = 0
     private var activeUntil: CFTimeInterval = 0
     private var lastHash: UInt64 = 0
     private var costEMA: Double = 0
-    private var slowTicks = 0
 
     // Ảnh nội dung thanh tab (icon + chữ, nền trong suốt) cho thấu kính.
     private var contentTex: MTLTexture?
@@ -252,7 +264,7 @@ final class LiquidGlassEngine {
 
     /// Chia các khối kính thành vài vùng chụp (đệm quanh mỗi khối, gộp các vùng chạm nhau).
     private func makeRegions(_ rects: [CGRect], bounds wb: CGRect) -> [CGRect] {
-        let pad: CGFloat = 26
+        let pad: CGFloat = 12
         var rs: [CGRect] = rects.compactMap { r in
             let p = r.insetBy(dx: -pad, dy: -pad).intersection(wb)
             if p.isNull || p.width < 2 || p.height < 2 { return nil }
@@ -278,6 +290,7 @@ final class LiquidGlassEngine {
     @objc private func tick(_ l: CADisplayLink) {
         guard LiquidGlass.isEnabled, let queue = queue, let pipeline = pipeline else { return }
         let all = hosts.allObjects
+        for v in all { if let f = v.followView, let pl = f.layer.presentation() { v.follow(pl) } }
         let visible = all.filter { isVisible($0) }
         // Khối kính đang ẩn (tab khác, màn đã che) phải vẽ lại ngay khi hiện trở lại vì nền đã đổi trong lúc đó.
         for v in all where !visible.contains(where: { $0 === v }) { v.dirty = true }
@@ -286,7 +299,7 @@ final class LiquidGlassEngine {
 
         var items: [(LiquidGlassView, CGRect)] = []
         for v in visible {
-            let pl = v.layer.presentation() ?? v.layer
+            let pl = v.followView?.layer.presentation() ?? v.layer.presentation() ?? v.layer
             items.append((v, pl.convert(pl.bounds, to: window.layer)))
         }
         let rects = makeRegions(items.map { $0.1 }, bounds: window.bounds)
@@ -295,7 +308,7 @@ final class LiquidGlassEngine {
         let anyDirty = items.contains { $0.0.dirty }
 
         // Chụp nền: nhanh khi nền đang đổi (theo chi phí đo được), ~10 khung/giây khi đứng yên.
-        let activeInterval = costEMA < 9 ? 1.0 / 60.0 : 1.0 / 30.0
+        let activeInterval = costEMA < 6 ? 1.0 / 60.0 : (costEMA < 12 ? 1.0 / 30.0 : 1.0 / 20.0)
         let interval = now < activeUntil ? activeInterval : 1.0 / 20.0
         var bgChanged = false
         if layoutChanged || anyDirty || now - lastCapture >= interval {
@@ -376,8 +389,8 @@ final class LiquidGlassEngine {
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0.14 : 0.08
-        u.specular = v.isLens ? 0.75 : (v.light ? 0.42 : 0.4)
+        u.dispersion = v.isLens ? 0.06 : 0.035
+        u.specular = 0
         u.saturation = 1.3
         let px = max(v.blurPoints * Float(atlasPPP), 1)
         u.mip = min(max(log2(px), 0), maxMip)
@@ -418,7 +431,7 @@ final class LiquidGlassEngine {
 
         // Ẩn các khối kính (cả chữ/icon phía trên) để nền chụp được sạch.
         var restore: [(CALayer, Bool)] = []
-        for v in visible where !v.isLens {
+        for v in visible {
             let host = v.hostView ?? v
             restore.append((host.layer, host.layer.isHidden))
             host.layer.isHidden = true
@@ -450,20 +463,9 @@ final class LiquidGlassEngine {
             textures[texIndex].replace(region: MTLRegionMake2D(0, 0, cap.w, max(usedRows, 1)), mipmapLevel: 0, withBytes: bitmap, bytesPerRow: cap.w * 4)
         }
 
-        // Tự điều chỉnh độ phân giải ảnh chụp dựa trên chi phí trung bình (không phản ứng với một lần chậm đột xuất,
-        // ví dụ lúc đổi tab phải dựng cả màn hình mới).
+        // Chỉ đo chi phí để quyết định tần số cập nhật nền (giữ giao diện 60 khung/giây); độ nét không đổi.
         let ms = (CACurrentMediaTime() - start) * 1000
         costEMA = costEMA == 0 ? ms : costEMA * 0.9 + ms * 0.1
-        let maxPPP = min(UIScreen.main.scale, 1.5)
-        if costEMA > 10 && pxPerPt > 0.5 { slowStreak += 1; fastStreak = 0 }
-        else if costEMA < 4 && pxPerPt < maxPPP { fastStreak += 1; slowStreak = 0 }
-        else { slowStreak = 0; fastStreak = 0 }
-        if slowStreak > 45 {
-            pxPerPt = max(0.5, pxPerPt - 0.25); slowStreak = 0; cap = (0, 0)
-        } else if fastStreak > 240 {
-            pxPerPt = min(maxPPP, pxPerPt + 0.25); fastStreak = 0; cap = (0, 0)
-        }
-        if costEMA > 30 && pxPerPt <= 0.5 { slowTicks += 1; if slowTicks > 300 { LiquidGlass.degrade() } } else { slowTicks = 0 }
         return changed
     }
 

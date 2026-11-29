@@ -118,21 +118,16 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float3 tint = float3(u.tintR, u.tintG, u.tintB);
     col = mix(col, tint, u.tintA);
 
-    // Ánh sáng: nguồn ở góc trái trên; viền Fresnel mảnh + glare ở hai phía đối diện.
-    float2 L = normalize(float2(-0.55, -0.83));
+    // Chỉ giữ viền kính mảnh (Fresnel); không có dải sáng chéo hay vệt glare.
     float edgeLine = 1.0 - smoothstep(0.0, 1.3, depth);
     float vert = 0.35 + 0.65 * abs(n.y);                       // mép trên/dưới sáng hơn mép hai bên
     float fres = edgeLine * vert * mix(0.32, 0.9, 1.0 - u.dark);
-    float wide = exp(-depth / max(bz * 0.45, 1.0));
-    float g1 = pow(saturate(dot(n, L)), 2.2);
-    float g2 = pow(saturate(dot(n, -L)), 2.8) * 0.65;
-    float glare = (g1 + g2) * wide * u.specular * (1.0 + 0.8 * u.press);
-    col += float3(fres + glare);
+    col += float3(fres);
 
     // Sợi viền tối rất nhẹ ở giao diện sáng để kính còn rõ trên nền trắng.
     float outline = (1.0 - smoothstep(0.0, 0.8, abs(sd + 0.45))) * 0.10 * (1.0 - u.dark);
     col *= (1.0 - outline);
 
-    col = clamp(col + 0.04 * u.press, 0.0, 1.0);
+    col = clamp(col, 0.0, 1.0);
     return float4(col * cover, cover);
 }

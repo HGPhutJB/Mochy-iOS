@@ -132,19 +132,11 @@ final class FloatingTabBar: UIView {
     private var liquidObserved = false
 
     /// Thấu kính Liquid Glass nhấc lên khi giữ/kéo: khúc xạ và phóng đại icon của thanh.
-    private var lensLifted = false
-
     private func setLensLifted(_ on: Bool) {
         guard let l = liquidLens, !l.isHidden else { return }
-        lensLifted = on
-        // Nhấc lên thì thấu kính nằm trên icon để khúc xạ chúng; hạ xuống thì về dưới icon như viên chọn thường.
-        if on { lens.superview?.bringSubviewToFront(lens) }
         UIView.animate(withDuration: on ? 0.14 : 0.22, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
             l.alpha = on ? 1 : 0
-        }, completion: { [weak self] _ in
-            guard let self = self, !self.lensLifted else { return }
-            self.lens.superview?.sendSubviewToBack(self.lens)
-        })
+        }, completion: nil)
     }
 
     @objc private func touchEnded() { if !dragging { setLensLifted(false) } }
@@ -159,37 +151,25 @@ final class FloatingTabBar: UIView {
         refreshLiquid()
     }
 
-    /// Bật Liquid Glass (Metal) cho cả thanh; tắt thì trả lại blur + ánh sáng cũ.
+    /// Thân thanh tab giữ nguyên kính gốc (blur + viền kính mảnh), bỏ các dải sáng chéo; chỉ thấu kính khi giữ dùng Liquid Glass.
     @objc private func refreshLiquid() {
         let on = LiquidGlass.isEnabled
-        if on {
-            if liquid == nil {
-                let l = LiquidGlassView(frame: bounds)
-                l.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-                insertSubview(l, belowSubview: glass)
-                liquid = l
-            }
-            liquid?.hostView = self
-            liquid?.light = lightBackdrop == true
-            if liquidLens == nil {
-                let ll = LiquidGlassView(frame: lens.bounds)
-                ll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-                ll.isLens = true
-                ll.contentSource = self
-                ll.excludeFromContent = lens
-                ll.alpha = 0
-                lens.addSubview(ll)
-                liquidLens = ll
-            }
-            liquidLens?.light = lightBackdrop == true
+        if on && liquidLens == nil {
+            let ll = LiquidGlassView(frame: lens.bounds)
+            ll.isLens = true
+            ll.hostView = self
+            ll.contentSource = self
+            ll.excludeFromContent = lens
+            ll.followView = lens
+            ll.alpha = 0
+            addSubview(ll)             // ngoài lớp kính nên không bị cắt khi phồng ra khỏi thanh
+            liquidLens = ll
         }
+        liquidLens?.light = lightBackdrop == true
         liquidLens?.isHidden = !on
-        liquid?.isHidden = !on
-        for l in [sheen, glowBottom, rim, edge] { l.isHidden = on }
-        tint.isHidden = on
-        glass.effect = on ? nil : UIBlurEffect(style: lightBackdrop == true ? .extraLight : .dark)
-        glass.clipsToBounds = !on          // thấu kính được phép phồng ra ngoài thanh
-        for b in [preBlur, preBlur2, glass] { b.stripTint() }
+        sheen.isHidden = true
+        glowBottom.isHidden = true
+        glass.effect = UIBlurEffect(style: lightBackdrop == true ? .extraLight : .dark)
         setNeedsLayout()
     }
 
@@ -208,6 +188,7 @@ final class FloatingTabBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if let l = liquidLens { bringSubviewToFront(l) }
         glass.frame = bounds
         glass.layer.cornerRadius = bounds.height / 2
         for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = bounds.height / 2 }
@@ -279,7 +260,7 @@ final class FloatingTabBar: UIView {
         lightBackdrop = light
         onLookChanged?(light)
         let changes = {
-            self.glass.effect = LiquidGlass.isEnabled ? nil : UIBlurEffect(style: light ? .extraLight : .dark)
+            self.glass.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             self.preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             self.preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
             for b in [self.preBlur, self.preBlur2, self.glass] { b.stripTint() }
