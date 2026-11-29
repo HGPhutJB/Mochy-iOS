@@ -226,9 +226,6 @@ enum Icons {
             arrow.addLine(to: CGPoint(x: s * 0.5, y: s * 0.6))
             arrow.addLine(to: CGPoint(x: s * 0.68, y: s * 0.42))
             Icons.line(arrow, s, 0.09)
-            // nốt nhạc nhỏ trong khay
-            UIBezierPath(ovalIn: CGRect(x: s * 0.36, y: s * 0.64, width: s * 0.12, height: s * 0.1)).fill()
-            UIBezierPath(rect: CGRect(x: s * 0.46, y: s * 0.52, width: s * 0.025, height: s * 0.2)).fill()
         }
     }
 
