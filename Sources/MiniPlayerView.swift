@@ -11,6 +11,7 @@ final class MiniPlayerView: UIView {
     var artImageView: UIImageView { return art }
 
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: Theme.blurStyle))
+    private let preBlur = UIVisualEffectView(effect: UIBlurEffect(style: Theme.blurStyle))
     private let art = UIImageView()
     private let titleLabel = UILabel()
     private let artistLabel = UILabel()
@@ -32,6 +33,11 @@ final class MiniPlayerView: UIView {
         layer.shadowRadius = 16
         layer.shadowOffset = CGSize(width: 0, height: 5)
 
+        if !Mat.active {
+            preBlur.clipsToBounds = true
+            preBlur.isUserInteractionEnabled = false
+            addSubview(preBlur)
+        }
         blur.translatesAutoresizingMaskIntoConstraints = false
         blur.clipsToBounds = true
         blur.layer.cornerRadius = Mat.active ? 24 : 20
@@ -165,6 +171,8 @@ final class MiniPlayerView: UIView {
         super.layoutSubviews()
         let radius: CGFloat = Mat.active ? 24 : bounds.height / 2
         blur.layer.cornerRadius = radius
+        preBlur.frame = bounds
+        preBlur.layer.cornerRadius = radius
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
         rim.frame = bounds
         rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius).cgPath
@@ -191,7 +199,8 @@ final class MiniPlayerView: UIView {
     func setLook(light: Bool) {
         guard !Mat.active else { return }
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
+        preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.12)
     }
 
     @objc private func prevTapped() {

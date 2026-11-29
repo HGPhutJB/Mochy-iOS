@@ -78,6 +78,7 @@ final class ElasticTouch: NSObject, UIGestureRecognizerDelegate {
 /// Nút tròn kính: nền mờ, viền kính sáng ở mép trên/dưới, icon ở giữa; kéo giãn và nảy khi chạm.
 final class GlassCircleButton: UIControl {
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let preBlur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
     private let tint = UIView()
     private let rim = CAGradientLayer()
     private let rimMask = CAShapeLayer()
@@ -90,6 +91,9 @@ final class GlassCircleButton: UIControl {
         layer.shadowOpacity = 0.3
         layer.shadowRadius = 16
         layer.shadowOffset = CGSize(width: 0, height: 6)
+        preBlur.clipsToBounds = true
+        preBlur.isUserInteractionEnabled = false
+        addSubview(preBlur)
         blur.clipsToBounds = true
         blur.isUserInteractionEnabled = false
         addSubview(blur)
@@ -118,6 +122,8 @@ final class GlassCircleButton: UIControl {
         super.layoutSubviews()
         blur.frame = bounds
         blur.layer.cornerRadius = bounds.height / 2
+        preBlur.frame = bounds
+        preBlur.layer.cornerRadius = bounds.height / 2
         tint.frame = blur.bounds
         rim.frame = bounds
         rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: bounds.height / 2).cgPath
@@ -127,7 +133,8 @@ final class GlassCircleButton: UIControl {
 
     func setLook(light: Bool) {
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
+        preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.12)
         iconView.tintColor = light ? UIColor(white: 0.08, alpha: 1) : .white
         layer.shadowOpacity = light ? 0.16 : 0.32
     }
