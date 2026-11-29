@@ -95,14 +95,14 @@ final class GlassCircleButton: UIControl {
         addSubview(blur)
         tint.isUserInteractionEnabled = false
         blur.contentView.addSubview(tint)
-        rim.colors = [UIColor(white: 1, alpha: 0.5).cgColor, UIColor(white: 1, alpha: 0.0).cgColor,
-                      UIColor(white: 1, alpha: 0.0).cgColor, UIColor(white: 1, alpha: 0.5).cgColor]
+        rim.colors = [UIColor(white: 1, alpha: 0.32).cgColor, UIColor(white: 1, alpha: 0.0).cgColor,
+                      UIColor(white: 1, alpha: 0.0).cgColor, UIColor(white: 1, alpha: 0.32).cgColor]
         rim.locations = [0, 0.22, 0.78, 1]
         rim.startPoint = CGPoint(x: 0.5, y: 0)
         rim.endPoint = CGPoint(x: 0.5, y: 1)
         rimMask.fillColor = UIColor.clear.cgColor
         rimMask.strokeColor = UIColor.black.cgColor
-        rimMask.lineWidth = 1.2
+        rimMask.lineWidth = 1.0
         rim.mask = rimMask
         layer.addSublayer(rim)
         iconView.image = icon.withRenderingMode(.alwaysTemplate)
@@ -127,7 +127,7 @@ final class GlassCircleButton: UIControl {
 
     func setLook(light: Bool) {
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.14, alpha: 0.5)
+        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.12, alpha: 0.66)
         iconView.tintColor = light ? UIColor(white: 0.08, alpha: 1) : .white
         layer.shadowOpacity = light ? 0.16 : 0.32
     }

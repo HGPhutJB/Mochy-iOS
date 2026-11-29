@@ -1,3 +1,8 @@
+Mochy Remake 0.18.12 — nền kính đậm hơn, ẩn mục mã nguồn
+
+- Nền blur của thanh tab, thanh phát nhỏ và nút Tìm kiếm đậm hơn một chút; viền trở lại như cũ.
+- Ẩn dòng "Mã nguồn Mochy Remake" trong Cài đặt (giấy phép GPL vẫn nằm trong Credit).
+
 Mochy Remake 0.18.11 — kính trong hơn, viền đậm hơn
 
 - Thanh tab, thanh phát nhỏ và nút Tìm kiếm: nền kính trong hơn để thấy nội dung phía sau mờ qua như iOS mới (trước gần như đặc).

@@ -117,8 +117,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 .info("iOS", AppInfo.osVersion)
             ]),
             Section(title: L("Giới thiệu"), footer: nil, rows: [
-                .credits,
-                .link(L("Mã nguồn Mochy Remake"), "GitHub", UpdateConfig.repoPage)
+                .credits
             ])
         ]
     }
