@@ -371,13 +371,25 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
     private let backdrop = GlassBackdropView()
     private let buttonLayer = PassthroughView()
 
+    /// Bên ngoài (RootViewController…) cũng muốn làm delegate của thanh điều hướng; nếu để họ chiếm chỗ thì
+    /// lớp nút kính không bao giờ được báo chuyển màn (nút quay lại không hiện, nút màn cũ ở lại). Nên controller
+    /// luôn tự làm delegate thật và chuyển tiếp các sự kiện cho delegate bên ngoài.
+    private weak var outerDelegate: UINavigationControllerDelegate?
+    override var delegate: UINavigationControllerDelegate? {
+        get { return super.delegate }
+        set {
+            outerDelegate = (newValue === self) ? nil : newValue
+            super.delegate = self
+        }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         Theme.style(navigationBar: navigationBar)
         view.insertSubview(backdrop, belowSubview: navigationBar)
         view.addSubview(buttonLayer)
         interactivePopGestureRecognizer?.delegate = self
-        delegate = self
+        super.delegate = self
     }
 
     /// Nút quay lại kính (mũi tên + tên màn trước) thay cho nút mặc định của iOS.
@@ -428,6 +440,7 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
     }
 
     func navigationController(_ nc: UINavigationController, willShow vc: UIViewController, animated: Bool) {
+        outerDelegate?.navigationController?(nc, willShow: vc, animated: animated)
         syncGlassButtons(for: vc)
         if let tc = transitionCoordinator {
             tc.animate(alongsideTransition: { [weak self] _ in self?.showButtons(of: vc, cleanup: false) },
@@ -439,6 +452,7 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
 
     /// Xong chuyển màn: bảo đảm nút của màn trên cùng đúng/đủ (kể cả nút quay lại) và lớp nút nằm trên cùng.
     func navigationController(_ nc: UINavigationController, didShow vc: UIViewController, animated: Bool) {
+        outerDelegate?.navigationController?(nc, didShow: vc, animated: animated)
         if !Mat.active, viewControllers.count > 1, vc.glassLeft?.isEmpty ?? true, vc.navigationItem.leftBarButtonItems?.isEmpty ?? true {
             let previous = viewControllers[viewControllers.count - 2]
             vc.navigationItem.hidesBackButton = true

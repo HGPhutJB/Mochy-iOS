@@ -121,7 +121,7 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     // Chỉ giữ viền kính mảnh (Fresnel); không có dải sáng chéo hay vệt glare.
     float edgeLine = 1.0 - smoothstep(0.0, 1.3, depth);
     float vert = 0.35 + 0.65 * abs(n.y);                       // mép trên/dưới sáng hơn mép hai bên
-    float fres = edgeLine * vert * mix(0.32, 0.9, 1.0 - u.dark);
+    float fres = edgeLine * vert * mix(0.32, 0.9, 1.0 - u.dark) * (u.lens > 0.5 ? 0.0 : 1.0);   // thấu kính không có viền trắng ngoài
     col += float3(fres);
 
     // Sợi viền tối rất nhẹ ở giao diện sáng để kính còn rõ trên nền trắng.

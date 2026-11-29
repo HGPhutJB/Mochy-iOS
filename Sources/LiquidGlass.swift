@@ -84,7 +84,7 @@ final class LiquidGlassView: UIView {
     var tintColor2: UIColor? { didSet { markDirty() } }
     var bezel: CGFloat? { didSet { markDirty() } }
     var strength: Float = 1.5 { didSet { markDirty() } }
-    var blurPoints: Float = 0.8 { didSet { markDirty() } }
+    var blurPoints: Float = 0.5 { didSet { markDirty() } }
 
     fileprivate var lastRect = CGRect.null
     fileprivate var dirty = true
@@ -163,7 +163,7 @@ final class LiquidGlassEngine {
     private var ctx: CGContext?
     private var cap = (w: 0, h: 0)
     /// Độ phân giải ảnh nền cố định (không bao giờ tự hạ) để kính luôn nét.
-    private let pxPerPt: CGFloat = min(UIScreen.main.scale, 1.5)
+    private let pxPerPt: CGFloat = min(UIScreen.main.scale, 2)
     private var atlasPPP: CGFloat = 1
     private var lastCapture: CFTimeInterval = 0
     private var activeUntil: CFTimeInterval = 0
@@ -309,7 +309,7 @@ final class LiquidGlassEngine {
 
         // Chụp nền: nhanh khi nền đang đổi (theo chi phí đo được), ~10 khung/giây khi đứng yên.
         let activeInterval = costEMA < 6 ? 1.0 / 60.0 : (costEMA < 12 ? 1.0 / 30.0 : 1.0 / 20.0)
-        let interval = now < activeUntil ? activeInterval : 1.0 / 20.0
+        let interval = now < activeUntil ? activeInterval : 1.0 / 12.0
         var bgChanged = false
         if layoutChanged || anyDirty || now - lastCapture >= interval {
             lastCapture = now
@@ -389,7 +389,7 @@ final class LiquidGlassEngine {
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0.06 : 0.035
+        u.dispersion = v.isLens ? 0.04 : 0.035
         u.specular = 0
         u.saturation = 1.3
         let px = max(v.blurPoints * Float(atlasPPP), 1)
