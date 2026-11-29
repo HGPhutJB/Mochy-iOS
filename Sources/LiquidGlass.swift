@@ -136,7 +136,7 @@ final class LiquidGlassView: UIView {
     fileprivate var effectiveBezel: CGFloat {
         if let b = bezel { return b }
         let m = min(bounds.width, bounds.height)
-        return min(isLens ? 26 : 24, max(7, m * (isLens ? 0.45 : 0.42)))
+        return isLens ? min(8, max(4, m * 0.16)) : min(24, max(7, m * 0.42))   // thấu kính: vành ngoài rất mảnh, không còn vòng dày
     }
 }
 
@@ -387,9 +387,9 @@ final class LiquidGlassEngine {
             u.tintR = 0.04; u.tintG = 0.04; u.tintB = 0.06; u.tintA = 0.12
         }
         u.bezel = Float(v.effectiveBezel)
-        u.refraction = v.strength
+        u.refraction = v.isLens ? 0.55 : v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0.04 : 0.035
+        u.dispersion = v.isLens ? 0 : 0.035
         u.specular = 0
         u.saturation = 1.3
         let px = max(v.blurPoints * Float(atlasPPP), 1)
