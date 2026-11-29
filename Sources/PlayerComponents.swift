@@ -611,6 +611,23 @@ final class VideoBackdrop {
 /// đổi icon phát/tạm dừng có chuyển cảnh co-phóng, tua có icon trượt theo hướng.
 final class ControlButton: UIButton {
     private var startPoint = CGPoint.zero
+    private var glassBackdrop: GlassBackdrop?
+
+    /// Biến nút thành vòng tròn kính có viền mảnh (màn đang phát luôn tối nên dùng kính tối).
+    func enableGlass(light: Bool = false) {
+        guard glassBackdrop == nil, !Mat.active else { return }
+        let g = GlassBackdrop()
+        g.setLook(light: light)
+        g.frame = bounds
+        g.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        insertSubview(g, at: 0)
+        glassBackdrop = g
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if let g = glassBackdrop { sendSubviewToBack(g) }
+    }
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         startPoint = touch.location(in: nil)
         Elastic.begin(self, pressedScale: 1)

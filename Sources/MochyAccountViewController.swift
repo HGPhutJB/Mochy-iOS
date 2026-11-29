@@ -8,7 +8,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
     private let userField = UITextField()
     private let passField = UITextField()
     private let confirmField = UITextField()
-    private let actionButton = UIButton(type: .custom)
+    private let actionButton = GlassPillButton(frame: .zero)
     private let messageLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private var busy = false
@@ -47,8 +47,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         configure(userField, placeholder: L("Tên đăng nhập"), secure: false)
         configure(passField, placeholder: L("Mật khẩu"), secure: true)
         configure(confirmField, placeholder: L("Nhập lại mật khẩu"), secure: true)
-        actionButton.backgroundColor = Theme.accent
-        actionButton.layer.cornerRadius = 26
+        actionButton.accentTint = Theme.accent
         actionButton.titleLabel?.font = Theme.bold(17)
         actionButton.setTitleColor(.white, for: .normal)
         actionButton.heightAnchor.constraint(equalToConstant: 52).isActive = true
@@ -191,14 +190,13 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
     }
 
     private func pill(_ title: String, _ action: Selector, prominent: Bool, compact: Bool = false) -> UIButton {
-        let b = UIButton(type: .custom)
+        let b = GlassPillButton(frame: .zero)
         b.setTitle(title, for: .normal)
         b.titleLabel?.font = Theme.bold(15)
-        b.layer.cornerRadius = 12
         b.heightAnchor.constraint(equalToConstant: 44).isActive = true
         if compact { b.widthAnchor.constraint(equalToConstant: 48).isActive = true }
         else { b.setContentHuggingPriority(.defaultLow, for: .horizontal) }
-        b.backgroundColor = prominent ? Theme.accent : Theme.card
+        b.accentTint = prominent ? Theme.accent : nil
         b.setTitleColor(prominent ? .white : Theme.primaryText, for: .normal)
         b.addTarget(self, action: action, for: .touchUpInside)
         return b
@@ -256,16 +254,14 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
     }
 
     private func makeButton(_ title: String, filled: Bool, action: Selector, danger: Bool = false) -> UIButton {
-        let b = UIButton(type: .custom)
+        let b = GlassPillButton(frame: .zero)
         b.setTitle(title, for: .normal)
         b.titleLabel?.font = Theme.bold(17)
-        b.layer.cornerRadius = 26
         b.heightAnchor.constraint(equalToConstant: 52).isActive = true
         if filled {
-            b.backgroundColor = Theme.accent
+            b.accentTint = Theme.accent
             b.setTitleColor(.white, for: .normal)
         } else {
-            b.backgroundColor = Theme.card
             b.setTitleColor(danger ? M3.danger : Theme.accent, for: .normal)
         }
         b.addTarget(self, action: action, for: .touchUpInside)

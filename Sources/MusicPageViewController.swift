@@ -21,8 +21,8 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
     private let cover = UIImageView()
     private let nameLabel = UILabel()
     private let infoLabel = UILabel()
-    private let playButton = UIButton(type: .system)
-    private let shuffleButton = UIButton(type: .system)
+    private let playButton = GlassPillButton(frame: .zero)
+    private let shuffleButton = GlassPillButton(frame: .zero)
     private let spinner = UIActivityIndicatorView(style: .gray)
     private let messageLabel = UILabel()
     private var songs: [Song] = []
@@ -46,7 +46,7 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
         }
         title = pageName
         if navigationController?.viewControllers.first === self {
-            navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Đóng"), style: .plain, target: self, action: #selector(close))
+            navigationItem.leftBarButtonItem = GlassBar.pill(title: L("Đóng"), target: self, action: #selector(close))
         }
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
@@ -112,12 +112,10 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
         for (button, title) in [(playButton, L("Phát")), (shuffleButton, L("Ngẫu nhiên"))] {
             button.setTitle(title, for: .normal)
             button.titleLabel?.font = Theme.bold(16)
-            button.layer.cornerRadius = 10
             button.isHidden = true
         }
-        playButton.backgroundColor = Theme.accent
+        playButton.accentTint = Theme.accent
         playButton.setTitleColor(.white, for: .normal)
-        shuffleButton.backgroundColor = Theme.chip
         shuffleButton.setTitleColor(Theme.accent, for: .normal)
         playButton.addTarget(self, action: #selector(playAll), for: .touchUpInside)
         shuffleButton.addTarget(self, action: #selector(shuffleAll), for: .touchUpInside)

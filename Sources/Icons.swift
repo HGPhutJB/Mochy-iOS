@@ -141,6 +141,42 @@ enum Icons {
         }
     }
 
+    /// Mũi tên quay lại: chữ V mở sang phải, nét tròn đầu (vẽ bằng đường cong, không dùng ký tự).
+    static func back(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            let p = UIBezierPath()
+            p.move(to: CGPoint(x: s * 0.62, y: s * 0.17))
+            p.addLine(to: CGPoint(x: s * 0.30, y: s * 0.5))
+            p.addLine(to: CGPoint(x: s * 0.62, y: s * 0.83))
+            Icons.line(p, s, 0.12)
+        }
+    }
+
+    /// Chia sẻ: khay mở phía trên có mũi tên đi lên.
+    static func share(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            let tray = UIBezierPath()
+            tray.move(to: CGPoint(x: s * 0.34, y: s * 0.40))
+            tray.addLine(to: CGPoint(x: s * 0.24, y: s * 0.40))
+            tray.addQuadCurve(to: CGPoint(x: s * 0.18, y: s * 0.46), controlPoint: CGPoint(x: s * 0.18, y: s * 0.40))
+            tray.addLine(to: CGPoint(x: s * 0.18, y: s * 0.80))
+            tray.addQuadCurve(to: CGPoint(x: s * 0.24, y: s * 0.86), controlPoint: CGPoint(x: s * 0.18, y: s * 0.86))
+            tray.addLine(to: CGPoint(x: s * 0.76, y: s * 0.86))
+            tray.addQuadCurve(to: CGPoint(x: s * 0.82, y: s * 0.80), controlPoint: CGPoint(x: s * 0.82, y: s * 0.86))
+            tray.addLine(to: CGPoint(x: s * 0.82, y: s * 0.46))
+            tray.addQuadCurve(to: CGPoint(x: s * 0.76, y: s * 0.40), controlPoint: CGPoint(x: s * 0.82, y: s * 0.40))
+            tray.addLine(to: CGPoint(x: s * 0.66, y: s * 0.40))
+            Icons.line(tray, s, 0.09)
+            let arrow = UIBezierPath()
+            arrow.move(to: CGPoint(x: s * 0.5, y: s * 0.60))
+            arrow.addLine(to: CGPoint(x: s * 0.5, y: s * 0.12))
+            arrow.move(to: CGPoint(x: s * 0.34, y: s * 0.27))
+            arrow.addLine(to: CGPoint(x: s * 0.5, y: s * 0.11))
+            arrow.addLine(to: CGPoint(x: s * 0.66, y: s * 0.27))
+            Icons.line(arrow, s, 0.09)
+        }
+    }
+
     static func plus(_ size: CGFloat) -> UIImage {
         return make(size) { s in
             let p = UIBezierPath()

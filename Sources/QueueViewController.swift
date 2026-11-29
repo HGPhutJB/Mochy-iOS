@@ -11,9 +11,9 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
         super.viewDidLoad()
         title = L("Hàng đợi")
         view.backgroundColor = Theme.background
-        navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Sắp xếp"), style: .plain, target: self, action: #selector(toggleEditing))
+        navigationItem.leftBarButtonItem = GlassBar.pill(title: L("Sắp xếp"), target: self, action: #selector(toggleEditing))
         editButton = navigationItem.leftBarButtonItem
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Xong"), style: .done, target: self, action: #selector(close))
+        navigationItem.rightBarButtonItem = GlassBar.pill(title: L("Xong"), accent: true, target: self, action: #selector(close))
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background
@@ -91,7 +91,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
     @objc private func toggleEditing() {
         let editing = !tableView.isEditing
         tableView.setEditing(editing, animated: true)
-        editButton?.title = editing ? L("Xong sắp xếp") : L("Sắp xếp")
+        GlassBar.setTitle(editButton, editing ? L("Xong sắp xếp") : L("Sắp xếp"))
     }
 
     @objc private func stateChanged() {

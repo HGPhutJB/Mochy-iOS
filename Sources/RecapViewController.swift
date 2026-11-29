@@ -31,7 +31,7 @@ final class RecapViewController: UIViewController {
         title = "Recap"
         view.backgroundColor = Theme.background
         navigationItem.largeTitleDisplayMode = .never
-        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .action, target: self, action: #selector(share))
+        navigationItem.rightBarButtonItem = GlassBar.circle(icon: Icons.share(20), target: self, action: #selector(share))
 
         segmented.selectedSegmentIndex = Period.month.rawValue
         segmented.tintColor = Theme.accent

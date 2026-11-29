@@ -207,9 +207,9 @@ final class AccountsSheetViewController: UIViewController {
     private let noteLabel = UILabel()
     private let stack = UIView()
     private var buttons: [AccountButton] = []
-    private let syncButton = UIButton(type: .system)
-    private let removeButton = UIButton(type: .system)
-    private let closeButton = UIButton(type: .system)
+    private let syncButton = GlassPillButton(frame: .zero)
+    private let removeButton = GlassPillButton(frame: .zero)
+    private let closeButton = GlassPillButton(frame: .zero)
     private var picking = false
     private var entered = false
     private let rowHeight: CGFloat = 46

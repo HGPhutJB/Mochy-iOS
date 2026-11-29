@@ -52,8 +52,8 @@ final class WebLoginViewController: UIViewController, WKNavigationDelegate {
         super.viewDidLoad()
         title = Lf("Đăng nhập %@", service.title)
         view.backgroundColor = Theme.background
-        navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Huỷ"), style: .plain, target: self, action: #selector(cancel))
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Xong"), style: .done, target: self, action: #selector(doneTapped))
+        navigationItem.leftBarButtonItem = GlassBar.pill(title: L("Huỷ"), target: self, action: #selector(cancel))
+        navigationItem.rightBarButtonItem = GlassBar.pill(title: L("Xong"), accent: true, target: self, action: #selector(doneTapped))
         webView.frame = view.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self

@@ -142,9 +142,9 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case .playlist:
             items.append(moreItem())
         case .history:
-            items.append(UIBarButtonItem(title: L("Xoá hết"), style: .plain, target: self, action: #selector(clearHistory)))
+            items.append(GlassBar.pill(title: L("Xoá hết"), target: self, action: #selector(clearHistory)))
         case .downloads:
-            items.append(UIBarButtonItem(title: L("Xoá hết"), style: .plain, target: self, action: #selector(clearDownloads)))
+            items.append(GlassBar.pill(title: L("Xoá hết"), target: self, action: #selector(clearDownloads)))
         case .liked, .imported:
             break
         }
@@ -349,13 +349,13 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
     }
 
     private func moreItem() -> UIBarButtonItem {
-        return UIBarButtonItem(image: Icons.more(24).withRenderingMode(.alwaysTemplate), style: .plain, target: self, action: #selector(playlistOptions))
+        return GlassBar.circle(icon: Icons.more(22), target: self, action: #selector(playlistOptions))
     }
 
     private func setEditingMode(_ editing: Bool) {
         tableView.setEditing(editing, animated: true)
         navigationItem.rightBarButtonItems = editing
-            ? [UIBarButtonItem(title: L("Xong"), style: .done, target: self, action: #selector(finishEditing))]
+            ? [GlassBar.pill(title: L("Xong"), accent: true, target: self, action: #selector(finishEditing))]
             : [moreItem()]
         if !editing { refresh() }
     }

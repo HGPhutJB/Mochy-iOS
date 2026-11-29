@@ -89,8 +89,10 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         super.viewDidLoad()
         title = L("Thư viện")
         view.backgroundColor = Theme.background
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Playlist mới"), style: .plain, target: self, action: #selector(newPlaylist))
-        navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Nhập"), style: .plain, target: self, action: #selector(openImport))
+        navigationItem.rightBarButtonItem = Mat.active
+            ? UIBarButtonItem(title: L("Playlist mới"), style: .plain, target: self, action: #selector(newPlaylist))
+            : GlassBar.circle(icon: Icons.plus(20), accent: true, target: self, action: #selector(newPlaylist))
+        navigationItem.leftBarButtonItem = GlassBar.pill(title: L("Nhập"), target: self, action: #selector(openImport))
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background

@@ -374,12 +374,36 @@ final class GlassNavigationController: UINavigationController {
         super.viewDidLoad()
         Theme.style(navigationBar: navigationBar)
         view.insertSubview(backdrop, belowSubview: navigationBar)
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    /// Nút quay lại kính (mũi tên + tên màn trước) thay cho nút mặc định của iOS.
+    override func pushViewController(_ viewController: UIViewController, animated: Bool) {
+        let previous = viewControllers.last
+        super.pushViewController(viewController, animated: animated)
+        guard previous != nil, !Mat.active else { return }
+        viewController.navigationItem.hidesBackButton = true
+        if viewController.navigationItem.leftBarButtonItem == nil && viewController.navigationItem.leftBarButtonItems == nil {
+            let name = previous?.navigationItem.title ?? previous?.title
+            viewController.navigationItem.leftBarButtonItem = GlassBar.back(title: name, target: self, action: #selector(glassBackTapped))
+        }
+    }
+
+    @objc private func glassBackTapped() {
+        popViewController(animated: true)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         backdrop.isHidden = navigationBar.isHidden
         backdrop.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top + 44 + 26)
+    }
+}
+
+extension GlassNavigationController: UIGestureRecognizerDelegate {
+    /// Giữ cử chỉ vuốt từ mép trái để quay lại dù nút quay lại đã thay bằng nút tuỳ biến.
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        return viewControllers.count > 1
     }
 }
 

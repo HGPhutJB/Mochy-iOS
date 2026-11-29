@@ -74,9 +74,16 @@ final class GlassBackdrop: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
+    /// Màu nhấn cho nút nổi bật (Đăng nhập, Tạo tài khoản…): kính nhuộm màu thay cho kính trắng.
+    var accent: UIColor? { didSet { setLook(light: !Theme.isDark) } }
+
     func setLook(light: Bool) {
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.30) : UIColor(white: 1, alpha: 0.10)
+        if let accent = accent {
+            tint.backgroundColor = accent.withAlphaComponent(0.62)
+        } else {
+            tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.30) : UIColor(white: 1, alpha: 0.10)
+        }
         GlassRim.apply(rim: rim, edge: edge, light: light)
     }
 
@@ -96,6 +103,12 @@ final class GlassBackdrop: UIView {
 final class GlassPillButton: UIButton {
     private let backdrop = GlassBackdrop()
     private var startPoint = CGPoint.zero
+
+    /// Đặt màu để nút thành kính nhuộm màu nhấn.
+    var accentTint: UIColor? {
+        get { return backdrop.accent }
+        set { backdrop.accent = newValue }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)

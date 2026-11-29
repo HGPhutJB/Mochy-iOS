@@ -141,7 +141,7 @@ final class HeroView: UIView {
     private let kickerLabel = UILabel()
     private let titleLabel = UILabel()
     private let artistLabel = UILabel()
-    private let playButton = PressableButton(type: .custom)
+    private let playButton = GlassPillButton(frame: .zero)
     private var representedURL: URL?
     var onPlay: (() -> Void)?
 
@@ -169,11 +169,9 @@ final class HeroView: UIView {
 
         playButton.setTitle(L("  Phát"), for: .normal)
         playButton.setImage(Icons.play(16), for: .normal)
-        playButton.tintColor = UIColor.black
-        playButton.setTitleColor(UIColor.black, for: .normal)
+        playButton.tintColor = UIColor.white
+        playButton.setTitleColor(UIColor.white, for: .normal)
         playButton.titleLabel?.font = Theme.bold(16)
-        playButton.backgroundColor = UIColor.white
-        playButton.layer.cornerRadius = 20
         playButton.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
         addSubview(playButton)
     }
@@ -234,7 +232,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     @objc private func openAccount() {
         let vc = MochyAccountViewController()
-        vc.navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Xong"), style: .done, target: self, action: #selector(closeAccount))
+        vc.navigationItem.rightBarButtonItem = GlassBar.pill(title: L("Xong"), accent: true, target: self, action: #selector(closeAccount))
         let nav = GlassNavigationController(rootViewController: vc)
         Theme.style(navigationBar: nav.navigationBar)
         nav.view.backgroundColor = Theme.background

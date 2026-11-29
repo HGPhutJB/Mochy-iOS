@@ -155,8 +155,8 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
     private let topShade = GradientView()
     private let nameLabel = UILabel()
     private let infoLabel = UILabel()
-    private let playButton = PressableButton(type: .custom)
-    private let shuffleButton = PressableButton(type: .custom)
+    private let playButton = GlassPillButton(frame: .zero)
+    private let shuffleButton = GlassPillButton(frame: .zero)
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private let messageLabel = UILabel()
     private var page = ArtistPage(name: "", thumbnail: nil, songs: [], sections: [])
@@ -181,7 +181,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         view.backgroundColor = Theme.background
         navigationItem.largeTitleDisplayMode = .never
         if navigationController?.viewControllers.first === self {
-            navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Đóng"), style: .plain, target: self, action: #selector(close))
+            navigationItem.leftBarButtonItem = GlassBar.pill(title: L("Đóng"), target: self, action: #selector(close))
         }
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background
@@ -246,15 +246,13 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         playButton.setImage(Icons.play(16), for: .normal)
         playButton.tintColor = UIColor.white
         playButton.setTitleColor(UIColor.white, for: .normal)
-        playButton.backgroundColor = Theme.accent
+        playButton.accentTint = Theme.accent
         shuffleButton.setTitle(L("  Ngẫu nhiên"), for: .normal)
         shuffleButton.setImage(Icons.shuffle(16), for: .normal)
         shuffleButton.tintColor = Theme.accent
         shuffleButton.setTitleColor(Theme.accent, for: .normal)
-        shuffleButton.backgroundColor = Theme.chip
         for b in [playButton, shuffleButton] {
             b.titleLabel?.font = Theme.bold(15)
-            b.layer.cornerRadius = 22
             b.isHidden = true
             header.addSubview(b)
         }

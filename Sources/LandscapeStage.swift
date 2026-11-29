@@ -54,7 +54,7 @@ final class LandscapeStage: UIView {
         reverb.setImage(Icons.reverb(24), for: .normal)
         queue.setImage(Icons.queue(24), for: .normal)
         more.setImage(Icons.more(24), for: .normal)
-        for b in [prevBtn, playBtn, nextBtn, close, translate, reverb, queue, more] { b.tintColor = .white }
+        for b in [prevBtn, playBtn, nextBtn, close, translate, reverb, queue, more] { b.tintColor = .white; b.enableGlass() }
         addSubview(coverShadow)
         [cover, titleLabel, artistLabel].forEach { addSubview($0) }
         controls.forEach { addSubview($0) }
