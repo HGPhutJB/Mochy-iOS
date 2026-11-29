@@ -22,6 +22,33 @@ Tab **Cài đặt** có:
 - Kênh **Ổn định** hoặc **Nhà phát triển**
 - Nút "Kiểm tra cập nhật ngay"; khi có bản mới, tải về, app xác minh rồi mở tệp bằng Sileo / ESign
 
+Bảo mật của cơ chế cập nhật:
+
+- Chỉ HTTPS tới `github.com` và `*.githubusercontent.com`, chặn chuyển hướng ra host khác
+- Link tải phải nằm đúng trong repo này; tên tệp và đuôi `.deb` / `.ipa` được kiểm tra
+- `update.json` được ký ECDSA P-256 (secret `UPDATE_SIGNING_KEY`); chữ ký sai thì bỏ qua bản cập nhật
+- Tệp tải về phải khớp kích thước và SHA-256 trong `update.json`
+- Chỉ chấp nhận build cao hơn bản đang chạy (chống hạ cấp), không bao giờ tự cài
+
+## Build
+
+Chỉ build được trên macOS có Xcode. Repo này build bằng GitHub Actions (`.github/workflows/build.yml`):
+
+- Đẩy mã lên `main` → build, phát hành lại release `dev` (kênh Nhà phát triển)
+- Actions → "Build and release" → Run workflow, chọn `stable` → phát hành `v<VERSION>` (đọc `VERSION` và `RELEASE_NOTES.md`)
+
+Chạy tay trên Mac: `./build.sh` (cần `brew install ldid dpkg`).
+
+## Tiến độ
+
+| Mốc | Nội dung | Trạng thái |
+|-----|----------|------------|
+| 0 | Khung app, tìm kiếm, phát một bài, phát nền, màn hình khoá | xong, đang thử |
+| 0.5 | Cập nhật trong app (hai kênh), icon mới | bản này |
+| 1 | Hàng đợi, thư viện, playlist, tải về, giao diện kiểu Apple Music | chưa |
+| 2 | Lời bài hát đồng bộ, equalizer | chưa |
+| 3 | Import playlist, Last.fm, các tính năng còn lại | chưa |
+
 ## Ghi công
 
 Danh sách đầy đủ nằm trong [`NOTICE`](NOTICE):
