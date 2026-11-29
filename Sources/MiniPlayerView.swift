@@ -70,7 +70,7 @@ final class MiniPlayerView: UIView {
         art.translatesAutoresizingMaskIntoConstraints = false
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
-        art.layer.cornerRadius = 10
+        art.layer.cornerRadius = 12
         art.backgroundColor = Theme.placeholder
         blur.contentView.addSubview(art)
 
@@ -109,10 +109,10 @@ final class MiniPlayerView: UIView {
             blur.trailingAnchor.constraint(equalTo: trailingAnchor),
             blur.topAnchor.constraint(equalTo: topAnchor),
             blur.bottomAnchor.constraint(equalTo: bottomAnchor),
-            art.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 10),
+            art.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 11),
             art.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),
-            art.widthAnchor.constraint(equalToConstant: 42),
-            art.heightAnchor.constraint(equalToConstant: 42),
+            art.widthAnchor.constraint(equalToConstant: 40),
+            art.heightAnchor.constraint(equalToConstant: 40),
             stack.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 10),
             stack.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -6),
             stack.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),

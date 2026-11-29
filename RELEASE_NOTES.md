@@ -1,3 +1,7 @@
+Mochy Remake 0.18.10 — căn lại ảnh bìa thanh phát nhỏ
+
+- Ảnh bìa trên thanh phát nhỏ cách đều mép trên, dưới và trái 11pt, bo góc hợp với viên thuốc.
+
 Mochy Remake 0.18.9 — thu nhỏ viên chọn, nút Tìm kiếm bớt dãn, ảnh đại diện kiểu Apple
 
 - Viên chọn trên thanh tab nhỏ lại, chừa viền quanh như iOS gốc.
