@@ -22,6 +22,7 @@ final class MiniPlayerView: UIView {
     private let progressFill = UIView()
     private var shownVideoId: String?
     private let rim = CAGradientLayer()
+    private let glassTint = UIView()
     private let rimMask = CAShapeLayer()
 
     override init(frame: CGRect) {
@@ -41,6 +42,15 @@ final class MiniPlayerView: UIView {
             layer.shadowOpacity = Theme.isDark ? 0.3 : 0.12
             layer.shadowRadius = 10
             layer.shadowOffset = CGSize(width: 0, height: 3)
+        }
+
+        if !Mat.active {
+            // Cùng nền kính với thanh tab và nút Tìm kiếm để ba khối đồng màu.
+            glassTint.frame = blur.contentView.bounds
+            glassTint.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            glassTint.isUserInteractionEnabled = false
+            blur.contentView.insertSubview(glassTint, at: 0)
+            setLook(light: !Theme.isDark)
         }
 
         if !Mat.active {
@@ -176,6 +186,12 @@ final class MiniPlayerView: UIView {
         }
         prevButton.isUserInteractionEnabled = on
         if animated { UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction], animations: changes, completion: nil) } else { changes() }
+    }
+
+    func setLook(light: Bool) {
+        guard !Mat.active else { return }
+        blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.30) : UIColor(white: 0.14, alpha: 0.86)
     }
 
     @objc private func prevTapped() {
