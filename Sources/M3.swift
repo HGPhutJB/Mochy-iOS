@@ -367,36 +367,84 @@ final class GlassBackdropView: UIView {
 }
 
 /// Thanh điều hướng trong suốt + dải mờ kính; dùng cho mọi màn hình trong app.
-final class GlassNavigationController: UINavigationController {
+final class GlassNavigationController: UINavigationController, UINavigationControllerDelegate {
     private let backdrop = GlassBackdropView()
+    private let buttonLayer = PassthroughView()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         Theme.style(navigationBar: navigationBar)
         view.insertSubview(backdrop, belowSubview: navigationBar)
+        view.addSubview(buttonLayer)
         interactivePopGestureRecognizer?.delegate = self
+        delegate = self
     }
 
     /// Nút quay lại kính (mũi tên + tên màn trước) thay cho nút mặc định của iOS.
     override func pushViewController(_ viewController: UIViewController, animated: Bool) {
-        let previous = viewControllers.last
-        super.pushViewController(viewController, animated: animated)
-        guard previous != nil, !Mat.active else { return }
-        viewController.navigationItem.hidesBackButton = true
-        if viewController.navigationItem.leftBarButtonItem == nil && viewController.navigationItem.leftBarButtonItems == nil {
-            let name = previous?.navigationItem.title ?? previous?.title
-            viewController.navigationItem.leftBarButtonItem = GlassBar.back(title: name, target: self, action: #selector(glassBackTapped))
+        if let previous = viewControllers.last, !Mat.active {
+            viewController.navigationItem.hidesBackButton = true
+            if viewController.glassLeft == nil && viewController.navigationItem.leftBarButtonItem == nil {
+                let name = previous.navigationItem.title ?? previous.title
+                viewController.setGlassBar(left: [GlassBar.back(title: name, target: self, action: #selector(glassBackTapped))])
+            }
         }
+        super.pushViewController(viewController, animated: animated)
     }
 
     @objc private func glassBackTapped() {
         popViewController(animated: true)
     }
 
+    // MARK: Lớp phủ nút kính
+
+    private func container(for vc: UIViewController) -> GlassBarContainer? {
+        return buttonLayer.subviews.compactMap { $0 as? GlassBarContainer }.first { $0.owner === vc }
+    }
+
+    func syncGlassButtons(for vc: UIViewController) {
+        guard !Mat.active, viewControllers.contains(vc) else { return }
+        let c: GlassBarContainer
+        if let existing = container(for: vc) { c = existing } else {
+            c = GlassBarContainer()
+            c.owner = vc
+            c.alpha = (vc === topViewController && transitionCoordinator == nil) ? 1 : 0
+            buttonLayer.addSubview(c)
+        }
+        c.frame = buttonLayer.bounds
+        c.left = (vc.glassLeft ?? []).compactMap { $0.customView }
+        c.right = (vc.glassRight ?? []).compactMap { $0.customView }
+        view.setNeedsLayout()
+    }
+
+    private func showButtons(of target: UIViewController?, cleanup: Bool) {
+        for c in buttonLayer.subviews.compactMap({ $0 as? GlassBarContainer }) {
+            if cleanup, c.owner == nil || !viewControllers.contains(where: { $0 === c.owner }) {
+                c.removeFromSuperview()
+                continue
+            }
+            c.alpha = (c.owner === target) ? 1 : 0
+        }
+    }
+
+    func navigationController(_ nc: UINavigationController, willShow vc: UIViewController, animated: Bool) {
+        syncGlassButtons(for: vc)
+        if let tc = transitionCoordinator {
+            tc.animate(alongsideTransition: { [weak self] _ in self?.showButtons(of: vc, cleanup: false) },
+                       completion: { [weak self] _ in self?.showButtons(of: self?.topViewController, cleanup: true) })
+        } else {
+            showButtons(of: vc, cleanup: true)
+        }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         backdrop.isHidden = navigationBar.isHidden
         backdrop.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top + 44 + 26)
+        buttonLayer.isHidden = navigationBar.isHidden
+        buttonLayer.frame = CGRect(x: 0, y: navigationBar.frame.minY, width: view.bounds.width, height: 44)
+        view.bringSubviewToFront(buttonLayer)
+        for c in buttonLayer.subviews { c.frame = buttonLayer.bounds }
     }
 }
 

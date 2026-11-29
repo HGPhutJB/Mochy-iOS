@@ -8,7 +8,7 @@ enum GlassBar {
     /// Khung cố định cho nút trên thanh điều hướng: có kích thước nội tại nên iOS không bóp nút lại khi chuyển màn
     /// (nếu chỉ dùng ràng buộc, lúc đẩy/lùi màn nút bị cắt mất nửa trên như trong video).
     final class Box: UIView {
-        var size: CGSize { didSet { invalidateIntrinsicContentSize() } }
+        var size: CGSize { didSet { invalidateIntrinsicContentSize(); superview?.setNeedsLayout() } }
         init(size: CGSize, button: UIView) {
             self.size = size
             super.init(frame: CGRect(origin: .zero, size: size))
@@ -75,5 +75,80 @@ enum GlassBar {
         b.setTitle(title, for: .normal)
         let w = ceil((title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]).width) + 32
         box.size = CGSize(width: max(54, w), height: box.size.height)
+    }
+}
+
+/// View không nhận chạm ở vùng trống, chỉ chuyển chạm cho nút con.
+final class PassthroughView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let v = super.hitTest(point, with: event)
+        return v === self ? nil : v
+    }
+}
+
+/// Hàng nút kính của một màn hình: nằm trong lớp phủ của GlassNavigationController, ngoài UINavigationBar
+/// nên không bao giờ bị thanh điều hướng cắt khi đẩy/lùi màn.
+final class GlassBarContainer: PassthroughView {
+    weak var owner: UIViewController?
+    var left: [UIView] = [] { didSet { reload(old: oldValue, new: left) } }
+    var right: [UIView] = [] { didSet { reload(old: oldValue, new: right) } }
+
+    private func reload(old: [UIView], new: [UIView]) {
+        old.forEach { $0.removeFromSuperview() }
+        new.forEach { addSubview($0) }
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let gap: CGFloat = 8
+        var x = 16 + safeAreaInsets.left
+        for v in left {
+            let s = v.intrinsicContentSize
+            v.frame = CGRect(x: x, y: ((bounds.height - s.height) / 2).rounded(), width: s.width, height: s.height)
+            x += s.width + gap
+        }
+        var r = bounds.width - 16 - safeAreaInsets.right
+        for v in right {
+            let s = v.intrinsicContentSize
+            v.frame = CGRect(x: r - s.width, y: ((bounds.height - s.height) / 2).rounded(), width: s.width, height: s.height)
+            r -= s.width + gap
+        }
+    }
+}
+
+private var glassLeftKey = 0
+private var glassRightKey = 0
+
+extension UIViewController {
+    var glassLeft: [UIBarButtonItem]? { return objc_getAssociatedObject(self, &glassLeftKey) as? [UIBarButtonItem] }
+    var glassRight: [UIBarButtonItem]? { return objc_getAssociatedObject(self, &glassRightKey) as? [UIBarButtonItem] }
+
+    /// Đặt nút kính cho thanh trên: nil = giữ nguyên, [] = xoá. Nút kính hiển thị ở lớp phủ ngoài thanh điều hướng;
+    /// chế độ Material 3 dùng nút thanh chuẩn.
+    func setGlassBar(left: [UIBarButtonItem]? = nil, right: [UIBarButtonItem]? = nil) {
+        if let l = left { apply(l, left: true) }
+        if let r = right { apply(r, left: false) }
+        (navigationController as? GlassNavigationController)?.syncGlassButtons(for: self)
+    }
+
+    private func apply(_ items: [UIBarButtonItem], left: Bool) {
+        let glass = !items.isEmpty && items.allSatisfy { $0.customView is GlassBar.Box }
+        let stored: [UIBarButtonItem]? = glass ? items : (items.isEmpty ? [] : nil)
+        if left { objc_setAssociatedObject(self, &glassLeftKey, stored, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+        else { objc_setAssociatedObject(self, &glassRightKey, stored, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+        if left { navigationItem.leftBarButtonItems = glass ? nil : items }
+        else { navigationItem.rightBarButtonItems = glass ? nil : items }
+    }
+
+    /// Gắn popover vào nút bên phải đầu tiên (nút kính hoặc nút thanh chuẩn).
+    func anchorPopover(_ p: UIPopoverPresentationController?) {
+        guard let p = p else { return }
+        if let box = glassRight?.first?.customView {
+            p.sourceView = box
+            p.sourceRect = box.bounds
+        } else {
+            p.barButtonItem = navigationItem.rightBarButtonItems?.first
+        }
     }
 }

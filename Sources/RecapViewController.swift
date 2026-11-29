@@ -31,7 +31,7 @@ final class RecapViewController: UIViewController {
         title = "Recap"
         view.backgroundColor = Theme.background
         navigationItem.largeTitleDisplayMode = .never
-        navigationItem.rightBarButtonItem = GlassBar.circle(icon: Icons.share(20), target: self, action: #selector(share))
+        setGlassBar(right: [GlassBar.circle(icon: Icons.share(20), target: self, action: #selector(share))])
 
         segmented.selectedSegmentIndex = Period.month.rawValue
         segmented.tintColor = Theme.accent
@@ -239,7 +239,7 @@ final class RecapViewController: UIViewController {
         guard let picture = image else { return }
         let controller = UIActivityViewController(activityItems: [picture], applicationActivities: nil)
         if let popover = controller.popoverPresentationController {
-            popover.barButtonItem = navigationItem.rightBarButtonItem
+            anchorPopover(popover)
         }
         present(controller, animated: true, completion: nil)
     }

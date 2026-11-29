@@ -17,7 +17,7 @@ final class SongInfoViewController: UITableViewController {
         title = L("Thông tin bài hát")
         tableView.backgroundColor = Theme.groupedBackground
         tableView.allowsSelection = false
-        navigationItem.rightBarButtonItem = GlassBar.pill(title: L("Xong"), accent: true, target: self, action: #selector(close))
+        setGlassBar(right: [GlassBar.pill(title: L("Xong"), accent: true, target: self, action: #selector(close))])
         build()
     }
 

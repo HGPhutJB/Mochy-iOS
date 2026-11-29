@@ -181,7 +181,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         view.backgroundColor = Theme.background
         navigationItem.largeTitleDisplayMode = .never
         if navigationController?.viewControllers.first === self {
-            navigationItem.leftBarButtonItem = GlassBar.pill(title: L("Đóng"), target: self, action: #selector(close))
+            setGlassBar(left: [GlassBar.pill(title: L("Đóng"), target: self, action: #selector(close))])
         }
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background

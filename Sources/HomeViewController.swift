@@ -232,7 +232,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     @objc private func openAccount() {
         let vc = MochyAccountViewController()
-        vc.navigationItem.rightBarButtonItem = GlassBar.pill(title: L("Xong"), accent: true, target: self, action: #selector(closeAccount))
+        vc.setGlassBar(right: [GlassBar.pill(title: L("Xong"), accent: true, target: self, action: #selector(closeAccount))])
         let nav = GlassNavigationController(rootViewController: vc)
         Theme.style(navigationBar: nav.navigationBar)
         nav.view.backgroundColor = Theme.background

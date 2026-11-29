@@ -148,7 +148,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case .liked, .imported:
             break
         }
-        navigationItem.rightBarButtonItems = items
+        setGlassBar(right: items)
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(dataChanged), name: .libraryChanged, object: nil)
@@ -354,9 +354,9 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
 
     private func setEditingMode(_ editing: Bool) {
         tableView.setEditing(editing, animated: true)
-        navigationItem.rightBarButtonItems = editing
+        setGlassBar(right: editing
             ? [GlassBar.pill(title: L("Xong"), accent: true, target: self, action: #selector(finishEditing))]
-            : [moreItem()]
+            : [moreItem()])
         if !editing { refresh() }
     }
 
@@ -385,7 +385,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         })
         sheet.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
         if let popover = sheet.popoverPresentationController {
-            popover.barButtonItem = navigationItem.rightBarButtonItems?.first
+            anchorPopover(popover)
         }
         present(sheet, animated: true, completion: nil)
     }
@@ -415,7 +415,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         }
         sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
         if let popover = sheet.popoverPresentationController {
-            popover.barButtonItem = navigationItem.rightBarButtonItems?.first
+            anchorPopover(popover)
         }
         present(sheet, animated: true)
     }
@@ -436,7 +436,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         }
         sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
         if let popover = sheet.popoverPresentationController {
-            popover.barButtonItem = navigationItem.rightBarButtonItems?.first
+            anchorPopover(popover)
         }
         present(sheet, animated: true)
     }

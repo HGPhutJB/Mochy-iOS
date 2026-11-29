@@ -46,7 +46,7 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
         }
         title = pageName
         if navigationController?.viewControllers.first === self {
-            navigationItem.leftBarButtonItem = GlassBar.pill(title: L("Đóng"), target: self, action: #selector(close))
+            setGlassBar(left: [GlassBar.pill(title: L("Đóng"), target: self, action: #selector(close))])
         }
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
