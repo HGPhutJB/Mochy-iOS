@@ -26,6 +26,7 @@ final class FloatingTabBar: UIView {
     private let lens = UIView()
     private let lensRim = CAGradientLayer()
     private let lensRimMask = CAShapeLayer()
+    private let lensEdge = CAShapeLayer()   // chỉ để dùng chung GlassRim.apply, không hiển thị
     private let lensSheen = CAGradientLayer()
     private var buttons: [UIButton] = []
     private var elastic: ElasticTouch?
@@ -70,21 +71,25 @@ final class FloatingTabBar: UIView {
         lensRim.colors = [UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: 0).cgColor]
         lensRim.startPoint = CGPoint(x: 0.2, y: 0)
         lensRim.endPoint = CGPoint(x: 0.8, y: 1)
+        lensRim.startPoint = CGPoint(x: 0.5, y: 0)   // viền viên chọn giống mọi nơi khác: mảnh, chỉ ở mép trên/dưới
+        lensRim.endPoint = CGPoint(x: 0.5, y: 1)
+        lensRim.locations = [0, 0.22, 0.78, 1]
         lensRimMask.fillColor = UIColor.clear.cgColor
         lensRimMask.strokeColor = UIColor.black.cgColor
         lensRimMask.lineWidth = 0.675
         lensRim.mask = lensRimMask
+        lens.layer.addSublayer(lensRim)
         glass.contentView.addSubview(lens)
 
         // Viền kính: sáng rõ ở mép trên, mờ ở hai bên, sáng nhẹ lại ở mép dưới (như thanh tab iOS mới).
-        rim.colors = [UIColor(white: 1, alpha: 0.32).cgColor, UIColor(white: 1, alpha: 0.0).cgColor,
-                      UIColor(white: 1, alpha: 0.0).cgColor, UIColor(white: 1, alpha: 0.32).cgColor]
+        rim.colors = [UIColor(white: 1, alpha: 0.29).cgColor, UIColor(white: 1, alpha: 0.0).cgColor,
+                      UIColor(white: 1, alpha: 0.0).cgColor, UIColor(white: 1, alpha: 0.29).cgColor]
         rim.locations = [0, 0.22, 0.78, 1]
         rim.startPoint = CGPoint(x: 0.5, y: 0)
         rim.endPoint = CGPoint(x: 0.5, y: 1)
         rimMask.fillColor = UIColor.clear.cgColor
         rimMask.strokeColor = UIColor.black.cgColor
-        rimMask.lineWidth = 0.75
+        rimMask.lineWidth = 0.675
         rim.mask = rimMask
         layer.addSublayer(rim)
         layer.addSublayer(edge)
@@ -281,6 +286,8 @@ final class FloatingTabBar: UIView {
     private func layoutLensLayers() {
         let b = lens.bounds
         lens.layer.cornerRadius = b.height / 2
+        lensRim.frame = b
+        lensRimMask.path = UIBezierPath(roundedRect: b.insetBy(dx: 0.4, dy: 0.4), cornerRadius: b.height / 2).cgPath
         lens.layer.shadowPath = UIBezierPath(roundedRect: b, cornerRadius: b.height / 2).cgPath
     }
 
@@ -294,6 +301,7 @@ final class FloatingTabBar: UIView {
         setBlurStyle(light: light)
         let changes = {
             GlassRim.apply(rim: self.rim, edge: self.edge, light: light)
+            GlassRim.apply(rim: self.lensRim, edge: self.lensEdge, light: light)
             // Bản tối: xám blur nhẹ (~#262626 trên nền đen), viên chọn tối hơn nền gần đen như thanh tab iOS thật.
             // Bản tối đo từ ảnh thật: nền thanh #1F1F1F phẳng, viên chọn #0A0A0A.
             self.tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)

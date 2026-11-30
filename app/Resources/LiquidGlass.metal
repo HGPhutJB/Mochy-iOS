@@ -131,8 +131,8 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float outerDark = (1.0 - smoothstep(0.0, 0.6, abs(depth - 0.25))) * (0.03 + 0.12 * vtb);
     float innerDark = (1.0 - smoothstep(0.0, 0.8, abs(depth - 2.4))) * (0.20 * vtb);
     col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.4));
-    float whiteLine = (1.0 - smoothstep(0.0, 0.65, abs(depth - 1.05))) * vtb;
-    col += float3(whiteLine * mix(0.30, 0.55, 1.0 - u.dark));
+    float whiteLine = (1.0 - smoothstep(0.0, 0.585, abs(depth - 1.0))) * vtb;
+    col += float3(whiteLine * mix(0.27, 0.50, 1.0 - u.dark));
 
     col = clamp(col, 0.0, 1.0);
     return float4(col * cover, cover);

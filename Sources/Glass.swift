@@ -65,7 +65,7 @@ final class GlassBackdrop: UIView {
         rim.endPoint = CGPoint(x: 0.5, y: 1)
         rimMask.fillColor = UIColor.clear.cgColor
         rimMask.strokeColor = UIColor.black.cgColor
-        rimMask.lineWidth = 0.6
+        rimMask.lineWidth = 0.54
         rim.mask = rimMask
         layer.addSublayer(rim)
         layer.addSublayer(edge)
@@ -248,13 +248,13 @@ extension UIVisualEffectView {
 /// để mép kính vẫn rõ trên nền sáng.
 enum GlassRim {
     static func apply(rim: CAGradientLayer, edge: CAShapeLayer, light: Bool) {
-        let top: CGFloat = light ? 0.95 : 0.32
-        let bottom: CGFloat = light ? 0.8 : 0.32
+        let top: CGFloat = light ? 0.86 : 0.29
+        let bottom: CGFloat = light ? 0.72 : 0.29
         rim.colors = [UIColor(white: 1, alpha: top).cgColor, UIColor(white: 1, alpha: 0).cgColor,
                       UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: bottom).cgColor]
         rim.locations = [0, light ? 0.3 : 0.22, light ? 0.7 : 0.78, 1]
         edge.fillColor = UIColor.clear.cgColor
-        edge.lineWidth = 0.45
+        edge.lineWidth = 0.4
         edge.strokeColor = (light ? UIColor(white: 0, alpha: 0.13) : UIColor(white: 0, alpha: 0)).cgColor
     }
 
@@ -295,7 +295,7 @@ final class GlassCircleButton: UIControl {
         rim.endPoint = CGPoint(x: 0.5, y: 1)
         rimMask.fillColor = UIColor.clear.cgColor
         rimMask.strokeColor = UIColor.black.cgColor
-        rimMask.lineWidth = 0.75
+        rimMask.lineWidth = 0.675
         rim.mask = rimMask
         layer.addSublayer(rim)
         layer.addSublayer(edge)
