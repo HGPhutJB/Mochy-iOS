@@ -111,6 +111,7 @@ final class LiquidGlassView: UIView {
         let l = metalLayer
         l.pixelFormat = .bgra8Unorm
         l.framebufferOnly = true
+        l.presentsWithTransaction = true   // trình bày kính cùng giao dịch CoreAnimation với giao diện: kính không còn đi sau nội dung 1–2 khung
         l.isOpaque = false
         l.contentsScale = min(UIScreen.main.scale, 2)
         l.device = LiquidGlassEngine.shared.device
@@ -337,7 +338,10 @@ final class LiquidGlassEngine {
         let anyDirty = items.contains { $0.0.dirty }
 
         // Chụp nền: nhanh khi nền đang đổi (theo chi phí đo được), ~10 khung/giây khi đứng yên.
-        let activeInterval = costEMA < 11 ? 1.0 / 60.0 : (costEMA < 20 ? 1.0 / 30.0 : 1.0 / 20.0)
+        // Đang chạm/kéo cuộn (run loop ở chế độ tracking) là coi như nền đang đổi ngay từ khung đầu, không chờ lượt chụp rảnh 12 Hz.
+        if RunLoop.main.currentMode == .tracking { activeUntil = max(activeUntil, now + 0.35) }
+        // Khi nền đang đổi: chụp MỖI khung hình (nhịp màn hình có sai số nên so với 75% chu kỳ — trước đây ngưỡng đúng 1/60 làm nhảy bỏ khung xen kẽ, chỉ còn ~30 fps).
+        let activeInterval = costEMA < 22 ? 0.0 : 1.0 / 30.0 * 0.75
         let interval = lowRate ? 1.0 / 3.0 : (now < activeUntil ? activeInterval : 1.0 / 12.0)
         var bgChanged = false
         if layoutChanged || anyDirty || now - lastCapture >= interval {
@@ -346,7 +350,7 @@ final class LiquidGlassEngine {
             // vùng còn lại giữ ảnh khung trước (lệch tối đa vài khung, không nhìn thấy được). Đổi bố cục/vùng bẩn thì chụp tất cả.
             tickCounter &+= 1
             var only: Int?
-            if !layoutChanged && !anyDirty && rects.count > 1 && costEMA > 5 && now < activeUntil { only = tickCounter % rects.count }
+            if !layoutChanged && !anyDirty && rects.count > 1 && costEMA > 14 && now < activeUntil { only = tickCounter % rects.count }   // chỉ khi máy rất chậm; bình thường chụp đủ mọi vùng để kính luôn khớp nền theo thời gian thực
             bgChanged = captureBackground(window: window, rects: rects, signature: sig, layoutChanged: layoutChanged, visible: visible, only: only)
             if bgChanged { activeUntil = now + 0.6 }
         }
@@ -367,6 +371,7 @@ final class LiquidGlassEngine {
         let tex = textures[texIndex]
         let maxMip = Float(max(tex.mipmapLevelCount - 1, 0))
 
+        var drawables: [CAMetalDrawable] = []
         for (v, r) in items {
             v.lastRect = r
             v.dirty = false
@@ -385,9 +390,12 @@ final class LiquidGlassEngine {
             enc.setFragmentSamplerState(sampler, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             enc.endEncoding()
-            cb.present(drawable)
+            drawables.append(drawable)
         }
         cb.commit()
+        // Đồng bộ với giao dịch CA hiện tại (presentsWithTransaction): đợi GPU xếp lịch rồi mới trình bày.
+        cb.waitUntilScheduled()
+        for d in drawables { d.present() }
     }
 
     private func uniforms(for v: LiquidGlassView, rect r: CGRect, maxMip: Float, lens barRect: CGRect?) -> LGUniforms {
