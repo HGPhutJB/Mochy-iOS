@@ -60,7 +60,13 @@ cp app/Info.plist "$APPDIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APPDIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :MochyBuildCommit ${BUILD_COMMIT:0:7}" "$APPDIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :MochyChannel $BUILD_CHANNEL" "$APPDIR/Info.plist"
+# Dấu nguồn dựng: chỉ GitHub Actions của kho chính thức mới có GITHUB_REPOSITORY đúng; ứng dụng đối chiếu lại lúc chạy (BuildGuard).
+BUILD_ORIGIN="${GITHUB_REPOSITORY:-local}"
+BUILD_SEAL="$(printf '%s' "mochy|$BUILD_ORIGIN|$VERSION|puc.mochy.ios.seal" | shasum -a 256 | cut -d' ' -f1)"
+/usr/libexec/PlistBuddy -c "Add :MochyOrigin string $BUILD_ORIGIN" "$APPDIR/Info.plist" || /usr/libexec/PlistBuddy -c "Set :MochyOrigin $BUILD_ORIGIN" "$APPDIR/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :MochySeal string $BUILD_SEAL" "$APPDIR/Info.plist" || /usr/libexec/PlistBuddy -c "Set :MochySeal $BUILD_SEAL" "$APPDIR/Info.plist"
 cp -R app/Resources/. "$APPDIR/"
+echo "==> BuildGuard: origin=$(/usr/libexec/PlistBuddy -c "Print :MochyOrigin" "$APPDIR/Info.plist") version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APPDIR/Info.plist") seal=$(/usr/libexec/PlistBuddy -c "Print :MochySeal" "$APPDIR/Info.plist" | cut -c1-12)"
 
 echo "==> Compiling Metal shader (Liquid Glass)"
 if METAL_LOG="$(xcrun --sdk iphoneos metal -mios-version-min=12.0 -c app/Resources/LiquidGlass.metal -o "$OUT/LiquidGlass.air" 2>&1 \

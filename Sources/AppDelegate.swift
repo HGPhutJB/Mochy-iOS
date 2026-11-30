@@ -15,6 +15,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let window = UIWindow(frame: UIScreen.main.bounds)
         Theme.applyWindowStyle(window)
+        // Bản dựng không phải của Mochy iOS chính thức: chỉ hiện màn hình cảnh báo, không chạy ứng dụng.
+        if !BuildGuard.isGenuine {
+            window.rootViewController = UnofficialViewController()
+            window.makeKeyAndVisible()
+            self.window = window
+            return true
+        }
         // Hiện logo ngay khung hình đầu tiên (khớp màn hình chờ của hệ thống); phần nặng dựng ngay sau đó.
         window.rootViewController = SplashHostController()
         SplashView.landing = true
