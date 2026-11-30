@@ -427,7 +427,7 @@ final class WordView: UIView {
     /// Số vầng sáng đang được dựng ở luồng nền (để màn lời đợi dựng xong mới hiện).
     static private(set) var pendingGlows = 0
 
-    private static let glowQueue = DispatchQueue(label: "mochyios.lyrics.glow", qos: .userInitiated)
+    private static let glowQueue = DispatchQueue(label: "mochyios.lyrics.glow", qos: .utility)
     private static let ciContext = CIContext(options: nil)
 
     /// Vầng sáng Gaussian đầy đủ, dựng ở luồng nền; có sẵn trong bộ nhớ đệm thì dùng ngay.
@@ -439,7 +439,10 @@ final class WordView: UIView {
             let pad = glowPad
             let size = CGSize(width: width + pad * 2, height: height + pad * 2)
             var result: UIImage?
-            let flat = UIGraphicsImageRenderer(size: size).image { _ in
+            // Vầng sáng rất mờ (bán kính 9pt) nên dựng ở độ phân giải 1x: ít điểm ảnh hơn 4–9 lần, nhìn không đổi.
+            let fmt = UIGraphicsImageRendererFormat()
+            fmt.scale = 1
+            let flat = UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
                 (text as NSString).draw(in: CGRect(x: pad, y: pad, width: width, height: height),
                                         withAttributes: [.font: font, .foregroundColor: UIColor.white])
             }
@@ -760,8 +763,8 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private var current = -1
     private var userScrolledAt = Date.distantPast
     private var blurCache: [String: UIImage] = [:]
-    private var heightCache: [String: CGFloat] = [:]
-    private var transCache: [String: CGFloat] = [:]
+    private var heightCache: [Int: CGFloat] = [:]   // khoá theo số dòng (bộ nhớ đệm được xoá mỗi khi đổi bề rộng/kiểu) — tránh dựng chuỗi khoá cho mọi dòng ở mỗi lần cập nhật bảng
+    private var transCache: [Int: CGFloat] = [:]
     private var translations: [String] = []
     private var lastWidth: CGFloat = 0
     private static var plainFont: UIFont { return RoundedFont.font(22, index: AppSettings.lyricWeight - 1) }
@@ -952,9 +955,15 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
                 dotsView.dismiss()
             }
         }
-        let from = max(current, 0)
-        for row in from...min(lines.count - 1, from + 3) {
-            (table.cellForRow(at: IndexPath(row: row, section: 0)) as? LyricCell)?.prebuildWords()
+        // Chỉ dựng sẵn từ/vầng sáng cho dòng đang hát và dòng kế (trước là 4 dòng mỗi khung hình → hàng chục tác vụ làm mờ lúc mới mở lời).
+        let now = CACurrentMediaTime()
+        if prebuiltFor != current || now - lastPrebuild > 0.4 {
+            prebuiltFor = current
+            lastPrebuild = now
+            let from = max(current, 0)
+            for row in from...min(lines.count - 1, from + 1) {
+                (table.cellForRow(at: IndexPath(row: row, section: 0)) as? LyricCell)?.prebuildWords()
+            }
         }
         if !revealed {
             let waited = Date().timeIntervalSince(gateStart)
@@ -1051,7 +1060,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         if lines.isEmpty {
             return LyricCell.measure(plain ?? "", width: w, font: LyricsView.plainFont) + LyricCell.vPad * 2 + 20
         }
-        let key = "\(indexPath.row)-\(Int(w))"
+        let key = indexPath.row
         let base: CGFloat
         if let hit = heightCache[key] {
             base = hit
@@ -1063,7 +1072,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         let scale = indexPath.row == current ? 1 : LyricCell.inactiveScale
         var extra: CGFloat = 0
         if indexPath.row < translations.count, !translations[indexPath.row].isEmpty {
-            let tk = "\(indexPath.row)-\(Int(w))"
+            let tk = indexPath.row
             if let hit = transCache[tk] {
                 extra = hit
             } else {
@@ -1135,8 +1144,10 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     }
 
     private let ciContext = CIContext(options: nil)
-    private let blurQueue = DispatchQueue(label: "mochyios.lyrics.blur", qos: .userInitiated)
+    private let blurQueue = DispatchQueue(label: "mochyios.lyrics.blur", qos: .utility)
     private var blurPending = Set<String>()
+    private var prebuiltFor = -2
+    private var lastPrebuild: CFTimeInterval = 0
 
     /// Ảnh chữ mờ: trả ngay bản làm mờ nhanh (vẽ nhỏ rồi phóng to), đồng thời dựng bản Gaussian chất lượng đầy đủ
     /// ở luồng nền rồi thay vào — hình ảnh giống hệt trước, nhưng không còn chặn luồng chính khi đổi dòng.

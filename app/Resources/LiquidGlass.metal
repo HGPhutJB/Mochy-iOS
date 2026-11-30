@@ -49,14 +49,15 @@ static float3 lg_scene(texture2d<float> bg, texture2d<float> content, sampler s,
     float2 px = 1.0 / size;
     float3 c;
     if (lvl < 0.01) {
-        c = bg.sample(s, uv, level(0.0)).rgb;      // nền đã chụp đúng độ phân giải: một lần lấy mẫu song tuyến là đủ (nhanh gấp ~4 lần)
+        c = bg.sample(s, uv, level(0.0)).rgb;      // một lần lấy mẫu song tuyến (thấu kính: giữ nét)
     } else {
-    float k = exp2(lvl) * 0.5;
-    c = bg.sample(s, uv + float2(-k,  k) * px, level(lvl)).rgb;
-    c += bg.sample(s, uv + float2( k,  k) * px, level(lvl)).rgb;
-    c += bg.sample(s, uv + float2(-k, -k) * px, level(lvl)).rgb;
-    c += bg.sample(s, uv + float2( k, -k) * px, level(lvl)).rgb;
-    c *= 0.25;
+        // Blur nhẹ: 4 mẫu song tuyến lệch ±lvl điểm ảnh (nền được chụp ở mức 0, không cần mipmap).
+        float k = lvl;
+        c = bg.sample(s, uv + float2(-k,  k) * px, level(0.0)).rgb;
+        c += bg.sample(s, uv + float2( k,  k) * px, level(0.0)).rgb;
+        c += bg.sample(s, uv + float2(-k, -k) * px, level(0.0)).rgb;
+        c += bg.sample(s, uv + float2( k, -k) * px, level(0.0)).rgb;
+        c *= 0.25;
     }
     if (u.lens > 0.5) {
         float3 body = mix(c, u.dark > 0.5 ? float3(0.04, 0.04, 0.06) : float3(1.0), 0.26);

@@ -323,7 +323,7 @@ final class LiquidGlassEngine {
 
         // Chụp nền: nhanh khi nền đang đổi (theo chi phí đo được), ~10 khung/giây khi đứng yên.
         let activeInterval = costEMA < 11 ? 1.0 / 60.0 : (costEMA < 20 ? 1.0 / 30.0 : 1.0 / 20.0)
-        let interval = lowRate ? 1.0 / 8.0 : (now < activeUntil ? activeInterval : 1.0 / 12.0)
+        let interval = lowRate ? 1.0 / 3.0 : (now < activeUntil ? activeInterval : 1.0 / 12.0)
         var bgChanged = false
         if layoutChanged || anyDirty || now - lastCapture >= interval {
             lastCapture = now
@@ -399,11 +399,11 @@ final class LiquidGlassEngine {
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.isLens ? 0.8 : v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0.008 : 0.035
+        u.dispersion = v.isLens ? 0.002 : 0.009   // giảm ~75% so với trước
         u.specular = 0
         u.saturation = 1.3
-        let px = max(v.blurPoints * Float(atlasPPP), 1)
-        u.mip = min(max(log2(px), 0), maxMip)
+        // Lớp blur nhẹ (bán kính tính bằng điểm ảnh của atlas); thấu kính để nguyên độ nét nội dung.
+        u.mip = v.isLens ? 0 : min(v.blurPoints * Float(atlasPPP), 3)
         let grow = max(u.scaleX, u.scaleY) - 1
         u.press = min(max(grow / 0.12, 0), 1)
         if let bar = barRect, v.isLens {
