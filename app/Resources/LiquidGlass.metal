@@ -97,7 +97,8 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float tanT = sinT * rsqrt(max(1.0 - sinT * sinT, 0.0004));
     float tanR = sinR * rsqrt(max(1.0 - sinR * sinR, 0.0004));
     float thickness = bz * u.refraction;
-    float disp = min(thickness * (tanT - tanR), bz * 2.4) * (t < 1.0 ? 1.0 : 0.0);
+    // Giới hạn độ lệch để mép không lấy mẫu từ xa (nguyên nhân vòng cầu vồng quanh kính); lệch tối đa ~ 1 bề rộng bezel.
+    float disp = min(thickness * (tanT - tanR), bz * 1.0) * (t < 1.0 ? 1.0 : 0.0);
 
     float2 c0 = hs;
     float mg = max(u.mag, 1.0);
@@ -121,7 +122,7 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     // Chỉ giữ viền kính mảnh (Fresnel); không có dải sáng chéo hay vệt glare.
     float edgeLine = 1.0 - smoothstep(0.0, 1.3, depth);
     float vert = 0.35 + 0.65 * abs(n.y);                       // mép trên/dưới sáng hơn mép hai bên
-    float fres = edgeLine * vert * mix(0.32, 0.9, 1.0 - u.dark) * (u.lens > 0.5 ? 0.0 : 1.0);   // thấu kính không có viền trắng ngoài
+    float fres = edgeLine * vert * mix(0.32, 0.9, 1.0 - u.dark) * (u.lens > 0.5 ? 0.75 : 1.0);   // viền mảnh; thấu kính cũng có viền kính
     col += float3(fres);
 
     // Sợi viền tối rất nhẹ ở giao diện sáng để kính còn rõ trên nền trắng.

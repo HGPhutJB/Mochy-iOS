@@ -259,8 +259,22 @@ final class LiquidGlassEngine {
             if c.isHidden || c.alpha < 0.01 { return false }
             cur = c.superview
         }
-        return true
+        return !isOccluded(v)
     }
+
+    /// Màn hình trình bày toàn màn hình (Đang phát…) đã che kín thì khối kính phía dưới không cần chụp/vẽ nữa.
+    private func isOccluded(_ v: UIView) -> Bool {
+        guard let root = v.window?.rootViewController else { return false }
+        var top = root
+        while let p = top.presentedViewController { top = p }
+        guard top !== root, top.transitionCoordinator == nil, !top.isBeingPresented, !top.isBeingDismissed,
+              top.modalPresentationStyle == .fullScreen || top.modalPresentationStyle == .overFullScreen,
+              top.isViewLoaded, top.view.alpha > 0.95, !top.view.isHidden else { return false }
+        return !v.isDescendant(of: top.view)
+    }
+
+    /// Đặt true khi nền phía sau khối kính đổi liên tục nhưng không cần theo kịp (vd. đang chạy lời bài hát): giảm chụp nền xuống ~8 lần/giây.
+    var lowRate = false
 
     /// Chia các khối kính thành vài vùng chụp (đệm quanh mỗi khối, gộp các vùng chạm nhau).
     private func makeRegions(_ rects: [CGRect], bounds wb: CGRect) -> [CGRect] {
@@ -288,7 +302,7 @@ final class LiquidGlassEngine {
     }
 
     @objc private func tick(_ l: CADisplayLink) {
-        guard LiquidGlass.isEnabled, let queue = queue, let pipeline = pipeline else { return }
+        guard LiquidGlass.isEnabled, UIApplication.shared.applicationState == .active, let queue = queue, let pipeline = pipeline else { return }
         let all = hosts.allObjects
         for v in all { if let f = v.followView, let pl = f.layer.presentation() { v.follow(pl) } }
         let visible = all.filter { isVisible($0) }
@@ -309,7 +323,7 @@ final class LiquidGlassEngine {
 
         // Chụp nền: nhanh khi nền đang đổi (theo chi phí đo được), ~10 khung/giây khi đứng yên.
         let activeInterval = costEMA < 6 ? 1.0 / 60.0 : (costEMA < 12 ? 1.0 / 30.0 : 1.0 / 20.0)
-        let interval = now < activeUntil ? activeInterval : 1.0 / 12.0
+        let interval = lowRate ? 1.0 / 8.0 : (now < activeUntil ? activeInterval : 1.0 / 12.0)
         var bgChanged = false
         if layoutChanged || anyDirty || now - lastCapture >= interval {
             lastCapture = now
@@ -387,9 +401,9 @@ final class LiquidGlassEngine {
             u.tintR = 0.04; u.tintG = 0.04; u.tintB = 0.06; u.tintA = 0.12
         }
         u.bezel = Float(v.effectiveBezel)
-        u.refraction = v.isLens ? 0.55 : v.strength
+        u.refraction = v.isLens ? 0.8 : v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0 : 0.035
+        u.dispersion = v.isLens ? 0.008 : 0.012
         u.specular = 0
         u.saturation = 1.3
         let px = max(v.blurPoints * Float(atlasPPP), 1)
@@ -398,7 +412,7 @@ final class LiquidGlassEngine {
         u.press = min(max(grow / 0.12, 0), 1)
         if let bar = barRect, v.isLens {
             u.lens = 1
-            u.mag = 1.36
+            u.mag = 1.5
             u.mip = 0
             u.barX = Float(bar.minX); u.barY = Float(bar.minY)
             u.barW = Float(max(bar.width, 1)); u.barH = Float(max(bar.height, 1))

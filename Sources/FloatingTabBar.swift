@@ -169,8 +169,23 @@ final class FloatingTabBar: UIView {
         liquidLens?.isHidden = !on
         sheen.isHidden = true
         glowBottom.isHidden = true
-        glass.effect = UIBlurEffect(style: lightBackdrop == true ? .extraLight : .dark)
+        setBlurStyle(light: lightBackdrop == true)
         setNeedsLayout()
+    }
+
+    private var appliedBlurLight: Bool?
+
+    /// Đổi kiểu blur không qua hoạt ảnh và chỉ khi thật sự đổi: gán effect trong khối animate hay gán lặp làm lớp blur chớp rồi mất.
+    private func setBlurStyle(light: Bool) {
+        guard appliedBlurLight != light else { return }
+        appliedBlurLight = light
+        let e = UIBlurEffect(style: light ? .extraLight : .dark)
+        UIView.performWithoutAnimation {
+            self.glass.effect = e
+            self.preBlur.effect = e
+            self.preBlur2.effect = e
+            for b in [self.preBlur, self.preBlur2, self.glass] { b.stripTint() }
+        }
     }
 
     @objc private func accentChanged() {
@@ -259,11 +274,8 @@ final class FloatingTabBar: UIView {
     private func applyLook(light: Bool, animated: Bool) {
         lightBackdrop = light
         onLookChanged?(light)
+        setBlurStyle(light: light)
         let changes = {
-            self.glass.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-            self.preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-            self.preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-            for b in [self.preBlur, self.preBlur2, self.glass] { b.stripTint() }
             GlassRim.apply(rim: self.rim, edge: self.edge, light: light)
             // Bản tối: xám blur nhẹ (~#262626 trên nền đen), viên chọn tối hơn nền gần đen như thanh tab iOS thật.
             // Bản tối đo từ ảnh thật: nền thanh #1F1F1F phẳng, viên chọn #0A0A0A.

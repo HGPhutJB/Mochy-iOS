@@ -293,6 +293,7 @@ final class NowPlayingViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         lyricsView.setRunning(false)
+        LiquidGlassEngine.shared.lowRate = false
         idleTimer?.invalidate()
         video.stop()
     }
@@ -633,6 +634,7 @@ final class NowPlayingViewController: UIViewController {
         infoA.isUserInteractionEnabled = new == .cover
         infoB.isUserInteractionEnabled = new == .lyrics
         lyricsView.setRunning(lyr)
+        LiquidGlassEngine.shared.lowRate = lyr
         if lyr {
             video.pause()
         } else {
