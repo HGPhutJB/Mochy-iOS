@@ -17,8 +17,22 @@ final class LandscapeStage: UIView {
     let reverb = ControlButton(type: .custom)
     let queue = ControlButton(type: .custom)
     let more = ControlButton(type: .custom)
+    /// Bật/tắt lời bài hát khi xoay ngang.
+    let lyricsBtn = ControlButton(type: .custom)
+    /// Khung tối bo góc sau bìa ở chế độ không lời (bìa vẫn hình vuông, nằm giữa khung).
+    private let frameView = UIView()
+    /// false: bố cục không lời (bìa trái, thông tin + điều khiển phải); true: bố cục có lời (lời nằm bên phải).
+    var showsLyrics = false {
+        didSet {
+            guard showsLyrics != oldValue else { return }
+            lyricsBtn.setImage(Icons.lyrics(24, filled: showsLyrics), for: .normal)
+            lyricsBtn.tintColor = showsLyrics ? UIColor(red: 0.12, green: 0.84, blue: 0.38, alpha: 1) : .white
+            frameView.isHidden = showsLyrics
+            setNeedsLayout()
+        }
+    }
     /// Các nút tự ẩn khi không chạm; bìa và tên bài luôn hiện.
-    private var controls: [UIView] { return [progress, elapsed, remaining, prevBtn, playBtn, nextBtn, close, translate, reverb, queue, more] }
+    private var controls: [UIView] { return [progress, elapsed, remaining, prevBtn, playBtn, nextBtn, close, translate, reverb, queue, more, lyricsBtn] }
 
     var onScrub: ((Double, Bool) -> Void)?
     private(set) var controlsVisible = true
@@ -55,6 +69,12 @@ final class LandscapeStage: UIView {
         queue.setImage(Icons.queue(24), for: .normal)
         more.setImage(Icons.more(24), for: .normal)
         for b in [prevBtn, playBtn, nextBtn, close, translate, reverb, queue, more] { b.tintColor = .white }
+        frameView.backgroundColor = UIColor(white: 0, alpha: 0.22)
+        frameView.layer.cornerRadius = 20
+        frameView.isUserInteractionEnabled = false
+        lyricsBtn.setImage(Icons.lyrics(24), for: .normal)
+        lyricsBtn.tintColor = .white
+        addSubview(frameView)
         addSubview(coverShadow)
         [cover, titleLabel, artistLabel].forEach { addSubview($0) }
         controls.forEach { addSubview($0) }
@@ -65,7 +85,7 @@ final class LandscapeStage: UIView {
     /// Chỉ nhận chạm ở các nút/thanh; vùng trống để lời phía sau cuộn được.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        if hit === self || hit === cover || hit === titleLabel || hit === artistLabel { return nil }
+        if hit === self || hit === cover || hit === frameView || hit === titleLabel || hit === artistLabel { return nil }
         if !controlsVisible, hit != nil { return nil }
         return hit
     }
@@ -74,6 +94,9 @@ final class LandscapeStage: UIView {
         super.layoutSubviews()
         let safe = safeAreaInsets
         let w = bounds.width, h = bounds.height
+        if !showsLyrics { layoutPlain(w: w, h: h, safe: safe); return }
+        titleLabel.label.textAlignment = .left
+        artistLabel.textAlignment = .left
         let panel = w * 0.47
         let leftEdge = max(safe.left, 12) + 56                 // chừa cột nút đóng bên trái
         let zoneW = max(160, panel - leftEdge - 12)
@@ -115,7 +138,58 @@ final class LandscapeStage: UIView {
 
         close.frame = CGRect(x: max(safe.left, 12) + 2, y: max(safe.top, 8) + 4, width: 44, height: 44)
         var rx = w - max(safe.right, 12) - 8
-        for b in [more, queue, reverb, translate] {
+        for b in [more, queue, reverb, translate, lyricsBtn] {
+            rx -= 44
+            b.frame = CGRect(x: rx, y: max(safe.top, 8) + 8, width: 44, height: 44)
+            rx -= 4
+        }
+    }
+
+    /// Bố cục không lời (xoay ngang): bìa vuông giữa khung tối ở nửa trái; tên bài, nghệ sĩ, điều khiển, tiến trình ở nửa phải.
+    private func layoutPlain(w: CGFloat, h: CGFloat, safe: UIEdgeInsets) {
+        let left = max(safe.left, 12), right = max(safe.right, 12)
+        let topEdge = max(safe.top, 8) + 12, bottomEdge = max(safe.bottom, 10) + 12
+        let leftW = w * 0.5 - left
+        let panelW = min(leftW - 24, (h - topEdge - bottomEdge) * 16 / 9, w * 0.4)
+        let panelH = panelW * 9 / 16
+        let px = left + (leftW - panelW) / 2, py = (h - panelH) / 2
+        frameView.frame = CGRect(x: px, y: py, width: panelW, height: panelH)
+        frameView.layer.cornerRadius = min(22, panelH * 0.1)
+        let s = panelH
+        let cx = px + (panelW - s) / 2
+        let keepT = cover.transform
+        cover.transform = .identity
+        coverShadow.transform = .identity
+        cover.frame = CGRect(x: cx, y: py, width: s, height: s)
+        cover.layer.cornerRadius = 4
+        cover.layer.masksToBounds = true
+        cover.transform = keepT
+        coverShadow.frame = cover.frame
+        coverShadow.transform = keepT
+        coverShadow.layer.shadowPath = UIBezierPath(roundedRect: coverShadow.bounds, cornerRadius: 4).cgPath
+
+        let colX = w * 0.5 + 12
+        let colW = w - right - colX - 8
+        let block: CGFloat = 50 + 26 + 56 + 24 + 22 + 14
+        var y = max(topEdge + 36, (h - block) / 2)
+        titleLabel.label.textAlignment = .center
+        artistLabel.textAlignment = .center
+        titleLabel.frame = CGRect(x: colX, y: y, width: colW, height: 26)
+        artistLabel.frame = CGRect(x: colX, y: y + 24, width: colW, height: 20)
+        y += 50 + 26
+        let cy = y + 28, mid = colX + colW / 2
+        let gap = min(86, max(56, colW / 4))
+        playBtn.frame = CGRect(x: 0, y: 0, width: 56, height: 56); playBtn.center = CGPoint(x: mid, y: cy)
+        prevBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52); prevBtn.center = CGPoint(x: mid - gap, y: cy)
+        nextBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52); nextBtn.center = CGPoint(x: mid + gap, y: cy)
+        y += 56 + 24
+        progress.frame = CGRect(x: colX, y: y, width: colW, height: 22)
+        y += 22
+        elapsed.frame = CGRect(x: colX, y: y, width: colW / 2, height: 14)
+        remaining.frame = CGRect(x: colX + colW / 2, y: y, width: colW / 2, height: 14)
+        close.frame = CGRect(x: left + 2, y: max(safe.top, 8) + 4, width: 44, height: 44)
+        var rx = w - right - 8
+        for b in [more, queue, reverb, translate, lyricsBtn] {
             rx -= 44
             b.frame = CGRect(x: rx, y: max(safe.top, 8) + 8, width: 44, height: 44)
             rx -= 4

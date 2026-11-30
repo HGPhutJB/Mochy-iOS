@@ -160,6 +160,8 @@ final class NowPlayingViewController: UIViewController {
     private let stage = LandscapeStage()
     private var lyricsLeading: NSLayoutConstraint?
     private var isLandscape = false
+    /// Xoay ngang: mặc định không lời (bìa vuông + điều khiển); nút lời bài hát để bật/tắt lời.
+    private var landscapeLyrics = false
     private var modeBeforeLandscape: Mode = .cover
 
     private let chevron = GlassView(tint: nil)
@@ -388,6 +390,7 @@ final class NowPlayingViewController: UIViewController {
         stage.reverb.addTarget(self, action: #selector(reverbTapped), for: .touchUpInside)
         stage.queue.addTarget(self, action: #selector(queueTapped), for: .touchUpInside)
         stage.more.addTarget(self, action: #selector(moreTapped), for: .touchUpInside)
+        stage.lyricsBtn.addTarget(self, action: #selector(landscapeLyricsTapped), for: .touchUpInside)
         view.addSubview(stage)
 
         dragZone.translatesAutoresizingMaskIntoConstraints = false
@@ -664,6 +667,8 @@ final class NowPlayingViewController: UIViewController {
         view.bringSubviewToFront(stage)
         if on {
             modeBeforeLandscape = mode == .immersive ? .lyrics : mode
+            landscapeLyrics = false
+            stage.showsLyrics = false
             lyricsView.resetFollow()
             loadLyrics()
             apply(mode: .lyrics, animated: false)
@@ -681,6 +686,8 @@ final class NowPlayingViewController: UIViewController {
         } else {
             stage.alpha = 0
             stage.isHidden = true
+            landscapeLyrics = false
+            lyricsView.isUserInteractionEnabled = true
             updateLyricsFrame()
             view.layoutIfNeeded()
             apply(mode: modeBeforeLandscape, animated: false)
@@ -703,9 +710,24 @@ final class NowPlayingViewController: UIViewController {
         (chromeTop + chromeBottom).forEach { $0.alpha = 0; $0.isUserInteractionEnabled = false }
         fluidView.setReveal(.full, animated: false)
         fluidView.alpha = 1
-        lyricsView.alpha = 1
+        lyricsView.alpha = landscapeLyrics ? 1 : 0
+        lyricsView.isUserInteractionEnabled = landscapeLyrics
+        if !landscapeLyrics { lyricsView.setRunning(false) }   // không lời: dừng cập nhật lời để dành khung hình
+        LiquidGlass.suspended = landscapeLyrics
         lyricsView.anchorFraction = 0.33
         lyricsView.immersive = false
+    }
+
+    @objc private func landscapeLyricsTapped() {
+        guard isLandscape else { return }
+        landscapeLyrics.toggle()
+        stage.showsLyrics = landscapeLyrics
+        UIView.animate(withDuration: 0.3) {
+            self.landscapeOverride()
+            self.stage.layoutIfNeeded()
+        }
+        if landscapeLyrics { lyricsView.setRunning(true) }
+        scheduleIdle()
     }
 
     private func syncStage() {
