@@ -171,6 +171,8 @@ final class FloatingTabBar: UIView {
         if on && liquid == nil {
             let l = LiquidGlassView(frame: bounds)
             l.hostView = self
+            l.bezel = 12        // thân thanh rộng: chỉ cong ở mép, không làm chữ phía sau bị xoắn như trước
+            l.strength = 1.0
             insertSubview(l, belowSubview: glass)
             liquid = l
         }
@@ -422,7 +424,7 @@ final class FloatingTabBar: UIView {
         // Chạm xuống: thấu kính phồng lên như giọt nước dưới ngón tay.
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.lens.transform = CGAffineTransform(scaleX: 1.9, y: 1.6)
+            self.lens.transform = CGAffineTransform(scaleX: 1.5, y: 1.3)
         }, completion: nil)
         setLensLifted(true)
     }
@@ -453,7 +455,7 @@ final class FloatingTabBar: UIView {
             setLensLifted(true)
             UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 3,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-                self.lens.transform = CGAffineTransform(scaleX: 1.95, y: 1.65)
+                self.lens.transform = CGAffineTransform(scaleX: 1.56, y: 1.34)
                 self.lens.center = CGPoint(x: x, y: self.bounds.midY)
             }, completion: nil)
         case .changed:

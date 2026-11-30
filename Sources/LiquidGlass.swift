@@ -84,7 +84,7 @@ final class LiquidGlassView: UIView {
     var tintColor2: UIColor? { didSet { markDirty() } }
     var bezel: CGFloat? { didSet { markDirty() } }
     var strength: Float = 1.5 { didSet { markDirty() } }
-    var blurPoints: Float = 0.5 { didSet { markDirty() } }
+    var blurPoints: Float = 0.625 { didSet { markDirty() } }
 
     fileprivate var lastRect = CGRect.null
     fileprivate var dirty = true
@@ -275,6 +275,7 @@ final class LiquidGlassEngine {
 
     /// Đặt true khi nền phía sau khối kính đổi liên tục nhưng không cần theo kịp (vd. đang chạy lời bài hát): giảm chụp nền xuống ~8 lần/giây.
     var lowRate = false
+    private var tickCounter = 0
 
     /// Chia các khối kính thành vài vùng chụp (đệm quanh mỗi khối, gộp các vùng chạm nhau).
     private func makeRegions(_ rects: [CGRect], bounds wb: CGRect) -> [CGRect] {
@@ -327,7 +328,12 @@ final class LiquidGlassEngine {
         var bgChanged = false
         if layoutChanged || anyDirty || now - lastCapture >= interval {
             lastCapture = now
-            bgChanged = captureBackground(window: window, rects: rects, signature: sig, layoutChanged: layoutChanged, visible: visible)
+            // Nhiều vùng + chụp đang tốn: mỗi khung hình chỉ chụp lại MỘT vùng (luân phiên) — chi phí trên luồng chính giảm theo số vùng,
+            // vùng còn lại giữ ảnh khung trước (lệch tối đa vài khung, không nhìn thấy được). Đổi bố cục/vùng bẩn thì chụp tất cả.
+            tickCounter &+= 1
+            var only: Int?
+            if !layoutChanged && !anyDirty && rects.count > 1 && costEMA > 5 && now < activeUntil { only = tickCounter % rects.count }
+            bgChanged = captureBackground(window: window, rects: rects, signature: sig, layoutChanged: layoutChanged, visible: visible, only: only)
             if bgChanged { activeUntil = now + 0.6 }
         }
         guard !textures.isEmpty else { return }
@@ -419,7 +425,7 @@ final class LiquidGlassEngine {
     // MARK: Chụp nền
 
     /// Trả về true nếu ảnh nền đã đổi (cần tạo lại mip và vẽ lại).
-    private func captureBackground(window: UIWindow, rects: [CGRect], signature sig: [Int], layoutChanged: Bool, visible: [LiquidGlassView]) -> Bool {
+    private func captureBackground(window: UIWindow, rects: [CGRect], signature sig: [Int], layoutChanged: Bool, visible: [LiquidGlassView], only: Int? = nil) -> Bool {
         let start = CACurrentMediaTime()
         // Xếp các vùng chồng dọc trong atlas.
         var laid: [Region] = []
@@ -448,8 +454,9 @@ final class LiquidGlassEngine {
             restore.append((host.layer, host.layer.isHidden))
             host.layer.isHidden = true
         }
-        ctx.clear(CGRect(x: 0, y: 0, width: cap.w, height: min(y, cap.h)))   // chỉ xoá phần atlas đang dùng
-        for reg in laid {
+        for (i, reg) in laid.enumerated() {
+            if let o = only, o != i { continue }
+            ctx.clear(CGRect(x: 0, y: CGFloat(cap.h - reg.ay - reg.hpx), width: CGFloat(cap.w), height: CGFloat(reg.hpx)))   // hệ toạ độ gốc dưới-trái của CG
             ctx.saveGState()
             ctx.translateBy(x: 0, y: CGFloat(cap.h))
             ctx.scaleBy(x: 1, y: -1)                                   // hệ toạ độ px, y hướng xuống
@@ -476,7 +483,7 @@ final class LiquidGlassEngine {
         }
 
         // Chỉ đo chi phí để quyết định tần số cập nhật nền (giữ giao diện 60 khung/giây); độ nét không đổi.
-        let ms = (CACurrentMediaTime() - start) * 1000
+        let ms = (CACurrentMediaTime() - start) * 1000 * (only != nil ? Double(laid.count) : 1)   // quy về chi phí chụp đủ mọi vùng
         costEMA = costEMA == 0 ? ms : costEMA * 0.9 + ms * 0.1
         return changed
     }
