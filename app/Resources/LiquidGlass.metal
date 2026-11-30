@@ -125,15 +125,14 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float3 tint = float3(u.tintR, u.tintG, u.tintB);
     col = mix(col, tint, u.tintA);
 
-    // Viền theo thanh dock mẫu, từ ngoài vào trong: sợi đen mảnh ngoài cùng → sợi trắng nhẹ → sợi đen mảnh trong.
-    // Cung trắng sáng nhất ở góc trên-trái và dưới-phải; cung đen đậm nhất ở trên-phải và dưới-trái.
-    float aW = pow(abs(dot(n, normalize(float2(-0.55, -0.83)))), 1.5);
-    float aD = pow(abs(dot(n, normalize(float2( 0.83, -0.55)))), 1.5);
-    float outerDark = (1.0 - smoothstep(0.0, 0.7, abs(depth - 0.3))) * (0.04 + 0.16 * aD);
-    float innerDark = (1.0 - smoothstep(0.0, 1.0, abs(depth - 3.0))) * (0.26 * aD);
-    col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.5));
-    float whiteLine = (1.0 - smoothstep(0.0, 0.9, abs(depth - 1.4))) * smoothstep(0.3, 0.95, aW);   // chỉ còn cung trên-trái/dưới-phải, không có viền ở hai bên
-    col += float3(whiteLine * mix(0.55, 0.8, 1.0 - u.dark));
+    // Viền kính mảnh theo thanh dock mẫu: chỉ ở mép TRÊN và DƯỚI (mờ dần về hai bên, không còn cung chéo).
+    // Từ ngoài vào trong: sợi đen rất mảnh ngoài cùng → sợi trắng nhẹ → sợi đen mảnh phía trong.
+    float vtb = smoothstep(0.35, 0.95, abs(n.y));
+    float outerDark = (1.0 - smoothstep(0.0, 0.6, abs(depth - 0.25))) * (0.03 + 0.12 * vtb);
+    float innerDark = (1.0 - smoothstep(0.0, 0.8, abs(depth - 2.4))) * (0.20 * vtb);
+    col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.4));
+    float whiteLine = (1.0 - smoothstep(0.0, 0.65, abs(depth - 1.05))) * vtb;
+    col += float3(whiteLine * mix(0.30, 0.55, 1.0 - u.dark));
 
     col = clamp(col, 0.0, 1.0);
     return float4(col * cover, cover);
