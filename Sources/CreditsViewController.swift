@@ -15,6 +15,9 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     private let blocks: [Block] = [
+        Block(title: L("Tác giả Mochy Remake"),
+              footer: nil,
+              items: [Item(title: "pucpucpuc", detail: L("Tác giả"), url: nil)]),
         Block(title: L("Dự án gốc"),
               footer: L("Mochy Remake là bản viết lại bằng Swift/UIKit cho iOS 12 trở lên, dựa trên ý tưởng, cách gọi YouTube Music, bộ thông số client và thiết kế giao diện của Mochy Music. Ported from Mochy Music."),
               items: [Item(title: "Mochy Music", detail: "realidkroo", url: "https://github.com/realidkroo/mochy-music")]),

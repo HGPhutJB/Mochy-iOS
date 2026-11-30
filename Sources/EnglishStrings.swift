@@ -76,6 +76,8 @@ enum EnglishStrings {
 "Lưu ý": "Notice",
 "Mochy Remake là dự án không chính thức, không liên kết với YouTube, Google, Apple hay dịch vụ nào nó kết nối tới. App không lưu trữ hay phân phối nhạc.": "Mochy Remake is an unofficial project, not affiliated with YouTube, Google, Apple or any service it connects to. The app does not store or distribute music.",
 "Credit và giấy phép": "Credits and license",
+"Tác giả Mochy Remake": "Mochy Remake author",
+"Tác giả": "Author",
 "Xoá": "Delete",
 "Không tạo được tệp tạm.": "Couldn't create a temporary file.",
 "Tệp tải về bị thiếu (%@ / %@ byte). Hãy thử tải lại.": "The downloaded file is incomplete (%@ / %@ bytes). Try downloading again.",
