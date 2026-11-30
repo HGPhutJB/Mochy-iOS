@@ -104,7 +104,7 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float tanR = sinR * rsqrt(max(1.0 - sinR * sinR, 0.0004));
     float thickness = bz * u.refraction;
     // Giới hạn độ lệch để mép không lấy mẫu từ xa (nguyên nhân vòng cầu vồng quanh kính); lệch tối đa ~ 1 bề rộng bezel.
-    float disp = min(thickness * (tanT - tanR), bz * (u.lens > 0.5 ? 0.7 : 2.4)) * (t < 1.0 ? 1.0 : 0.0);
+    float disp = min(thickness * (tanT - tanR), bz * (u.lens > 0.5 ? 0.9 : 1.8)) * (t < 1.0 ? 1.0 : 0.0);
 
     float2 c0 = hs;
     float mg = max(u.mag, 1.0);
@@ -125,17 +125,15 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float3 tint = float3(u.tintR, u.tintG, u.tintB);
     col = mix(col, tint, u.tintA);
 
-    // Chỉ giữ viền kính mảnh (Fresnel); không có dải sáng chéo hay vệt glare.
-    float edgeLine = 1.0 - smoothstep(0.0, 1.3, depth);
-    float vert = 0.35 + 0.65 * abs(n.y);                       // mép trên/dưới sáng hơn mép hai bên
-    // Thấu kính iOS: viền mảnh sáng nhất ở góc trên-trái và dưới-phải (hai cung phản chiếu đối xứng), yếu hơn ở các hướng còn lại.
-    float arc = u.lens > 0.5 ? (0.35 + 0.65 * pow(abs(dot(n, normalize(float2(-0.55, -0.83)))), 1.5)) : 1.0;
-    float fres = edgeLine * vert * arc * mix(0.32, 0.9, 1.0 - u.dark) * (u.lens > 0.5 ? 0.95 : 1.0);   // viền mảnh; thấu kính cũng có viền kính
-    col += float3(fres);
-
-    // Sợi viền tối rất nhẹ ở giao diện sáng để kính còn rõ trên nền trắng.
-    float outline = (1.0 - smoothstep(0.0, 0.8, abs(sd + 0.45))) * 0.10 * (1.0 - u.dark);
-    col *= (1.0 - outline);
+    // Viền theo thanh dock mẫu, từ ngoài vào trong: sợi đen mảnh ngoài cùng → sợi trắng nhẹ → sợi đen mảnh trong.
+    // Cung trắng sáng nhất ở góc trên-trái và dưới-phải; cung đen đậm nhất ở trên-phải và dưới-trái.
+    float aW = pow(abs(dot(n, normalize(float2(-0.55, -0.83)))), 1.5);
+    float aD = pow(abs(dot(n, normalize(float2( 0.83, -0.55)))), 1.5);
+    float outerDark = (1.0 - smoothstep(0.0, 0.7, abs(depth - 0.3))) * 0.20;
+    float innerDark = (1.0 - smoothstep(0.0, 1.0, abs(depth - 3.0))) * (0.10 + 0.26 * aD);
+    col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.5));
+    float whiteLine = (1.0 - smoothstep(0.0, 0.9, abs(depth - 1.4))) * (0.22 + 0.78 * aW);
+    col += float3(whiteLine * mix(0.55, 0.8, 1.0 - u.dark));
 
     col = clamp(col, 0.0, 1.0);
     return float4(col * cover, cover);

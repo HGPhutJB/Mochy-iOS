@@ -286,6 +286,7 @@ final class NowPlayingViewController: UIViewController {
     }
 
     deinit {
+        LiquidGlass.suspended = false
         idleTimer?.invalidate()
         video.stop()
     }
@@ -293,7 +294,7 @@ final class NowPlayingViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         lyricsView.setRunning(false)
-        LiquidGlassEngine.shared.lowRate = false
+        LiquidGlass.suspended = false
         idleTimer?.invalidate()
         video.stop()
     }
@@ -634,7 +635,7 @@ final class NowPlayingViewController: UIViewController {
         infoA.isUserInteractionEnabled = new == .cover
         infoB.isUserInteractionEnabled = new == .lyrics
         lyricsView.setRunning(lyr)
-        LiquidGlassEngine.shared.lowRate = lyr
+        LiquidGlass.suspended = lyr   // bật lời: tắt Liquid Glass (dùng blur cũ) để lời đạt khung hình tối đa
         if lyr {
             video.pause()
         } else {

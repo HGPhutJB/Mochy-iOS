@@ -12,9 +12,15 @@ extension Notification.Name {
 enum LiquidGlass {
     private static let key = "mochy.liquidGlass"
 
-    /// Người dùng bật (mặc định bật).
+    /// Mặc định: tự quét máy — iOS 17 trở lên bật Liquid Glass, dưới iOS 17 tắt (dùng kính mờ cũ). Người dùng vẫn bật/tắt tay được.
+    static var defaultEnabled: Bool {
+        if #available(iOS 17.0, *) { return true }
+        return false
+    }
+
+    /// Người dùng bật (theo `defaultEnabled` nếu chưa chọn).
     static var userEnabled: Bool {
-        get { return UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+        get { return UserDefaults.standard.object(forKey: key) as? Bool ?? defaultEnabled }
         set {
             UserDefaults.standard.set(newValue, forKey: key)
             degraded = false
@@ -25,8 +31,16 @@ enum LiquidGlass {
     /// Máy chụp nền quá chậm: tự tắt trong phiên này.
     fileprivate(set) static var degraded = false
 
+    /// Tạm tắt (đang bật lời bài hát): mọi nơi quay về kính mờ để dành khung hình cho lời. Đổi ngay lập tức, không chuyển mờ.
+    static var suspended = false {
+        didSet {
+            guard suspended != oldValue else { return }
+            NotificationCenter.default.post(name: .liquidGlassChanged, object: nil)
+        }
+    }
+
     static var isEnabled: Bool {
-        return userEnabled && !degraded && !Mat.active && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        return userEnabled && !suspended && !degraded && !Mat.active && !ProcessInfo.processInfo.isLowPowerModeEnabled
             && LiquidGlassEngine.shared.isAvailable
     }
 
@@ -136,7 +150,7 @@ final class LiquidGlassView: UIView {
     fileprivate var effectiveBezel: CGFloat {
         if let b = bezel { return b }
         let m = min(bounds.width, bounds.height)
-        return isLens ? min(16, max(8, m * 0.28)) : min(24, max(7, m * 0.42))   // thấu kính: vành ngoài rất mảnh, không còn vòng dày
+        return isLens ? min(16, max(8, m * 0.28)) : min(16, max(8, m * 0.24))   // một bộ thông số chung theo thanh dock (mẫu iOS)
     }
 }
 
@@ -398,14 +412,14 @@ final class LiquidGlassEngine {
         } else if let col = v.tintColor2, col.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) {
             u.tintR = Float(tr); u.tintG = Float(tg); u.tintB = Float(tb); u.tintA = Float(min(ta, 0.7))
         } else if v.light {
-            u.tintR = 1; u.tintG = 1; u.tintB = 1; u.tintA = 0.10
+            u.tintR = 0.16; u.tintG = 0.16; u.tintB = 0.18; u.tintA = 0.16   // kính trong, nền xám nhẹ như mẫu
         } else {
-            u.tintR = 0.04; u.tintG = 0.04; u.tintB = 0.06; u.tintA = 0.12
+            u.tintR = 0.03; u.tintG = 0.03; u.tintB = 0.04; u.tintA = 0.30   // kính tối của thanh dock mẫu
         }
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.isLens ? 0.8 : v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0.012 : 0.009   // giảm ~75% so với trước
+        u.dispersion = 0.02   // viền ngả màu nhẹ ở mép như mẫu
         u.specular = 0
         u.saturation = 1.3
         // Lớp blur nhẹ (bán kính tính bằng điểm ảnh của atlas); thấu kính để nguyên độ nét nội dung.

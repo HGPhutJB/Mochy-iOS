@@ -171,8 +171,6 @@ final class FloatingTabBar: UIView {
         if on && liquid == nil {
             let l = LiquidGlassView(frame: bounds)
             l.hostView = self
-            l.bezel = 12        // thân thanh rộng: chỉ cong ở mép, không làm chữ phía sau bị xoắn như trước
-            l.strength = 1.0
             insertSubview(l, belowSubview: glass)
             liquid = l
         }
