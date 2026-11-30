@@ -136,7 +136,7 @@ final class LiquidGlassView: UIView {
     fileprivate var effectiveBezel: CGFloat {
         if let b = bezel { return b }
         let m = min(bounds.width, bounds.height)
-        return isLens ? min(8, max(4, m * 0.16)) : min(24, max(7, m * 0.42))   // thấu kính: vành ngoài rất mảnh, không còn vòng dày
+        return isLens ? min(8, max(4, m * 0.16)) : min(14, max(6, m * 0.30))   // thấu kính: vành ngoài rất mảnh, không còn vòng dày
     }
 }
 
@@ -403,7 +403,7 @@ final class LiquidGlassEngine {
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.isLens ? 0.8 : v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0.008 : 0.012
+        u.dispersion = 0.0
         u.specular = 0
         u.saturation = 1.3
         let px = max(v.blurPoints * Float(atlasPPP), 1)
@@ -412,7 +412,7 @@ final class LiquidGlassEngine {
         u.press = min(max(grow / 0.12, 0), 1)
         if let bar = barRect, v.isLens {
             u.lens = 1
-            u.mag = 1.5
+            u.mag = 1.0
             u.mip = 0
             u.barX = Float(bar.minX); u.barY = Float(bar.minY)
             u.barW = Float(max(bar.width, 1)); u.barH = Float(max(bar.height, 1))
@@ -445,8 +445,10 @@ final class LiquidGlassEngine {
 
         // Ẩn các khối kính (cả chữ/icon phía trên) để nền chụp được sạch.
         var restore: [(CALayer, Bool)] = []
+        var seen = Set<ObjectIdentifier>()   // nhiều khối kính có thể chung một hostView: chỉ ẩn/khôi phục một lần (nếu không sẽ khôi phục sai thành "ẩn" mãi)
         for v in visible {
             let host = v.hostView ?? v
+            guard seen.insert(ObjectIdentifier(host.layer)).inserted else { continue }
             restore.append((host.layer, host.layer.isHidden))
             host.layer.isHidden = true
         }

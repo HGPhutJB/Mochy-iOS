@@ -167,8 +167,23 @@ final class FloatingTabBar: UIView {
         }
         liquidLens?.light = lightBackdrop == true
         liquidLens?.isHidden = !on
+        // Thân thanh tab: Liquid Glass Metal nằm dưới lớp chứa nút; blur gốc, viền và lớp phủ tắt đi để không chồng lên.
+        if on && liquid == nil {
+            let l = LiquidGlassView(frame: bounds)
+            l.hostView = self
+            insertSubview(l, belowSubview: glass)
+            liquid = l
+        }
+        liquid?.light = lightBackdrop == true
+        liquid?.isHidden = !on
+        glass.backgroundColor = .clear
+        for b in [preBlur, preBlur2] { b.isHidden = on || !GlassConfig.extraBlur }
+        tint.isHidden = on
+        rim.isHidden = on
+        edge.isHidden = on
         sheen.isHidden = true
         glowBottom.isHidden = true
+        appliedBlurLight = nil   // buộc áp lại kiểu blur theo chế độ hiện tại
         setBlurStyle(light: lightBackdrop == true)
         setNeedsLayout()
     }
@@ -179,7 +194,7 @@ final class FloatingTabBar: UIView {
     private func setBlurStyle(light: Bool) {
         guard appliedBlurLight != light else { return }
         appliedBlurLight = light
-        let e = UIBlurEffect(style: light ? .extraLight : .dark)
+        let e: UIBlurEffect? = LiquidGlass.isEnabled ? nil : UIBlurEffect(style: light ? .extraLight : .dark)
         UIView.performWithoutAnimation {
             self.glass.effect = e
             self.preBlur.effect = e
@@ -205,6 +220,8 @@ final class FloatingTabBar: UIView {
         super.layoutSubviews()
         if let l = liquidLens { bringSubviewToFront(l) }
         glass.frame = bounds
+        liquid?.frame = bounds
+        liquid?.cornerRadius = bounds.height / 2
         glass.layer.cornerRadius = bounds.height / 2
         for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = bounds.height / 2 }
         for b in [preBlur, preBlur2, glass] { b.stripTint() }
@@ -405,7 +422,7 @@ final class FloatingTabBar: UIView {
         // Chạm xuống: thấu kính phồng lên như giọt nước dưới ngón tay.
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.lens.transform = CGAffineTransform(scaleX: 1.5, y: 1.32)
+            self.lens.transform = CGAffineTransform(scaleX: 1.9, y: 1.6)
         }, completion: nil)
         setLensLifted(true)
     }
@@ -436,7 +453,7 @@ final class FloatingTabBar: UIView {
             setLensLifted(true)
             UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 3,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-                self.lens.transform = CGAffineTransform(scaleX: 1.56, y: 1.36)
+                self.lens.transform = CGAffineTransform(scaleX: 1.95, y: 1.65)
                 self.lens.center = CGPoint(x: x, y: self.bounds.midY)
             }, completion: nil)
         case .changed:
