@@ -136,7 +136,7 @@ final class LiquidGlassView: UIView {
     fileprivate var effectiveBezel: CGFloat {
         if let b = bezel { return b }
         let m = min(bounds.width, bounds.height)
-        return isLens ? min(8, max(4, m * 0.16)) : min(24, max(7, m * 0.42))   // thấu kính: vành ngoài rất mảnh, không còn vòng dày
+        return isLens ? min(16, max(8, m * 0.28)) : min(24, max(7, m * 0.42))   // thấu kính: vành ngoài rất mảnh, không còn vòng dày
     }
 }
 
@@ -399,7 +399,7 @@ final class LiquidGlassEngine {
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.isLens ? 0.8 : v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0.002 : 0.009   // giảm ~75% so với trước
+        u.dispersion = v.isLens ? 0.012 : 0.009   // giảm ~75% so với trước
         u.specular = 0
         u.saturation = 1.3
         // Lớp blur nhẹ (bán kính tính bằng điểm ảnh của atlas); thấu kính để nguyên độ nét nội dung.
@@ -408,7 +408,7 @@ final class LiquidGlassEngine {
         u.press = min(max(grow / 0.12, 0), 1)
         if let bar = barRect, v.isLens {
             u.lens = 1
-            u.mag = 1.0
+            u.mag = 1.12
             u.mip = 0
             u.barX = Float(bar.minX); u.barY = Float(bar.minY)
             u.barW = Float(max(bar.width, 1)); u.barH = Float(max(bar.height, 1))
@@ -517,6 +517,13 @@ final class LiquidGlassEngine {
         guard let c = contentCtx, let bm = contentBitmap else { return }
         let wasHidden = excluding?.layer.isHidden ?? false
         excluding?.layer.isHidden = true
+        // Các khối kính Metal nằm trong thanh tab (thân thanh, chính thấu kính) không được vẽ vào ảnh nội dung:
+        // render(in:) không vẽ đúng CAMetalLayer và còn tạo vòng phản hồi (mảng trắng bám theo thấu kính ở ảnh bạn gửi).
+        var hiddenHosts: [(CALayer, Bool)] = []
+        for h in hosts.allObjects where h.isDescendant(of: src) {
+            hiddenHosts.append((h.layer, h.layer.isHidden))
+            h.layer.isHidden = true
+        }
         c.clear(CGRect(x: 0, y: 0, width: w, height: h))
         c.saveGState()
         c.translateBy(x: 0, y: CGFloat(h))
@@ -524,6 +531,7 @@ final class LiquidGlassEngine {
         src.layer.render(in: c)
         c.restoreGState()
         excluding?.layer.isHidden = wasHidden
+        for (l, was) in hiddenHosts { l.isHidden = was }
         contentTex?.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: bm, bytesPerRow: w * 4)
     }
 }

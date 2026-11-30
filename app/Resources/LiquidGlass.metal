@@ -128,7 +128,9 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     // Chỉ giữ viền kính mảnh (Fresnel); không có dải sáng chéo hay vệt glare.
     float edgeLine = 1.0 - smoothstep(0.0, 1.3, depth);
     float vert = 0.35 + 0.65 * abs(n.y);                       // mép trên/dưới sáng hơn mép hai bên
-    float fres = edgeLine * vert * mix(0.32, 0.9, 1.0 - u.dark) * (u.lens > 0.5 ? 0.75 : 1.0);   // viền mảnh; thấu kính cũng có viền kính
+    // Thấu kính iOS: viền mảnh sáng nhất ở góc trên-trái và dưới-phải (hai cung phản chiếu đối xứng), yếu hơn ở các hướng còn lại.
+    float arc = u.lens > 0.5 ? (0.35 + 0.65 * pow(abs(dot(n, normalize(float2(-0.55, -0.83)))), 1.5)) : 1.0;
+    float fres = edgeLine * vert * arc * mix(0.32, 0.9, 1.0 - u.dark) * (u.lens > 0.5 ? 0.95 : 1.0);   // viền mảnh; thấu kính cũng có viền kính
     col += float3(fres);
 
     // Sợi viền tối rất nhẹ ở giao diện sáng để kính còn rõ trên nền trắng.
