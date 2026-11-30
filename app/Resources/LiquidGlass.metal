@@ -129,10 +129,10 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     // Cung trắng sáng nhất ở góc trên-trái và dưới-phải; cung đen đậm nhất ở trên-phải và dưới-trái.
     float aW = pow(abs(dot(n, normalize(float2(-0.55, -0.83)))), 1.5);
     float aD = pow(abs(dot(n, normalize(float2( 0.83, -0.55)))), 1.5);
-    float outerDark = (1.0 - smoothstep(0.0, 0.7, abs(depth - 0.3))) * 0.20;
-    float innerDark = (1.0 - smoothstep(0.0, 1.0, abs(depth - 3.0))) * (0.10 + 0.26 * aD);
+    float outerDark = (1.0 - smoothstep(0.0, 0.7, abs(depth - 0.3))) * (0.04 + 0.16 * aD);
+    float innerDark = (1.0 - smoothstep(0.0, 1.0, abs(depth - 3.0))) * (0.26 * aD);
     col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.5));
-    float whiteLine = (1.0 - smoothstep(0.0, 0.9, abs(depth - 1.4))) * (0.22 + 0.78 * aW);
+    float whiteLine = (1.0 - smoothstep(0.0, 0.9, abs(depth - 1.4))) * smoothstep(0.3, 0.95, aW);   // chỉ còn cung trên-trái/dưới-phải, không có viền ở hai bên
     col += float3(whiteLine * mix(0.55, 0.8, 1.0 - u.dark));
 
     col = clamp(col, 0.0, 1.0);

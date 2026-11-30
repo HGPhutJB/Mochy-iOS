@@ -182,7 +182,7 @@ final class GlassView: UIView {
         rim.endPoint = CGPoint(x: 0.5, y: 1)
         rimMask.fillColor = UIColor.clear.cgColor
         rimMask.strokeColor = UIColor.black.cgColor
-        rimMask.lineWidth = 0.8
+        rimMask.lineWidth = 0.6
         rim.mask = rimMask
         layer.addSublayer(rim)
         layer.addSublayer(edge)

@@ -72,7 +72,7 @@ final class FloatingTabBar: UIView {
         lensRim.endPoint = CGPoint(x: 0.8, y: 1)
         lensRimMask.fillColor = UIColor.clear.cgColor
         lensRimMask.strokeColor = UIColor.black.cgColor
-        lensRimMask.lineWidth = 0.9
+        lensRimMask.lineWidth = 0.675
         lensRim.mask = lensRimMask
         glass.contentView.addSubview(lens)
 
@@ -84,7 +84,7 @@ final class FloatingTabBar: UIView {
         rim.endPoint = CGPoint(x: 0.5, y: 1)
         rimMask.fillColor = UIColor.clear.cgColor
         rimMask.strokeColor = UIColor.black.cgColor
-        rimMask.lineWidth = 1.0
+        rimMask.lineWidth = 0.75
         rim.mask = rimMask
         layer.addSublayer(rim)
         layer.addSublayer(edge)
