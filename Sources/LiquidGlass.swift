@@ -136,7 +136,7 @@ final class LiquidGlassView: UIView {
     fileprivate var effectiveBezel: CGFloat {
         if let b = bezel { return b }
         let m = min(bounds.width, bounds.height)
-        return isLens ? min(8, max(4, m * 0.16)) : min(14, max(6, m * 0.30))   // thấu kính: vành ngoài rất mảnh, không còn vòng dày
+        return isLens ? min(8, max(4, m * 0.16)) : min(24, max(7, m * 0.42))   // thấu kính: vành ngoài rất mảnh, không còn vòng dày
     }
 }
 
@@ -278,7 +278,7 @@ final class LiquidGlassEngine {
 
     /// Chia các khối kính thành vài vùng chụp (đệm quanh mỗi khối, gộp các vùng chạm nhau).
     private func makeRegions(_ rects: [CGRect], bounds wb: CGRect) -> [CGRect] {
-        let pad: CGFloat = 12
+        let pad: CGFloat = 6
         var rs: [CGRect] = rects.compactMap { r in
             let p = r.insetBy(dx: -pad, dy: -pad).intersection(wb)
             if p.isNull || p.width < 2 || p.height < 2 { return nil }
@@ -322,7 +322,7 @@ final class LiquidGlassEngine {
         let anyDirty = items.contains { $0.0.dirty }
 
         // Chụp nền: nhanh khi nền đang đổi (theo chi phí đo được), ~10 khung/giây khi đứng yên.
-        let activeInterval = costEMA < 6 ? 1.0 / 60.0 : (costEMA < 12 ? 1.0 / 30.0 : 1.0 / 20.0)
+        let activeInterval = costEMA < 11 ? 1.0 / 60.0 : (costEMA < 20 ? 1.0 / 30.0 : 1.0 / 20.0)
         let interval = lowRate ? 1.0 / 8.0 : (now < activeUntil ? activeInterval : 1.0 / 12.0)
         var bgChanged = false
         if layoutChanged || anyDirty || now - lastCapture >= interval {
@@ -344,10 +344,6 @@ final class LiquidGlassEngine {
         let needDraw = bgChanged || anyDirty || layoutChanged || lensTarget != nil || items.contains { $0.1 != $0.0.lastRect }
         guard needDraw, let cb = queue.makeCommandBuffer() else { return }
 
-        if bgChanged, let blit = cb.makeBlitCommandEncoder() {
-            blit.generateMipmaps(for: textures[texIndex])
-            blit.endEncoding()
-        }
         let tex = textures[texIndex]
         let maxMip = Float(max(tex.mipmapLevelCount - 1, 0))
 
@@ -403,7 +399,7 @@ final class LiquidGlassEngine {
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.isLens ? 0.8 : v.strength
         u.ior = 1.5
-        u.dispersion = 0.0
+        u.dispersion = v.isLens ? 0.008 : 0.035
         u.specular = 0
         u.saturation = 1.3
         let px = max(v.blurPoints * Float(atlasPPP), 1)
@@ -452,7 +448,7 @@ final class LiquidGlassEngine {
             restore.append((host.layer, host.layer.isHidden))
             host.layer.isHidden = true
         }
-        ctx.clear(CGRect(x: 0, y: 0, width: cap.w, height: cap.h))
+        ctx.clear(CGRect(x: 0, y: 0, width: cap.w, height: min(y, cap.h)))   // chỉ xoá phần atlas đang dùng
         for reg in laid {
             ctx.saveGState()
             ctx.translateBy(x: 0, y: CGFloat(cap.h))
@@ -494,7 +490,7 @@ final class LiquidGlassEngine {
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ctx = CGContext(data: bitmap, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs, bitmapInfo: info)
         ctx?.interpolationQuality = .low
-        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: true)
+        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         td.usage = .shaderRead
         textures = (0..<2).compactMap { _ in dev.makeTexture(descriptor: td) }
         texIndex = 0

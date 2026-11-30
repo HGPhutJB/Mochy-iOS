@@ -47,12 +47,17 @@ static float3 lg_scene(texture2d<float> bg, texture2d<float> content, sampler s,
     float2 size = float2(bg.get_width(), bg.get_height());
     float2 uv = atlas / size;
     float2 px = 1.0 / size;
+    float3 c;
+    if (lvl < 0.01) {
+        c = bg.sample(s, uv, level(0.0)).rgb;      // nền đã chụp đúng độ phân giải: một lần lấy mẫu song tuyến là đủ (nhanh gấp ~4 lần)
+    } else {
     float k = exp2(lvl) * 0.5;
-    float3 c = bg.sample(s, uv + float2(-k,  k) * px, level(lvl)).rgb;
+    c = bg.sample(s, uv + float2(-k,  k) * px, level(lvl)).rgb;
     c += bg.sample(s, uv + float2( k,  k) * px, level(lvl)).rgb;
     c += bg.sample(s, uv + float2(-k, -k) * px, level(lvl)).rgb;
     c += bg.sample(s, uv + float2( k, -k) * px, level(lvl)).rgb;
     c *= 0.25;
+    }
     if (u.lens > 0.5) {
         float3 body = mix(c, u.dark > 0.5 ? float3(0.04, 0.04, 0.06) : float3(1.0), 0.26);
         float2 cuv = (w - float2(u.barX, u.barY)) / float2(u.barW, u.barH);
@@ -98,7 +103,7 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float tanR = sinR * rsqrt(max(1.0 - sinR * sinR, 0.0004));
     float thickness = bz * u.refraction;
     // Giới hạn độ lệch để mép không lấy mẫu từ xa (nguyên nhân vòng cầu vồng quanh kính); lệch tối đa ~ 1 bề rộng bezel.
-    float disp = min(thickness * (tanT - tanR), bz * 0.7) * (t < 1.0 ? 1.0 : 0.0);
+    float disp = min(thickness * (tanT - tanR), bz * (u.lens > 0.5 ? 0.7 : 2.4)) * (t < 1.0 ? 1.0 : 0.0);
 
     float2 c0 = hs;
     float mg = max(u.mag, 1.0);
