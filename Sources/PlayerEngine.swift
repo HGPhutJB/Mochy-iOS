@@ -364,7 +364,7 @@ final class PlayerEngine: NSObject {
     /// Phát lại từ vị trí hiện tại bằng link mới khi luồng bị đứt / hết hạn / kẹt. Trả về false nếu đã thử quá 3 lần.
     @discardableResult
     private func recover() -> Bool {
-        guard let song = currentSong, recoveries < 4 else { return false }
+        guard let song = currentSong, recoveries < 5 else { return false }
         recoveries += 1
         let resumeAt = currentTime
         requestToken += 1
@@ -384,7 +384,8 @@ final class PlayerEngine: NSObject {
             case .success(let info):
                 self.streamInfo = info
                 self.pendingSeek = resumeAt
-                self.begin(url: info.url, headers: ["User-Agent": info.userAgent])
+                // Link bị 403 ở lần thử đầu: các lần sau tải qua bộ nạp từng đoạn (cùng đường mạng với bước kiểm tra link) thay vì để AVPlayer tự tải.
+                self.begin(url: info.url, headers: ["User-Agent": info.userAgent], stream: self.recoveries >= 2 ? info : nil)
             case .failure(let error):
                 self.fail(error)
             }

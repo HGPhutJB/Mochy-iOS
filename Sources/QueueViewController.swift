@@ -5,6 +5,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
     private let tableView = UITableView(frame: .zero, style: .plain)
     private var editButton: UIBarButtonItem?
     private let repeatButton = UIButton(type: .system)
+    private var repeatWidth: NSLayoutConstraint?
     private let headerView = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 56))
 
     override func viewDidLoad() {
@@ -54,10 +55,12 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
         repeatButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
         repeatButton.addTarget(self, action: #selector(repeatTapped), for: .touchUpInside)
         headerView.addSubview(repeatButton)
+        repeatWidth = repeatButton.widthAnchor.constraint(equalToConstant: 220)
         NSLayoutConstraint.activate([
             repeatButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
             repeatButton.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
-            repeatButton.heightAnchor.constraint(equalToConstant: 40)
+            repeatButton.heightAnchor.constraint(equalToConstant: 40),
+            repeatWidth!
         ])
         tableView.tableHeaderView = headerView
         refreshRepeat()
@@ -73,6 +76,10 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
         case .one: title = L("Lặp lại một bài"); icon = Icons.repeatOne(20)
         }
         repeatButton.setTitle(title, for: .normal)
+        // Độ rộng theo đúng chữ + biểu tượng (imageEdgeInsets không làm nút nở ra nên chữ trước đây bị cắt "Lặp l...ột bài").
+        let textW = ceil((title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]).width)
+        let maxW = max(160, view.bounds.width - 32)
+        repeatWidth?.constant = min(maxW, 18 + 20 + 12 + textW + 18)
         repeatButton.setImage(icon.withRenderingMode(.alwaysTemplate), for: .normal)
         repeatButton.tintColor = on ? UIColor.black : Theme.secondaryText
         repeatButton.setTitleColor(on ? UIColor.black : Theme.secondaryText, for: .normal)
