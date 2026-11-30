@@ -40,14 +40,26 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         return OrientationPolicy.allowLandscape ? .allButUpsideDown : .portrait
     }
 
-    /// Đổi sáng/tối: dựng lại toàn bộ giao diện với hiệu ứng mờ dần, giữ nguyên tab đang mở.
+    /// Đổi sáng/tối giống iOS gốc: chụp ảnh màn hình cũ, dựng giao diện mới ngay bên dưới (đã bố trí xong, đúng khung), rồi mờ dần ảnh cũ.
+    /// (Trước đây dùng transition + allowAnimatedContent nên khung của giao diện mới bị animate từ góc ra.)
     @objc private func themeChanged() {
         guard let window = window else { return }
         let index = (window.rootViewController as? RootViewController)?.selectedIndex ?? 0
+        let old = window.snapshotView(afterScreenUpdates: false)
         Theme.applyWindowStyle(window)
-        UIView.transition(with: window, duration: 0.45, options: [.transitionCrossDissolve, .allowAnimatedContent], animations: {
+        UIView.performWithoutAnimation {
             window.rootViewController = RootViewController(selectedIndex: index)
-        }, completion: nil)
+            window.rootViewController?.view.frame = window.bounds
+            window.layoutIfNeeded()
+            if let old = old {
+                old.frame = window.bounds
+                window.addSubview(old)
+            }
+        }
+        guard let snap = old else { return }
+        UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseInOut, .allowUserInteraction], animations: {
+            snap.alpha = 0
+        }, completion: { _ in snap.removeFromSuperview() })
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
