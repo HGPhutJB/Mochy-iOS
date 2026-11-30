@@ -251,6 +251,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         shuffleButton.setImage(Icons.shuffle(16), for: .normal)
         shuffleButton.tintColor = Theme.accent
         shuffleButton.setTitleColor(Theme.accent, for: .normal)
+        NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         for b in [playButton, shuffleButton] {
             b.titleLabel?.font = Theme.bold(15)
             b.isHidden = true
@@ -259,6 +260,13 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         playButton.addTarget(self, action: #selector(playAll), for: .touchUpInside)
         shuffleButton.addTarget(self, action: #selector(shuffleAll), for: .touchUpInside)
         tableView.tableHeaderView = header
+    }
+
+    @objc private func accentRefresh() {
+        playButton.accentTint = Theme.accent
+        shuffleButton.tintColor = Theme.accent
+        shuffleButton.setTitleColor(Theme.accent, for: .normal)
+        tableView.reloadData()
     }
 
     override func viewDidLayoutSubviews() {

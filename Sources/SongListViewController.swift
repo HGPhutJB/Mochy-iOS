@@ -152,9 +152,20 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(dataChanged), name: .libraryChanged, object: nil)
+        center.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         center.addObserver(self, selector: #selector(downloadProgressChanged), name: .downloadChanged, object: nil)
         center.addObserver(self, selector: #selector(dataChanged), name: .playerStateChanged, object: nil)
         refresh()
+    }
+
+    /// Màu nhấn theo bài hát đổi: nút Phát/Ngẫu nhiên/Nhập và dấu ✓ của từng bài phải đổi theo.
+    @objc private func accentRefresh() {
+        importButton.tintColor = Theme.accent
+        for b in [playButton, shuffleButton] {
+            b.tintColor = Theme.accent
+            b.setTitleColor(Theme.accent, for: .normal)
+        }
+        tableView.reloadData()
     }
 
     override func viewDidLayoutSubviews() {

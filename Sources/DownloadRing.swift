@@ -39,12 +39,21 @@ final class DownloadRingButton: UIControl {
         icon.isUserInteractionEnabled = false
         addSubview(icon)
         icon.image = Icons.download(22)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshAccent), name: .accentChanged, object: nil)
         addTarget(self, action: #selector(down), for: [.touchDown, .touchDragEnter])
         addTarget(self, action: #selector(up), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
     }
 
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Màu nhấn đổi theo bài hát: cập nhật lại vòng, nút dừng và biểu tượng.
+    @objc private func refreshAccent() {
+        track.strokeColor = Theme.accent.withAlphaComponent(0.25).cgColor
+        arc.strokeColor = Theme.accent.cgColor
+        stop.fillColor = Theme.accent.cgColor
+        icon.tintColor = Theme.accent
     }
 
     override func layoutSubviews() {

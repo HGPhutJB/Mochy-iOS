@@ -464,12 +464,33 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
         view.setNeedsLayout()
     }
 
+    /// Tâm dọc (theo hệ toạ độ của view) của tiêu đề kiểu thu gọn nếu đang hiện; nil khi dùng tiêu đề lớn hoặc không có.
+    private func compactTitleCenterY() -> CGFloat? {
+        guard let t = topViewController?.title, !t.isEmpty, !navigationBar.isHidden else { return nil }
+        func find(_ v: UIView) -> UILabel? {
+            if let l = v as? UILabel, l.text == t, l.bounds.height < 40, !l.isHidden, l.alpha > 0.5, l.window != nil { return l }
+            for s in v.subviews { if let r = find(s) { return r } }
+            return nil
+        }
+        guard let label = find(navigationBar) else { return nil }
+        let y = label.convert(CGPoint(x: label.bounds.midX, y: label.bounds.midY), to: view).y
+        return y.isFinite && y > 0 ? y : nil
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         backdrop.isHidden = navigationBar.isHidden
         backdrop.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top + 44 + 26)
         buttonLayer.isHidden = navigationBar.isHidden
-        buttonLayer.frame = CGRect(x: 0, y: navigationBar.frame.minY, width: view.bounds.width, height: 44)
+        // Căn dọc nút kính theo đúng tiêu đề của thanh (màn trình bày dạng thẻ có thanh nằm thấp hơn, nút bị lệch so với tiêu đề).
+        var top = navigationBar.frame.minY
+        if let cy = compactTitleCenterY() { top = (cy - 22).rounded() }
+        buttonLayer.frame = CGRect(x: 0, y: top, width: view.bounds.width, height: 44)
         view.bringSubviewToFront(buttonLayer)
         for c in buttonLayer.subviews { c.frame = CGRect(origin: .zero, size: buttonLayer.bounds.size) }
     }

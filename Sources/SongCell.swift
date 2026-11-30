@@ -95,6 +95,7 @@ final class SongCell: UITableViewCell {
 
     func configure(song: Song, isCurrent: Bool, showMore: Bool = true) {
         titleLabel.text = song.title
+        downloadedIcon.tintColor = Theme.accent
         titleLabel.textColor = isCurrent ? Theme.accent : Theme.primaryText
         subtitleLabel.text = song.subtitle.isEmpty ? song.artist : song.subtitle
         downloadedIcon.isHidden = !Library.shared.isDownloaded(song)

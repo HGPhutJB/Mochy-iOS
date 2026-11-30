@@ -33,6 +33,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(stateChanged), name: .playerStateChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(stateChanged), name: .accentChanged, object: nil)
     }
 
     override func viewDidAppear(_ animated: Bool) {

@@ -122,6 +122,13 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
         header.addSubview(playButton)
         header.addSubview(shuffleButton)
         tableView.tableHeaderView = header
+        NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
+    }
+
+    @objc private func accentRefresh() {
+        playButton.accentTint = Theme.accent
+        shuffleButton.setTitleColor(Theme.accent, for: .normal)
+        tableView.reloadData()
     }
 
     override func viewDidLayoutSubviews() {
