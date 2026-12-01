@@ -369,9 +369,22 @@ final class FloatingTabBar: UIView {
 
     // MARK: - Thu gọn khi cuộn
 
+    /// Hạ thấu kính ngay (không còn giữ/kéo): tắt lớp Metal, đưa viên chọn về cỡ gốc.
+    private func resetLensForCollapse() {
+        dragging = false
+        if let l = liquidLens {
+            l.layer.removeAllAnimations()
+            UIView.performWithoutAnimation { l.alpha = 0 }
+        }
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            self.lens.transform = .identity
+        }, completion: nil)
+    }
+
     func setCollapsed(_ value: Bool, animated: Bool) {
         guard value != collapsed else { return }
         collapsed = value
+        if value { resetLensForCollapse() }
         let changes = { self.layoutItems() }
         if animated {
             // Chạy cùng nhịp với thay đổi bề rộng do ràng buộc ở bên ngoài.
@@ -455,7 +468,11 @@ final class FloatingTabBar: UIView {
     // MARK: - Kéo để lướt qua các tab
 
     @objc private func panned(_ g: UIPanGestureRecognizer) {
-        guard !collapsed else { return }
+        // Thanh thu gọn giữa lúc đang giữ/kéo: vẫn phải xử lý kết thúc cử chỉ, nếu không thấu kính bị kẹt trên màn hình.
+        if collapsed {
+            if g.state == .ended || g.state == .cancelled || g.state == .failed { resetLensForCollapse() }
+            return
+        }
         let x = min(max(g.location(in: self).x, itemFrame(0).midX), itemFrame(buttons.count - 1).midX)
         switch g.state {
         case .began:

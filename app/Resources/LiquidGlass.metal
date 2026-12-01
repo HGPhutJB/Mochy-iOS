@@ -42,7 +42,7 @@ vertex LGOut lg_vertex(uint vid [[vertex_id]]) {
 }
 
 // Màu "cảnh" tại một điểm trong cửa sổ: nền đã mờ; với thấu kính thì cộng thêm thân thanh tab + icon của nó.
-static float3 lg_scene(texture2d<float> bg, texture2d<float> content, sampler s, constant LGUniforms &u, float2 w, float lvl) {
+static float3 lg_scene(texture2d<float> bg, texture2d<float> content, texture2d<float> barTex, sampler s, constant LGUniforms &u, float2 w, float lvl) {
     float2 atlas = (w - float2(u.regionX, u.regionY)) * u.ppp + float2(u.atlasX, u.atlasY);
     float2 size = float2(bg.get_width(), bg.get_height());
     float2 uv = atlas / size;
@@ -60,29 +60,14 @@ static float3 lg_scene(texture2d<float> bg, texture2d<float> content, sampler s,
         c *= 0.25;
     }
     if (u.lens > 0.5) {
-        // Thanh tab nhìn xuyên qua thấu kính: CHỈ trong hình thanh (viên thuốc) mới có "thân kính" (nền mờ + phủ màu + biểu tượng/chữ);
-        // ngoài thanh là nền thật, nên thấy rõ mép thanh bị khúc xạ như ảnh iOS.
-        float2 half2 = float2(u.barW, u.barH) * 0.5;
-        float2 pc = w - (float2(u.barX, u.barY) + half2);
-        float2 qb = abs(pc) - half2 + float2(half2.y);
-        float sdBar = length(max(qb, float2(0.0))) + min(max(qb.x, qb.y), 0.0) - half2.y;
-        float inside = 1.0 - smoothstep(-0.6, 0.6, sdBar);
-        float kb = 3.0;   // nền thân thanh mờ hơn nền ngoài (kính thanh tab có blur)
-        float3 blurred = bg.sample(s, uv + float2(-kb,  kb) * px, level(0.0)).rgb;
-        blurred += bg.sample(s, uv + float2( kb,  kb) * px, level(0.0)).rgb;
-        blurred += bg.sample(s, uv + float2(-kb, -kb) * px, level(0.0)).rgb;
-        blurred += bg.sample(s, uv + float2( kb, -kb) * px, level(0.0)).rgb;
-        blurred *= 0.25;
-        float3 body = mix(blurred, u.dark > 0.5 ? float3(0.04, 0.04, 0.06) : float3(1.0), 0.26);
+        // Thấu kính nằm trên cùng và nhìn xuyên xuống đúng những gì đang có bên dưới, không vẽ thêm gì:
+        // nền → thân thanh tab (chính ảnh Metal của thân thanh, đã vẽ sẵn) → biểu tượng/chữ.
         float2 cuv = (w - float2(u.barX, u.barY)) / float2(u.barW, u.barH);
         constexpr sampler cs(coord::normalized, address::clamp_to_zero, filter::linear);
-        float4 ic = content.sample(cs, cuv);
-        float3 barCol = ic.rgb + body * (1.0 - ic.a);
-        // Mép thanh: một nét sáng mảnh để thấy hình thanh bên trong thấu kính.
-        float edgeLine = exp(-(sdBar * sdBar) / 0.5);
-        barCol = 1.0 - (1.0 - barCol) * (1.0 - edgeLine * (u.dark > 0.5 ? 0.30 : 0.16));
-        c = mix(c, barCol, inside);
-        c = mix(c, 1.0 - (1.0 - c) * (1.0 - edgeLine * (u.dark > 0.5 ? 0.30 : 0.16)), (1.0 - inside) * step(0.001, edgeLine));
+        float4 bt = barTex.sample(cs, cuv);           // premultiplied
+        float4 ic = content.sample(cs, cuv);          // premultiplied
+        float3 under = bt.rgb + c * (1.0 - bt.a);
+        c = ic.rgb + under * (1.0 - ic.a);
     }
     return c;
 }
@@ -91,6 +76,7 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
                             constant LGUniforms &u [[buffer(0)]],
                             texture2d<float> bg [[texture(0)]],
                             texture2d<float> content [[texture(1)]],
+                            texture2d<float> barTex [[texture(2)]],
                             sampler s [[sampler(0)]]) {
     float2 size = float2(u.sizeX, u.sizeY);
     float2 p = in.uv * size;
@@ -138,11 +124,11 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float3 col;
     if (disp < 0.001) {
         // Phần giữa kính không khúc xạ: ba kênh màu cùng một điểm lấy mẫu → lấy một lần (kết quả y hệt, ít hơn 2/3 lượt đọc texture).
-        col = lg_scene(bg, content, s, u, org + base * sc, u.mip);
+        col = lg_scene(bg, content, barTex, s, u, org + base * sc, u.mip);
     } else {
-        col.r = lg_scene(bg, content, s, u, org + (base - n * dr) * sc, u.mip).r;
-        col.g = lg_scene(bg, content, s, u, org + (base - n * dg) * sc, u.mip).g;
-        col.b = lg_scene(bg, content, s, u, org + (base - n * db) * sc, u.mip).b;
+        col.r = lg_scene(bg, content, barTex, s, u, org + (base - n * dr) * sc, u.mip).r;
+        col.g = lg_scene(bg, content, barTex, s, u, org + (base - n * dg) * sc, u.mip).g;
+        col.b = lg_scene(bg, content, barTex, s, u, org + (base - n * db) * sc, u.mip).b;
     }
 
     // Độ rực màu như kính của Apple + lớp phủ màu nhẹ.
@@ -150,19 +136,6 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     col = mix(float3(lum), col, u.saturation);
     float3 tint = float3(u.tintR, u.tintG, u.tintB);
     col = mix(col, tint, u.tintA);
-
-    // Hình thanh tab nhìn xuyên thấu kính: vẽ lại mép + thân thanh ở đúng vị trí thật (không khúc xạ), để luôn thấy thanh dù nội dung bị bẻ cong.
-    if (u.lens > 0.5) {
-        float2 w0 = org + p * sc;
-        float2 halfB = float2(u.barW, u.barH) * 0.5;
-        float2 pcB = w0 - (float2(u.barX, u.barY) + halfB);
-        float2 qB = abs(pcB) - halfB + float2(halfB.y);
-        float sdB = length(max(qB, float2(0.0))) + min(max(qB.x, qB.y), 0.0) - halfB.y;
-        float inB = 1.0 - smoothstep(-0.8, 0.8, sdB);
-        float eB = exp(-(sdB * sdB) / 0.9);
-        col = mix(col, col * (u.dark > 0.5 ? 0.80 : 0.93), inB);
-        col = 1.0 - (1.0 - col) * (1.0 - eB * (u.dark > 0.5 ? 0.42 : 0.22));
-    }
 
     // Viền chỉ ở mép TRÊN và DƯỚI (mờ dần về hai bên, không có cung chéo).
     float vtb = smoothstep(0.35, 0.95, abs(n.y));

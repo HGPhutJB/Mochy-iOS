@@ -139,6 +139,8 @@ final class LiquidGlassView: UIView {
 
     /// Chỉ đổi theo bậc 0,25 để không cấp lại drawable mỗi khung hình khi đang co giãn.
     fileprivate func fitScale(_ k: CGFloat) {
+        // Thấu kính luôn vẽ ở độ phân giải cố định đủ cho mức phồng lớn nhất: không cấp lại drawable giữa chừng (nguyên nhân rớt khung hình khi giữ/thả).
+        if isLens { if drawScale != 1.75 { drawScale = 1.75; applyDrawable() }; return }
         let q = min(max((k * 4).rounded(.up) / 4, 1), 2)
         if q != drawScale { drawScale = q; applyDrawable() }
     }
@@ -201,6 +203,7 @@ final class LiquidGlassEngine {
 
     // Ảnh nội dung thanh tab (icon + chữ, nền trong suốt) cho thấu kính.
     private var contentTex: MTLTexture?
+    private var barTex: MTLTexture?   // ảnh Metal của thân thanh tab, để thấu kính nhìn xuyên xuống đúng thứ đang hiển thị
     private var contentBitmap: UnsafeMutableRawPointer?
     private var contentCtx: CGContext?
     private var contentSize = (w: 0, h: 0)
@@ -402,6 +405,37 @@ final class LiquidGlassEngine {
         let tex = textures[texIndex]
         let maxMip = Float(max(tex.mipmapLevelCount - 1, 0))
 
+        // Thân thanh tab vẽ thêm một lần vào ảnh phụ (cùng shader, cùng thông số) để thấu kính nhìn xuyên xuống đúng thân thanh.
+        var barReady = false
+        if let lt = lensTarget, let (bv, br) = items.first(where: { !$0.0.isLens && $0.0.hostView === lt.0 }), bv.bounds.width > 1, bv.bounds.height > 1,
+           let dev = device {
+            let bw = max(Int((bv.bounds.width * contentScale).rounded()), 8), bh = max(Int((bv.bounds.height * contentScale).rounded()), 8)
+            if barTex == nil || barTex!.width != bw || barTex!.height != bh {
+                let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: bw, height: bh, mipmapped: false)
+                td.usage = [.renderTarget, .shaderRead]
+                barTex = dev.makeTexture(descriptor: td)
+            }
+            if let bt = barTex {
+                let pass = MTLRenderPassDescriptor()
+                pass.colorAttachments[0].texture = bt
+                pass.colorAttachments[0].loadAction = .clear
+                pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+                pass.colorAttachments[0].storeAction = .store
+                if let enc = cb.makeRenderCommandEncoder(descriptor: pass) {
+                    var u = uniforms(for: bv, rect: br, maxMip: maxMip, lens: nil)
+                    enc.setRenderPipelineState(pipeline)
+                    enc.setFragmentBytes(&u, length: MemoryLayout<LGUniforms>.stride, index: 0)
+                    enc.setFragmentTexture(tex, index: 0)
+                    enc.setFragmentTexture(dummy, index: 1)
+                    enc.setFragmentTexture(dummy, index: 2)
+                    enc.setFragmentSamplerState(sampler, index: 0)
+                    enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                    enc.endEncoding()
+                    barReady = true
+                }
+            }
+        }
+
         var drawables: [CAMetalDrawable] = []
         for (v, r) in items {
             v.lastRect = r
@@ -419,6 +453,7 @@ final class LiquidGlassEngine {
             enc.setFragmentBytes(&u, length: MemoryLayout<LGUniforms>.stride, index: 0)
             enc.setFragmentTexture(tex, index: 0)
             enc.setFragmentTexture(v.isLens ? (contentTex ?? dummy) : dummy, index: 1)
+            enc.setFragmentTexture(v.isLens && barReady ? barTex : dummy, index: 2)
             enc.setFragmentSamplerState(sampler, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             enc.endEncoding()
@@ -459,7 +494,7 @@ final class LiquidGlassEngine {
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.isLens ? 0.8 : v.strength
         u.ior = 1.5
-        u.dispersion = 0.0390625 // viền ngả màu nhẹ ở mép như mẫu
+        u.dispersion = v.isLens ? 0.048828125 : 0.0390625   // thấu kính +25% so với các khối kính khác
         u.specular = 0
         u.saturation = 1.3
         // Lớp blur nhẹ (bán kính tính bằng điểm ảnh của atlas); thấu kính để nguyên độ nét nội dung.
