@@ -10,7 +10,8 @@ enum UpdateConfig {
     /// Bản ổn định: release mới nhất (không tính bản thử nghiệm).
     static let stableManifest = "https://github.com/HGPhutJB/Mochy-iOS/releases/latest/download/update.json"
     /// Kênh nhà phát triển: release thử nghiệm cố định tên "dev", được ghi đè sau mỗi lần build.
-    static let devManifest = "https://github.com/HGPhutJB/Mochy-iOS/releases/download/dev/update.json"
+    /// Gói cập nhật dev được mã hóa bằng mật khẩu (xem DevGate), không còn update.json dạng thường.
+    static let devManifest = "https://github.com/HGPhutJB/Mochy-iOS/releases/download/dev/update.enc"
     /// Tệp tải về chỉ được nằm dưới đường dẫn này của github.com.
     static let downloadPathPrefix = "/HGPhutJB/Mochy-iOS/releases/download/"
     /// Khoá công khai ECDSA P-256 (điểm X9.63 65 byte, base64) để kiểm tra chữ ký update.json.

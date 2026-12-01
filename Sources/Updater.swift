@@ -106,6 +106,8 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
 
     func autoCheckIfNeeded() {
         guard AppSettings.autoCheck else { return }
+        // Kênh dev cần mật khẩu mỗi lần kiểm tra nên không tự kiểm tra ngầm.
+        guard AppSettings.channel == .stable else { return }
         if let last = lastCheck, Date().timeIntervalSince(last) < UpdateConfig.checkInterval { return }
         check(manual: false)
     }
@@ -128,7 +130,11 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
         postState()
 
         let channel = AppSettings.channel
-        let manifestString = (channel == .stable) ? UpdateConfig.stableManifest : UpdateConfig.devManifest
+        if channel == .dev {
+            checkDev(completion)
+            return
+        }
+        let manifestString = UpdateConfig.stableManifest
         guard let manifestURL = URL(string: manifestString) else {
             finish(.failed(L("Địa chỉ cập nhật không hợp lệ")), completion)
             return
@@ -159,6 +165,62 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
                             self.finish(self.evaluate(manifestData, signed: false), completion)
                         } else {
                             self.finish(.failed(Lf("Không tải được chữ ký: %@", error.message)), completion)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Kênh dev: mật khẩu → kiểm tra cục bộ → tải gói mã hóa → giải mã + HMAC → kiểm chữ ký ECDSA → đánh giá như bình thường.
+    private func checkDev(_ completion: ((UpdateResult) -> Void)?) {
+        guard BuildGuard.isGenuine else {
+            finish(.failed(L("Bản dựng không chính thức không thể kiểm tra kênh Nhà phát triển")), completion)
+            return
+        }
+        let wait = DevGate.lockRemaining
+        if wait > 0 {
+            finish(.failed(Lf("Nhập sai nhiều lần, đã khóa tạm thời. Thử lại sau %@ giây", Int(wait.rounded(.up)))), completion)
+            return
+        }
+        DevGate.prompt { [weak self] password in
+            guard let self = self else { return }
+            guard let password = password else {
+                self.finish(.failed(L("Cần mật khẩu để kiểm tra bản Nhà phát triển")), completion)
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let ok = DevGate.verifyLocally(password)
+                DispatchQueue.main.async {
+                    guard ok else {
+                        DevGate.registerFailure()
+                        self.finish(.failed(L("Sai mật khẩu")), completion)
+                        return
+                    }
+                    guard let url = URL(string: UpdateConfig.devManifest) else {
+                        self.finish(.failed(L("Địa chỉ cập nhật không hợp lệ")), completion)
+                        return
+                    }
+                    self.fetch(url) { result in
+                        switch result {
+                        case .failure(let error):
+                            self.finish(.failed(error.notFound ? L("Chưa có bản thử nghiệm nào trên GitHub") : error.message), completion)
+                        case .success(let container):
+                            DispatchQueue.global(qos: .userInitiated).async {
+                                let opened = DevGate.open(container: container, password: password)
+                                DispatchQueue.main.async {
+                                    guard let opened = opened else {
+                                        self.finish(.failed(L("Không giải mã được gói cập nhật (sai mật khẩu hoặc gói bị sửa)")), completion)
+                                        return
+                                    }
+                                    guard UpdateVerifier.verifySignature(data: opened.manifest, signature: opened.signature) else {
+                                        self.finish(.failed(L("Chữ ký của bản cập nhật KHÔNG hợp lệ. Đã bỏ qua vì lý do an toàn.")), completion)
+                                        return
+                                    }
+                                    DevGate.registerSuccess()
+                                    self.finish(self.evaluate(opened.manifest, signed: true), completion)
+                                }
+                            }
                         }
                     }
                 }

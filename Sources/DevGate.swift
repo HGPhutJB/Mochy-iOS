@@ -1,0 +1,136 @@
+// © HGPhutJB (pucpucpuc) — Mochy Remake, GPL-3.0. Giữ nguyên credit và BuildGuard; xem AGENTS.md.
+import UIKit
+import CommonCrypto
+
+/// Cổng mật khẩu cho kênh Nhà phát triển (bản thử nghiệm).
+///
+/// Các lớp bảo vệ (tất cả đều có tác dụng thật, không có lớp "cho đủ số"):
+///  1. Hỏi mật khẩu MỖI lần kiểm tra bản dev, không lưu ở đâu cả.
+///  2. Kiểm tra mật khẩu cục bộ bằng PBKDF2-SHA256 (200.000 vòng) với salt riêng, so sánh thời gian hằng số, trước khi gọi mạng.
+///  3. Khóa tạm thời tăng dần khi nhập sai (3 lần: 30 giây, 6 lần: 5 phút, 10 lần: 1 giờ).
+///  4. Gói cập nhật dev được mã hóa AES-256-CBC, khóa suy ra từ chính mật khẩu: không có mật khẩu thì không đọc được liên kết tải.
+///  5. Mã xác thực HMAC-SHA256 (mã hóa rồi mới ký) kiểm tra trước khi giải mã: sai mật khẩu hoặc gói bị sửa đều bị loại.
+///  6. Bên trong gói vẫn phải có chữ ký ECDSA P-256 hợp lệ của update.json (khóa công khai gắn trong app).
+///  7. Chỉ bản dựng chính thức (BuildGuard) mới được kiểm tra kênh dev.
+///  8. SHA-256 và đường dẫn tải được ghim như kênh ổn định (UpdateVerifier).
+///  9. Chỉ nhận build cao hơn bản đang chạy (chống hạ cấp).
+/// 10. Không còn bản update.json dạng thường của kênh dev trên release, và app từ chối mọi gói không phải định dạng mã hóa.
+enum DevGate {
+    private static let localSalt = Data(base64Encoded: "CSOw8cwwhie86L5tvt2CMQ==")!
+    private static let localVerifier = "3ddcba2db62cead3821037292ddc2a21084122276bbaaebd62490843785e2d18"
+    private static let rounds: UInt32 = 200_000
+    private static let magic = Data("MCH1".utf8)
+
+    // MARK: - Khóa tạm thời khi nhập sai
+
+    private static let failKey = "devgate.failures"
+    private static let lockKey = "devgate.lockUntil"
+
+    static var lockRemaining: TimeInterval {
+        guard let until = UserDefaults.standard.object(forKey: lockKey) as? Date else { return 0 }
+        return max(0, until.timeIntervalSinceNow)
+    }
+
+    static func registerFailure() {
+        let d = UserDefaults.standard
+        let n = d.integer(forKey: failKey) + 1
+        d.set(n, forKey: failKey)
+        let wait: TimeInterval = n >= 10 ? 3600 : (n >= 6 ? 300 : (n >= 3 ? 30 : 0))
+        if wait > 0 { d.set(Date().addingTimeInterval(wait), forKey: lockKey) }
+    }
+
+    static func registerSuccess() {
+        let d = UserDefaults.standard
+        d.removeObject(forKey: failKey)
+        d.removeObject(forKey: lockKey)
+    }
+
+    // MARK: - Mật mã
+
+    private static func pbkdf2(_ password: Data, salt: Data, length: Int) -> Data? {
+        var out = [UInt8](repeating: 0, count: length)
+        let status = password.withUnsafeBytes { (pw: UnsafeRawBufferPointer) -> Int32 in
+            salt.withUnsafeBytes { (sl: UnsafeRawBufferPointer) -> Int32 in
+                CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2),
+                                     pw.bindMemory(to: Int8.self).baseAddress, password.count,
+                                     sl.bindMemory(to: UInt8.self).baseAddress, salt.count,
+                                     CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), rounds,
+                                     &out, length)
+            }
+        }
+        return status == Int32(kCCSuccess) ? Data(out) : nil
+    }
+
+    private static func constantTimeEqual(_ a: Data, _ b: Data) -> Bool {
+        guard a.count == b.count else { return false }
+        var diff: UInt8 = 0
+        for i in 0..<a.count { diff |= a[a.startIndex + i] ^ b[b.startIndex + i] }
+        return diff == 0
+    }
+
+    private static func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
+
+    /// Kiểm tra mật khẩu cục bộ (chạy nền, mất chừng nửa giây).
+    static func verifyLocally(_ password: String) -> Bool {
+        guard let derived = pbkdf2(Data((password + "|local").utf8), salt: localSalt, length: 32) else { return false }
+        return constantTimeEqual(Data(hex(derived).utf8), Data(localVerifier.utf8))
+    }
+
+    /// Mở gói `update.enc`: MCH1 | salt(16) | iv(16) | AES-256-CBC | HMAC-SHA256(32). Trả về (update.json, chữ ký).
+    static func open(container: Data, password: String) -> (manifest: Data, signature: Data)? {
+        let c = [UInt8](container)
+        guard c.count > 4 + 16 + 16 + 16 + 32, Data(c[0..<4]) == magic else { return nil }
+        let salt = Data(c[4..<20]), iv = Data(c[20..<36])
+        let body = Data(c[0..<(c.count - 32)]), mac = Data(c[(c.count - 32)...])
+        let cipher = Data(c[36..<(c.count - 32)])
+        guard cipher.count % 16 == 0, let keys = pbkdf2(Data(password.utf8), salt: salt, length: 64) else { return nil }
+        let encKey = keys.prefix(32), macKey = keys.suffix(32)
+
+        var expected = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        macKey.withUnsafeBytes { (k: UnsafeRawBufferPointer) in
+            body.withUnsafeBytes { (b: UnsafeRawBufferPointer) in
+                CCHmac(CCHmacAlgorithm(kCCHmacAlgSHA256), k.baseAddress, macKey.count, b.baseAddress, body.count, &expected)
+            }
+        }
+        guard constantTimeEqual(Data(expected), mac) else { return nil }
+
+        var plain = [UInt8](repeating: 0, count: cipher.count + kCCBlockSizeAES128)
+        var plainLen = 0
+        let status = encKey.withUnsafeBytes { (k: UnsafeRawBufferPointer) -> CCCryptorStatus in
+            iv.withUnsafeBytes { (i: UnsafeRawBufferPointer) -> CCCryptorStatus in
+                cipher.withUnsafeBytes { (ct: UnsafeRawBufferPointer) -> CCCryptorStatus in
+                    CCCrypt(CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+                            k.baseAddress, encKey.count, i.baseAddress,
+                            ct.baseAddress, cipher.count, &plain, plain.count, &plainLen)
+                }
+            }
+        }
+        guard status == CCCryptorStatus(kCCSuccess),
+              let object = try? JSONSerialization.jsonObject(with: Data(plain[0..<plainLen]), options: []),
+              let json = object as? [String: Any],
+              let m = (json["manifest"] as? String).flatMap({ Data(base64Encoded: $0) }),
+              let s = (json["sig"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return nil }
+        return (m, s)
+    }
+
+    // MARK: - Hộp thoại nhập mật khẩu
+
+    static func prompt(completion: @escaping (String?) -> Void) {
+        guard var top = UIApplication.shared.keyWindow?.rootViewController else { completion(nil); return }
+        while let next = top.presentedViewController { top = next }
+        let alert = UIAlertController(title: L("Kênh Nhà phát triển"),
+                                      message: L("Nhập mật khẩu để kiểm tra bản thử nghiệm."), preferredStyle: .alert)
+        alert.addTextField { tf in
+            tf.isSecureTextEntry = true
+            tf.autocapitalizationType = .none
+            tf.autocorrectionType = .no
+            tf.placeholder = L("Mật khẩu")
+        }
+        alert.addAction(UIAlertAction(title: L("Hủy"), style: .cancel) { _ in completion(nil) })
+        alert.addAction(UIAlertAction(title: L("Xác nhận"), style: .default) { [weak alert] _ in
+            let text = alert?.textFields?.first?.text ?? ""
+            completion(text.isEmpty ? nil : text)
+        })
+        top.present(alert, animated: true, completion: nil)
+    }
+}

@@ -54,6 +54,7 @@ jobs:
       - name: Create update.json (and sign it when a key is configured)
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          DEV_PASSWORD: ${{ secrets.DEV_PASSWORD }}
         run: |
           set -euo pipefail
           VERSION="$(tr -d '[:space:]' < VERSION)"
@@ -68,6 +69,15 @@ jobs:
             openssl dgst -sha256 -verify tools/update_pub.pem -signature dist/update.json.sig dist/update.json
           else
             echo "::warning::Secret UPDATE_SIGNING_KEY chưa được đặt: bản phát hành không có chữ ký số (app chỉ kiểm SHA-256)."
+          fi
+          # Kênh dev: gói cập nhật luôn được mã hóa bằng mật khẩu và KHÔNG bao giờ đăng update.json dạng thường.
+          if [ "$CHANNEL" = "dev" ]; then
+            if [ -n "${DEV_PASSWORD:-}" ] && [ -f dist/update.json.sig ]; then
+              python3 tools/encrypt_dev.py
+            else
+              echo "::warning::Thiếu secret DEV_PASSWORD hoặc UPDATE_SIGNING_KEY: không đăng gói cập nhật dev (kênh dev sẽ báo chưa có bản)."
+            fi
+            rm -f dist/update.json dist/update.json.sig
           fi
           ls -l dist
 
