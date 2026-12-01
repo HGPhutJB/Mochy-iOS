@@ -133,8 +133,8 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.4));
     float whiteLine = (1.0 - smoothstep(0.0, 0.585, abs(depth - 1.0))) * vtb;
     // Nền sáng: cộng thêm trắng sẽ cháy sáng thành quầng, nên giảm dần theo độ sáng nền và thay bằng nét tối rất nhẹ.
-    float lum = dot(col, float3(0.299, 0.587, 0.114));
-    float bright = smoothstep(0.55, 0.92, lum);
+    float rimLum = dot(col, float3(0.299, 0.587, 0.114));
+    float bright = smoothstep(0.55, 0.92, rimLum);
     col += float3(whiteLine * mix(0.27, 0.50, 1.0 - u.dark) * (1.0 - 0.9 * bright));
     col *= 1.0 - whiteLine * 0.05 * bright;
 
