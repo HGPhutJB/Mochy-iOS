@@ -82,7 +82,9 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float2 d2 = abs(q) - (hs - r);
     float sd = length(max(d2, 0.0)) + min(max(d2.x, d2.y), 0.0) - r;   // < 0 bên trong
 
-    float cover = 1.0 - smoothstep(-0.6, 0.6, sd);
+    // Khử răng cưa theo đúng cỡ điểm ảnh (fwidth) thay vì dải cố định: mép sắc trên máy 3x, vẫn mịn trên máy 2x.
+    float aa = clamp(fwidth(sd) * 0.8, 0.05, 0.6);
+    float cover = 1.0 - smoothstep(-aa, aa, sd);
     if (cover <= 0.0) return float4(0.0);
 
     // Pháp tuyến hướng ra ngoài.

@@ -113,7 +113,7 @@ final class LiquidGlassView: UIView {
         l.framebufferOnly = true
         l.presentsWithTransaction = true   // trình bày kính cùng giao dịch CoreAnimation với giao diện: kính không còn đi sau nội dung 1–2 khung
         l.isOpaque = false
-        l.contentsScale = min(UIScreen.main.scale, 2)
+        l.contentsScale = UIScreen.main.scale   // độ phân giải thật của màn hình: mép kính không còn bị phóng từ 2x lên 3x (răng cưa)
         l.device = LiquidGlassEngine.shared.device
     }
 
@@ -127,11 +127,25 @@ final class LiquidGlassView: UIView {
         markDirty()
     }
 
+    /// Hệ số phóng hiện tại của khối (do transform/ancestor) để vẽ đủ điểm ảnh: thấu kính phóng 1,5 lần khi chạm vẫn nét, không bị kéo giãn từ ảnh nhỏ.
+    fileprivate var drawScale: CGFloat = 1
+
+    fileprivate func applyDrawable(_ base: CGSize? = nil) {
+        let s = metalLayer.contentsScale * drawScale
+        let b = base ?? bounds.size
+        let size = CGSize(width: max((b.width * s).rounded(), 1), height: max((b.height * s).rounded(), 1))
+        if metalLayer.drawableSize != size { metalLayer.drawableSize = size; markDirty() }
+    }
+
+    /// Chỉ đổi theo bậc 0,25 để không cấp lại drawable mỗi khung hình khi đang co giãn.
+    fileprivate func fitScale(_ k: CGFloat) {
+        let q = min(max((k * 4).rounded(.up) / 4, 1), 2)
+        if q != drawScale { drawScale = q; applyDrawable() }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let s = metalLayer.contentsScale
-        let size = CGSize(width: max(bounds.width * s, 1), height: max(bounds.height * s, 1))
-        if metalLayer.drawableSize != size { metalLayer.drawableSize = size }
+        applyDrawable()
         markDirty()
     }
 
@@ -142,9 +156,7 @@ final class LiquidGlassView: UIView {
         layer.position = pl.position
         layer.transform = pl.transform
         CATransaction.commit()
-        let s = metalLayer.contentsScale
-        let size = CGSize(width: max(pl.bounds.width * s, 1), height: max(pl.bounds.height * s, 1))
-        if metalLayer.drawableSize != size { metalLayer.drawableSize = size; markDirty() }
+        applyDrawable(pl.bounds.size)
     }
 
     fileprivate var effectiveRadius: CGFloat { return cornerRadius ?? bounds.height / 2 }
@@ -167,6 +179,8 @@ final class LiquidGlassEngine {
 
     private let hosts = NSHashTable<LiquidGlassView>.weakObjects()
     private var link: CADisplayLink?
+    private var observer: CFRunLoopObserver?
+    private var pendingTick = false
 
     // Ảnh nền: chỉ chụp các vùng nhỏ quanh những khối kính (xếp dọc trong một "atlas"), không chụp cả màn hình.
     private struct Region { var rect: CGRect; var ax: Int; var ay: Int; var wpx: Int; var hpx: Int }
@@ -259,9 +273,18 @@ final class LiquidGlassEngine {
             let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
             l.add(to: .main, forMode: .common)
             link = l
+            // Vẽ kính ở cuối vòng lặp, ngay trước khi CoreAnimation commit (order nhỏ hơn 2.000.000): lúc đó cuộn/animation của vòng này đã cập nhật xong
+            // nên kính khớp nền ngay khung hình đang hiện, không còn chậm 1 khung do thứ tự giữa display link và xử lý chạm.
+            let obs = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 1_999_000) { [weak self] _, _ in
+                self?.flushFrame()
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), obs, CFRunLoopMode.commonModes)
+            observer = obs
         } else if !need, let l = link {
             l.invalidate()
             link = nil
+            if let o = observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), o, CFRunLoopMode.commonModes); observer = nil }
+            pendingTick = false
         }
     }
 
@@ -317,7 +340,15 @@ final class LiquidGlassEngine {
         return rs
     }
 
-    @objc private func tick(_ l: CADisplayLink) {
+    @objc private func tick(_ l: CADisplayLink) { pendingTick = true }
+
+    private func flushFrame() {
+        guard pendingTick else { return }
+        pendingTick = false
+        renderFrame()
+    }
+
+    private func renderFrame() {
         guard LiquidGlass.isEnabled, UIApplication.shared.applicationState == .active, let queue = queue, let pipeline = pipeline else { return }
         let all = hosts.allObjects
         for v in all { if let f = v.followView, let pl = f.layer.presentation() { v.follow(pl) } }
@@ -375,6 +406,7 @@ final class LiquidGlassEngine {
         for (v, r) in items {
             v.lastRect = r
             v.dirty = false
+            if v.bounds.width > 0 { v.fitScale(max(r.width / v.bounds.width, r.height / max(v.bounds.height, 1))) }
             guard let drawable = v.metalLayer.nextDrawable() else { v.dirty = true; continue }
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = drawable.texture
