@@ -151,6 +151,19 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float3 tint = float3(u.tintR, u.tintG, u.tintB);
     col = mix(col, tint, u.tintA);
 
+    // Hình thanh tab nhìn xuyên thấu kính: vẽ lại mép + thân thanh ở đúng vị trí thật (không khúc xạ), để luôn thấy thanh dù nội dung bị bẻ cong.
+    if (u.lens > 0.5) {
+        float2 w0 = org + p * sc;
+        float2 halfB = float2(u.barW, u.barH) * 0.5;
+        float2 pcB = w0 - (float2(u.barX, u.barY) + halfB);
+        float2 qB = abs(pcB) - halfB + float2(halfB.y);
+        float sdB = length(max(qB, float2(0.0))) + min(max(qB.x, qB.y), 0.0) - halfB.y;
+        float inB = 1.0 - smoothstep(-0.8, 0.8, sdB);
+        float eB = exp(-(sdB * sdB) / 0.9);
+        col = mix(col, col * (u.dark > 0.5 ? 0.80 : 0.93), inB);
+        col = 1.0 - (1.0 - col) * (1.0 - eB * (u.dark > 0.5 ? 0.42 : 0.22));
+    }
+
     // Viền chỉ ở mép TRÊN và DƯỚI (mờ dần về hai bên, không có cung chéo).
     float vtb = smoothstep(0.35, 0.95, abs(n.y));
     // Viền kính kiểu iOS: MỘT nét sáng mảnh, mềm, chỉ ở mép trên/dưới (dày dần về giữa mỗi cạnh nhờ vtb). Không còn nét đen nào chồng lên.

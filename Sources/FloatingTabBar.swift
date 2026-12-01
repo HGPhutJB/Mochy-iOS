@@ -406,21 +406,11 @@ final class FloatingTabBar: UIView {
 
     /// Thấu kính trượt bằng lò xo; giữa chừng bị kéo dãn theo chiều ngang, tới nơi thì co lại và nảy.
     private func moveLens(to point: CGPoint, stretch: Bool) {
-        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.6,
+        // Không còn kéo dãn/co dọc-ngang: viên chọn trượt tới tab mới và nảy về đúng kích thước ban đầu (lò xo), giữ nguyên độ nảy khi thả.
+        UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.62, initialSpringVelocity: 0.8,
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
             self.lens.center = point
-        }, completion: nil)
-        guard stretch else { return }
-        UIView.animateKeyframes(withDuration: 0.42, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.3) {
-                self.lens.transform = CGAffineTransform(scaleX: 1.38, y: 0.86)
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.3) {
-                self.lens.transform = CGAffineTransform(scaleX: 0.94, y: 1.1)
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.6, relativeDuration: 0.4) {
-                self.lens.transform = .identity
-            }
+            self.lens.transform = .identity
         }, completion: nil)
     }
 
@@ -432,7 +422,7 @@ final class FloatingTabBar: UIView {
         // Chạm xuống: thấu kính phồng lên như giọt nước dưới ngón tay.
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.lens.transform = CGAffineTransform(scaleX: 1.55, y: 1.46)
+            self.lens.transform = CGAffineTransform(scaleX: 1.48, y: 1.48)
         }, completion: nil)
         setLensLifted(true)
     }
@@ -463,7 +453,7 @@ final class FloatingTabBar: UIView {
             setLensLifted(true)
             UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 3,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-                self.lens.transform = CGAffineTransform(scaleX: 1.6, y: 1.5)
+                self.lens.transform = CGAffineTransform(scaleX: 1.52, y: 1.52)
                 self.lens.center = CGPoint(x: x, y: self.bounds.midY)
             }, completion: nil)
         case .changed:
