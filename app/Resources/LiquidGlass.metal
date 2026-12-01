@@ -60,11 +60,29 @@ static float3 lg_scene(texture2d<float> bg, texture2d<float> content, sampler s,
         c *= 0.25;
     }
     if (u.lens > 0.5) {
-        float3 body = mix(c, u.dark > 0.5 ? float3(0.04, 0.04, 0.06) : float3(1.0), 0.26);
+        // Thanh tab nhìn xuyên qua thấu kính: CHỈ trong hình thanh (viên thuốc) mới có "thân kính" (nền mờ + phủ màu + biểu tượng/chữ);
+        // ngoài thanh là nền thật, nên thấy rõ mép thanh bị khúc xạ như ảnh iOS.
+        float2 half2 = float2(u.barW, u.barH) * 0.5;
+        float2 pc = w - (float2(u.barX, u.barY) + half2);
+        float2 qb = abs(pc) - half2 + float2(half2.y);
+        float sdBar = length(max(qb, float2(0.0))) + min(max(qb.x, qb.y), 0.0) - half2.y;
+        float inside = 1.0 - smoothstep(-0.6, 0.6, sdBar);
+        float kb = 3.0;   // nền thân thanh mờ hơn nền ngoài (kính thanh tab có blur)
+        float3 blurred = bg.sample(s, uv + float2(-kb,  kb) * px, level(0.0)).rgb;
+        blurred += bg.sample(s, uv + float2( kb,  kb) * px, level(0.0)).rgb;
+        blurred += bg.sample(s, uv + float2(-kb, -kb) * px, level(0.0)).rgb;
+        blurred += bg.sample(s, uv + float2( kb, -kb) * px, level(0.0)).rgb;
+        blurred *= 0.25;
+        float3 body = mix(blurred, u.dark > 0.5 ? float3(0.04, 0.04, 0.06) : float3(1.0), 0.26);
         float2 cuv = (w - float2(u.barX, u.barY)) / float2(u.barW, u.barH);
         constexpr sampler cs(coord::normalized, address::clamp_to_zero, filter::linear);
         float4 ic = content.sample(cs, cuv);
-        c = ic.rgb + body * (1.0 - ic.a);
+        float3 barCol = ic.rgb + body * (1.0 - ic.a);
+        // Mép thanh: một nét sáng mảnh để thấy hình thanh bên trong thấu kính.
+        float edgeLine = exp(-(sdBar * sdBar) / 0.5);
+        barCol = 1.0 - (1.0 - barCol) * (1.0 - edgeLine * (u.dark > 0.5 ? 0.30 : 0.16));
+        c = mix(c, barCol, inside);
+        c = mix(c, 1.0 - (1.0 - c) * (1.0 - edgeLine * (u.dark > 0.5 ? 0.30 : 0.16)), (1.0 - inside) * step(0.001, edgeLine));
     }
     return c;
 }
