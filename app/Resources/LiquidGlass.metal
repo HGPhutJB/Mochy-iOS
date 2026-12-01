@@ -104,7 +104,8 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float tanR = sinR * rsqrt(max(1.0 - sinR * sinR, 0.0004));
     float thickness = bz * u.refraction;
     // Giới hạn độ lệch để mép không lấy mẫu từ xa (nguyên nhân vòng cầu vồng quanh kính); lệch tối đa ~ 1 bề rộng bezel.
-    float disp = min(thickness * (tanT - tanR), bz * (u.lens > 0.5 ? 0.9 : 1.8)) * (t < 1.0 ? 1.0 : 0.0);
+    float disp = min(thickness * (tanT - tanR), bz * (u.lens > 0.5 ? 0.9 : 1.8)) * (t < 1.0 ? 1.0 : 0.0)
+               * smoothstep(0.0, 0.14, t);   // mép ngoài cùng lấy mẫu gần như không lệch: không tạo vệt dày/sáng thứ hai sát viền trên nền nhiều chi tiết
 
     float2 c0 = hs;
     float mg = max(u.mag, 1.0);
@@ -136,7 +137,7 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float outerDark = (1.0 - smoothstep(0.0, 0.6, abs(depth - 0.25))) * (0.03 + 0.12 * vtb);
     float innerDark = (1.0 - smoothstep(0.0, 0.8, abs(depth - 2.4))) * (0.20 * vtb);
     col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.4));
-    float whiteLine = (1.0 - smoothstep(0.0, 0.585, abs(depth - 1.0))) * vtb;
+    float whiteLine = (1.0 - smoothstep(0.0, 0.5, abs(depth - 0.9))) * vtb;
     // Nền sáng: cộng thêm trắng sẽ cháy sáng thành quầng, nên giảm dần theo độ sáng nền và thay bằng nét tối rất nhẹ.
     float rimLum = dot(col, float3(0.299, 0.587, 0.114));
     float bright = smoothstep(0.55, 0.92, rimLum);
