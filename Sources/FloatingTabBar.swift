@@ -79,6 +79,7 @@ final class FloatingTabBar: UIView {
         lensRimMask.lineWidth = 0.675
         lensRim.mask = lensRimMask
         lens.layer.addSublayer(lensRim)
+        lensRim.isHidden = true   // viên chọn đứng yên không có viền kính (giống iOS); kính lúc chạm giữ là lớp Metal riêng có viền
         glass.contentView.addSubview(lens)
 
         // Viền kính: sáng rõ ở mép trên, mờ ở hai bên, sáng nhẹ lại ở mép dưới (như thanh tab iOS mới).
@@ -251,7 +252,8 @@ final class FloatingTabBar: UIView {
     private func lensSize() -> CGSize {
         if collapsed { return CGSize(width: bounds.height - 10, height: bounds.height - 10) }
         let item = itemFrame(0)
-        return CGSize(width: item.width - 10, height: bounds.height - 14)
+        // Viên chọn lớn, đồng tâm với thanh: lề 4pt đều bốn phía như thanh tab iOS thật (biểu tượng + chữ nằm gọn bên trong).
+        return CGSize(width: item.width - 8, height: bounds.height - 8)
     }
 
     private func layoutItems() {
@@ -430,7 +432,7 @@ final class FloatingTabBar: UIView {
         // Chạm xuống: thấu kính phồng lên như giọt nước dưới ngón tay.
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.lens.transform = CGAffineTransform(scaleX: 1.6, y: 1.65)
+            self.lens.transform = CGAffineTransform(scaleX: 1.55, y: 1.46)
         }, completion: nil)
         setLensLifted(true)
     }
@@ -461,7 +463,7 @@ final class FloatingTabBar: UIView {
             setLensLifted(true)
             UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 3,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-                self.lens.transform = CGAffineTransform(scaleX: 1.66, y: 1.7)
+                self.lens.transform = CGAffineTransform(scaleX: 1.6, y: 1.5)
                 self.lens.center = CGPoint(x: x, y: self.bounds.midY)
             }, completion: nil)
         case .changed:
