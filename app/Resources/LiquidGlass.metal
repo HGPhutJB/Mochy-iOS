@@ -140,10 +140,12 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float innerDark = (1.0 - smoothstep(0.0, 0.8, abs(depth - 2.4))) * (0.20 * vtb);
     col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.4));
     float whiteLine = (1.0 - smoothstep(0.0, 0.5, abs(depth - 0.9))) * vtb;
-    // Nền sáng: cộng thêm trắng sẽ cháy sáng thành quầng, nên giảm dần theo độ sáng nền và thay bằng nét tối rất nhẹ.
+    // Viền trắng hoà theo kiểu "screen" (1-(1-a)(1-b)) thay vì cộng thẳng: nền càng sáng thì càng ít thêm, nên không bao giờ cháy thành quầng;
+    // nền tối vẫn thấy rõ. Thêm một nét tối rất nhẹ trên nền sáng để viền vẫn có hình khối.
     float rimLum = dot(col, float3(0.299, 0.587, 0.114));
     float bright = smoothstep(0.55, 0.92, rimLum);
-    col += float3(whiteLine * mix(0.27, 0.50, 1.0 - u.dark) * (1.0 - 0.9 * bright));
+    float hl = min(whiteLine * mix(0.27, 0.50, 1.0 - u.dark) * (1.0 - 0.5 * bright), 0.6);
+    col = 1.0 - (1.0 - col) * (1.0 - hl);
     col *= 1.0 - whiteLine * 0.05 * bright;
 
     col = clamp(col, 0.0, 1.0);
