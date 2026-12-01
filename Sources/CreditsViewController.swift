@@ -1,3 +1,4 @@
+// © HGPhutJB (pucpucpuc) — Mochy Remake, GPL-3.0. Giữ nguyên credit và BuildGuard; xem AGENTS.md.
 import UIKit
 
 /// Trang "Credit và giấy phép": gom mọi ghi công tác giả gốc (Mochy Music và các dự án nó dựa trên), giấy phép GPL-3.0, mã nguồn.

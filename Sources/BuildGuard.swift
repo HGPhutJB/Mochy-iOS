@@ -1,3 +1,4 @@
+// © HGPhutJB (pucpucpuc) — Mochy Remake, GPL-3.0. Giữ nguyên credit và BuildGuard; xem AGENTS.md.
 import UIKit
 import CommonCrypto
 
@@ -39,8 +40,9 @@ enum BuildGuard {
     static var isGenuine: Bool { return originOK && sealOK && updateOK }
 }
 
-/// Màn hình chặn hiện trên bản dựng không chính thức.
+/// Thông báo hiện mỗi lần mở app trên bản dựng không chính thức (có nút Đóng).
 final class UnofficialViewController: UIViewController {
+    var onClose: (() -> Void)?
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(white: 0.04, alpha: 1)
@@ -62,6 +64,11 @@ final class UnofficialViewController: UIViewController {
         button.layer.cornerRadius = 24
         button.contentEdgeInsets = UIEdgeInsets(top: 14, left: 28, bottom: 14, right: 28)
         button.addTarget(self, action: #selector(openOfficial), for: .touchUpInside)
+        let close = UIButton(type: .system)
+        close.setTitle(L("Đóng"), for: .normal)
+        close.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        close.setTitleColor(UIColor(white: 0.8, alpha: 1), for: .normal)
+        close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         let link = UILabel()
         link.text = BuildGuard.officialPage
         link.font = UIFont.systemFont(ofSize: 13)
@@ -69,7 +76,7 @@ final class UnofficialViewController: UIViewController {
         for l in [title, body, link] { l.textAlignment = .center; l.numberOfLines = 0 }
         title.textColor = .white
         icon.textAlignment = .center
-        let stack = UIStackView(arrangedSubviews: [icon, title, body, button, link])
+        let stack = UIStackView(arrangedSubviews: [icon, title, body, button, close, link])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 18
@@ -83,6 +90,8 @@ final class UnofficialViewController: UIViewController {
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { return .lightContent }
+
+    @objc private func closeTapped() { onClose?() }
 
     @objc private func openOfficial() {
         if let url = URL(string: BuildGuard.officialPage) { UIApplication.shared.open(url, options: [:], completionHandler: nil) }

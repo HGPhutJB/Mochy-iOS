@@ -1,3 +1,4 @@
+// © HGPhutJB (pucpucpuc) — Mochy Remake, GPL-3.0. Giữ nguyên credit và BuildGuard; xem AGENTS.md.
 // Mochy Remake — trình nghe nhạc cho iOS 12 trở lên (jailbreak rootful hoặc sideload).
 //
 // Nguồn gốc: đây là bản viết lại bằng Swift/UIKit, dựa trên ý tưởng, luồng gọi YouTube Music và
@@ -15,18 +16,27 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let window = UIWindow(frame: UIScreen.main.bounds)
         Theme.applyWindowStyle(window)
-        // Bản dựng không phải của Mochy iOS chính thức: chỉ hiện màn hình cảnh báo, không chạy ứng dụng.
+        self.window = window
+        // Bản dựng không phải của Mochy iOS chính thức: hiện thông báo mỗi lần mở app, bấm Đóng mới vào ứng dụng.
         if !BuildGuard.isGenuine {
-            window.rootViewController = UnofficialViewController()
+            let notice = UnofficialViewController()
+            notice.onClose = { [weak self, weak window] in
+                guard let self = self, let window = window else { return }
+                self.launchApp(in: window)
+            }
+            window.rootViewController = notice
             window.makeKeyAndVisible()
-            self.window = window
             return true
         }
+        launchApp(in: window)
+        return true
+    }
+
+    private func launchApp(in window: UIWindow) {
         // Hiện logo ngay khung hình đầu tiên (khớp màn hình chờ của hệ thống); phần nặng dựng ngay sau đó.
         window.rootViewController = SplashHostController()
         SplashView.landing = true
         window.makeKeyAndVisible()
-        self.window = window
         SplashView.show(on: window)
         DispatchQueue.main.async { [weak self, weak window] in
             guard let self = self, let window = window else { return }
@@ -39,7 +49,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         }
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged),
                                                name: .themeChanged, object: nil)
-        return true
     }
 
     /// Chỉ màn hình đang phát được xoay ngang; mọi màn hình khác luôn dọc.
