@@ -256,11 +256,20 @@ enum GlassRim {
         edge.fillColor = UIColor.clear.cgColor
         edge.lineWidth = 0.4
         edge.strokeColor = (light ? UIColor(white: 0, alpha: 0.13) : UIColor(white: 0, alpha: 0)).cgColor
+        // Nét tối mảnh chỉ nằm ở mép trên/dưới (cùng dải với viền sáng), không chạy vòng quanh hai bên thành "viền kép" như trước.
+        let m = (edge.mask as? CAGradientLayer) ?? CAGradientLayer()
+        m.startPoint = CGPoint(x: 0.5, y: 0)
+        m.endPoint = CGPoint(x: 0.5, y: 1)
+        m.colors = [UIColor.white.cgColor, UIColor.clear.cgColor, UIColor.clear.cgColor, UIColor.white.cgColor]
+        m.locations = [0, light ? 0.3 : 0.22, light ? 0.7 : 0.78, 1]
+        m.frame = edge.bounds
+        edge.mask = m
     }
 
     static func layoutEdge(_ edge: CAShapeLayer, bounds: CGRect, radius: CGFloat) {
         edge.frame = bounds
         edge.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.3, dy: 0.3), cornerRadius: radius).cgPath
+        (edge.mask as? CAGradientLayer)?.frame = CGRect(origin: .zero, size: bounds.size)
     }
 }
 

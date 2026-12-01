@@ -136,7 +136,7 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     // Viền kính mảnh theo thanh dock mẫu: chỉ ở mép TRÊN và DƯỚI (mờ dần về hai bên, không còn cung chéo).
     // Từ ngoài vào trong: sợi đen rất mảnh ngoài cùng → sợi trắng nhẹ → sợi đen mảnh phía trong.
     float vtb = smoothstep(0.35, 0.95, abs(n.y));
-    float outerDark = (1.0 - smoothstep(0.0, 0.6, abs(depth - 0.25))) * (0.03 + 0.12 * vtb);
+    float outerDark = (1.0 - smoothstep(0.0, 0.6, abs(depth - 0.25))) * (0.12 * vtb);   // hai bên không có nét tối: chỉ viền trên/dưới
     float innerDark = (1.0 - smoothstep(0.0, 0.8, abs(depth - 2.4))) * (0.20 * vtb);
     col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.4));
     float whiteLine = (1.0 - smoothstep(0.0, 0.5, abs(depth - 0.9))) * vtb;
