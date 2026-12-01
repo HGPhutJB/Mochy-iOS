@@ -159,6 +159,7 @@ enum EnglishStrings {
 "Nhập nhạc": "Import music",
 "Nhập từ link playlist": "Import from a playlist link",
 "Chọn file nhạc từ máy": "Choose music files from this device",
+"Chọn thư mục nhạc từ máy": "Choose a music folder from this device",
 "Đã nhập %@ bài": "Imported %@ songs",
 "Bài này thuộc playlist đã nhập. Hãy xoá bài khỏi playlist đó.": "This song belongs to an imported playlist. Remove it from that playlist instead.",
 "%@ lượt nghe": "%@ plays",

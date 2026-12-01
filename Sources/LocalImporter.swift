@@ -5,18 +5,51 @@ import AVFoundation
 final class LocalImporter: NSObject, UIDocumentPickerDelegate {
     static let shared = LocalImporter()
     private var completion: (([Song]) -> Void)?
+    private var pickingFolder = false
+    private static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "flac", "wav", "aiff", "aif", "caf", "alac", "ogg", "opus", "wma", "mp4"]
 
     func present(from vc: UIViewController, completion: @escaping ([Song]) -> Void) {
         self.completion = completion
+        pickingFolder = false
         let picker = UIDocumentPickerViewController(documentTypes: ["public.audio"], in: .import)
         picker.allowsMultipleSelection = true
         picker.delegate = self
         vc.present(picker, animated: true, completion: nil)
     }
 
+    /// Chọn cả một thư mục: quét đệ quy mọi file âm thanh bên trong (kể cả thư mục con).
+    func presentFolder(from vc: UIViewController, completion: @escaping ([Song]) -> Void) {
+        self.completion = completion
+        pickingFolder = true
+        let picker = UIDocumentPickerViewController(documentTypes: ["public.folder"], in: .open)
+        picker.delegate = self
+        vc.present(picker, animated: true, completion: nil)
+    }
+
+    private func audioFiles(in folder: URL) -> [URL] {
+        let keys: [URLResourceKey] = [.isRegularFileKey]
+        guard let en = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
+                                                      options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        var out: [URL] = []
+        for case let url as URL in en where Self.audioExtensions.contains(url.pathExtension.lowercased()) {
+            if (try? url.resourceValues(forKeys: Set(keys)))?.isRegularFile == true { out.append(url) }
+        }
+        return out.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        let folderMode = pickingFolder
         DispatchQueue.global(qos: .userInitiated).async {
-            let songs = urls.compactMap { self.ingest($0) }
+            var songs: [Song] = []
+            if folderMode {
+                for folder in urls {
+                    let scoped = folder.startAccessingSecurityScopedResource()
+                    defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+                    songs += self.audioFiles(in: folder).compactMap { self.ingest($0) }
+                }
+            } else {
+                songs = urls.compactMap { self.ingest($0) }
+            }
             DispatchQueue.main.async {
                 self.completion?(songs)
                 self.completion = nil

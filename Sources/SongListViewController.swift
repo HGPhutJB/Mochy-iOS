@@ -294,16 +294,21 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         sheet.addAction(UIAlertAction(title: L("Nhập từ link playlist"), style: .default) { [weak self] _ in
             self?.navigationController?.pushViewController(ImportViewController(), animated: true)
         })
+        let finish: ([Song]) -> Void = { [weak self] songs in
+            guard let self = self, !songs.isEmpty else { return }
+            for s in songs {
+                Library.shared.addImported(s)
+                if case .playlist(let id) = self.source { _ = Library.shared.add(s, toPlaylist: id) }
+            }
+            Toast.show(Lf("Đã nhập %@ bài", songs.count))
+        }
+        sheet.addAction(UIAlertAction(title: L("Chọn thư mục nhạc từ máy"), style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            LocalImporter.shared.presentFolder(from: self, completion: finish)
+        })
         sheet.addAction(UIAlertAction(title: L("Chọn file nhạc từ máy"), style: .default) { [weak self] _ in
             guard let self = self else { return }
-            LocalImporter.shared.present(from: self) { songs in
-                guard !songs.isEmpty else { return }
-                for s in songs {
-                    Library.shared.addImported(s)
-                    if case .playlist(let id) = self.source { _ = Library.shared.add(s, toPlaylist: id) }
-                }
-                Toast.show(Lf("Đã nhập %@ bài", songs.count))
-            }
+            LocalImporter.shared.present(from: self, completion: finish)
         })
         sheet.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
         if let pop = sheet.popoverPresentationController { pop.sourceView = importButton; pop.sourceRect = importButton.bounds }
