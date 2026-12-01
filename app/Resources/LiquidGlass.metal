@@ -143,6 +143,8 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     // Nền tối: hoà "screen" để nét sáng hiện rõ mà không cháy. Nền sáng: cùng một nét đó chuyển thành nét xám rất nhẹ, vẫn chỉ là một đường.
     float d = depth - 0.55;
     float line = exp(-(d * d) / 0.32) * vtb;
+    // Mép trên sáng hơn mép dưới (tỉ lệ 0,65 : 0,35 như thông số viền của tweak tham khảo), tổng độ sáng trung bình giữ nguyên.
+    line *= mix(0.7, 1.3, smoothstep(0.3, -0.3, n.y));
     float rimLum = dot(col, float3(0.299, 0.587, 0.114));
     float bright = smoothstep(0.55, 0.92, rimLum);
     float hl = min(line * mix(0.30, 0.50, 1.0 - u.dark) * (1.0 - bright), 0.6);
