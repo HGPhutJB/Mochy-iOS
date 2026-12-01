@@ -133,20 +133,17 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float3 tint = float3(u.tintR, u.tintG, u.tintB);
     col = mix(col, tint, u.tintA);
 
-    // Viền kính mảnh theo thanh dock mẫu: chỉ ở mép TRÊN và DƯỚI (mờ dần về hai bên, không còn cung chéo).
-    // Từ ngoài vào trong: sợi đen rất mảnh ngoài cùng → sợi trắng nhẹ → sợi đen mảnh phía trong.
+    // Viền chỉ ở mép TRÊN và DƯỚI (mờ dần về hai bên, không có cung chéo).
     float vtb = smoothstep(0.35, 0.95, abs(n.y));
-    float outerDark = (1.0 - smoothstep(0.0, 0.6, abs(depth - 0.25))) * (0.12 * vtb);   // hai bên không có nét tối: chỉ viền trên/dưới
-    float innerDark = (1.0 - smoothstep(0.0, 0.8, abs(depth - 2.4))) * (0.20 * vtb);
-    col *= (1.0 - clamp(outerDark + innerDark, 0.0, 0.4));
-    float whiteLine = (1.0 - smoothstep(0.0, 0.5, abs(depth - 0.9))) * vtb;
-    // Viền trắng hoà theo kiểu "screen" (1-(1-a)(1-b)) thay vì cộng thẳng: nền càng sáng thì càng ít thêm, nên không bao giờ cháy thành quầng;
-    // nền tối vẫn thấy rõ. Thêm một nét tối rất nhẹ trên nền sáng để viền vẫn có hình khối.
+    // Viền kính kiểu iOS: MỘT nét sáng mảnh, mềm, chỉ ở mép trên/dưới (dày dần về giữa mỗi cạnh nhờ vtb). Không còn nét đen nào chồng lên.
+    // Nền tối: hoà "screen" để nét sáng hiện rõ mà không cháy. Nền sáng: cùng một nét đó chuyển thành nét xám rất nhẹ, vẫn chỉ là một đường.
+    float d = depth - 0.55;
+    float line = exp(-(d * d) / 0.32) * vtb;
     float rimLum = dot(col, float3(0.299, 0.587, 0.114));
     float bright = smoothstep(0.55, 0.92, rimLum);
-    float hl = min(whiteLine * mix(0.27, 0.50, 1.0 - u.dark) * (1.0 - 0.5 * bright), 0.6);
+    float hl = min(line * mix(0.30, 0.50, 1.0 - u.dark) * (1.0 - bright), 0.6);
     col = 1.0 - (1.0 - col) * (1.0 - hl);
-    col *= 1.0 - whiteLine * 0.05 * bright;
+    col *= 1.0 - line * 0.10 * bright;
 
     col = clamp(col, 0.0, 1.0);
     return float4(col * cover, cover);

@@ -88,6 +88,7 @@ final class RootViewController: UIViewController {
         mini.isHidden = true
         mini.onTap = { [weak self] in self?.presentNowPlaying() }
         view.addSubview(mini)
+        view.bringSubviewToFront(tabBar)   // thấu kính phồng ra phải nằm trên cùng, không bị mini player che/cắt
 
         tabLeading = tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 28)
         tabTrailing = tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28)
