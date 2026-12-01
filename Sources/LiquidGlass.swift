@@ -427,7 +427,7 @@ final class LiquidGlassEngine {
         u.bezel = Float(v.effectiveBezel)
         u.refraction = v.isLens ? 0.8 : v.strength
         u.ior = 1.5
-        u.dispersion = 0.02   // viền ngả màu nhẹ ở mép như mẫu
+        u.dispersion = 0.025  // viền ngả màu nhẹ ở mép như mẫu
         u.specular = 0
         u.saturation = 1.3
         // Lớp blur nhẹ (bán kính tính bằng điểm ảnh của atlas); thấu kính để nguyên độ nét nội dung.
