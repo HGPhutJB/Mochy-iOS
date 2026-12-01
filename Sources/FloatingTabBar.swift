@@ -94,7 +94,7 @@ final class FloatingTabBar: UIView {
         rim.mask = rimMask
         layer.addSublayer(rim)
         layer.addSublayer(edge)
-        elastic = ElasticTouch(attachedTo: self, pressedScale: 1.035, reach: 16, stretch: 0.06)
+        elastic = ElasticTouch(attachedTo: self, pressedScale: 1.035, reach: 16, stretch: 0)
 
         for (i, icon) in icons.enumerated() {
             let button = UIButton(type: .custom)
