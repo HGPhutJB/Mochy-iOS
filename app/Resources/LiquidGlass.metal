@@ -115,9 +115,14 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float dg = disp;
     float db = disp * (1.0 + u.dispersion);
     float3 col;
-    col.r = lg_scene(bg, content, s, u, org + (base - n * dr) * sc, u.mip).r;
-    col.g = lg_scene(bg, content, s, u, org + (base - n * dg) * sc, u.mip).g;
-    col.b = lg_scene(bg, content, s, u, org + (base - n * db) * sc, u.mip).b;
+    if (disp < 0.001) {
+        // Phần giữa kính không khúc xạ: ba kênh màu cùng một điểm lấy mẫu → lấy một lần (kết quả y hệt, ít hơn 2/3 lượt đọc texture).
+        col = lg_scene(bg, content, s, u, org + base * sc, u.mip);
+    } else {
+        col.r = lg_scene(bg, content, s, u, org + (base - n * dr) * sc, u.mip).r;
+        col.g = lg_scene(bg, content, s, u, org + (base - n * dg) * sc, u.mip).g;
+        col.b = lg_scene(bg, content, s, u, org + (base - n * db) * sc, u.mip).b;
+    }
 
     // Độ rực màu như kính của Apple + lớp phủ màu nhẹ.
     float lum = dot(col, float3(0.299, 0.587, 0.114));
