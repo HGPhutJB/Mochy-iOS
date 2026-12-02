@@ -19,7 +19,8 @@ def main():
     if not password:
         sys.exit("DEV_PASSWORD chưa được đặt")
     manifest = open("dist/update.json", "rb").read()
-    sig = open("dist/update.json.sig", "rb").read()
+    # Chữ ký ECDSA có thì đưa vào gói; chưa đặt khóa ký thì để trống (mật khẩu + HMAC vẫn bảo vệ gói).
+    sig = open("dist/update.json.sig", "rb").read() if os.path.exists("dist/update.json.sig") else b""
     plain = json.dumps({
         "manifest": base64.b64encode(manifest).decode(),
         "sig": base64.b64encode(sig).decode(),

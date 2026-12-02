@@ -72,10 +72,10 @@ jobs:
           fi
           # Kênh dev: gói cập nhật luôn được mã hóa bằng mật khẩu và KHÔNG bao giờ đăng update.json dạng thường.
           if [ "$CHANNEL" = "dev" ]; then
-            if [ -n "${DEV_PASSWORD:-}" ] && [ -f dist/update.json.sig ]; then
+            if [ -n "${DEV_PASSWORD:-}" ]; then
               python3 tools/encrypt_dev.py
             else
-              echo "::warning::Thiếu secret DEV_PASSWORD hoặc UPDATE_SIGNING_KEY: không đăng gói cập nhật dev (kênh dev sẽ báo chưa có bản)."
+              echo "::warning::Thiếu secret DEV_PASSWORD: không đăng gói cập nhật dev (kênh dev sẽ báo chưa có bản)."
             fi
             rm -f dist/update.json dist/update.json.sig
           fi

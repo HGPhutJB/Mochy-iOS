@@ -213,12 +213,14 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
                                         self.finish(.failed(L("Không giải mã được gói cập nhật (sai mật khẩu hoặc gói bị sửa)")), completion)
                                         return
                                     }
-                                    guard UpdateVerifier.verifySignature(data: opened.manifest, signature: opened.signature) else {
+                                    // Gói có chữ ký ECDSA thì bắt buộc đúng; gói không chữ ký (chưa đặt khóa ký) vẫn được mật khẩu + HMAC bảo vệ.
+                                    let hasSig = !opened.signature.isEmpty
+                                    if hasSig && !UpdateVerifier.verifySignature(data: opened.manifest, signature: opened.signature) {
                                         self.finish(.failed(L("Chữ ký của bản cập nhật KHÔNG hợp lệ. Đã bỏ qua vì lý do an toàn.")), completion)
                                         return
                                     }
                                     DevGate.registerSuccess()
-                                    self.finish(self.evaluate(opened.manifest, signed: true), completion)
+                                    self.finish(self.evaluate(opened.manifest, signed: hasSig), completion)
                                 }
                             }
                         }
