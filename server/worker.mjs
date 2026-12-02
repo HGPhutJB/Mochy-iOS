@@ -24,6 +24,19 @@ const MAX_BLOB = 2 * 1024 * 1024;
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 365;
 const ITERATIONS = 100000;
 
+const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+function cleanSong(x) {
+  if (!x || typeof x !== 'object') return null;
+  const id = str(x.videoId, 80);
+  if (!id) return null;
+  const o = { videoId: id, title: str(x.title, 200), artist: str(x.artist, 200), subtitle: str(x.subtitle, 300) };
+  if (typeof x.duration === 'string') o.duration = x.duration.slice(0, 12);
+  if (typeof x.thumbnailURL === 'string' && /^https:\/\//.test(x.thumbnailURL)) o.thumbnailURL = x.thumbnailURL.slice(0, 400);
+  if (typeof x.explicit === 'boolean') o.explicit = x.explicit;
+  if (typeof x.artistId === 'string') o.artistId = x.artistId.slice(0, 80);
+  return o;
+}
+
 const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: JSON_HEADERS });
 const fail = (status, message) => reply({ error: message }, status);
 
@@ -72,6 +85,9 @@ export class MochyDO extends DurableObject {
     s.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL)');
     s.exec('CREATE TABLE IF NOT EXISTS data (name TEXT PRIMARY KEY, version INTEGER NOT NULL, updated INTEGER NOT NULL, blob TEXT NOT NULL)');
     s.exec('CREATE TABLE IF NOT EXISTS avatars (name TEXT PRIMARY KEY, image TEXT NOT NULL)');
+    // Quyền riêng tư: profile=1 thì hồ sơ (tên, ảnh) hiện khi người khác tìm; playlist chỉ hiện khi nằm trong bảng shared (mặc định riêng tư).
+    s.exec('CREATE TABLE IF NOT EXISTS privacy (name TEXT PRIMARY KEY, profile INTEGER NOT NULL DEFAULT 0)');
+    s.exec('CREATE TABLE IF NOT EXISTS shared (name TEXT NOT NULL, pid TEXT NOT NULL, title TEXT NOT NULL, songs TEXT NOT NULL, PRIMARY KEY (name, pid))');
   }
 
   rows(query, ...params) { return this.sql.exec(query, ...params).toArray(); }
@@ -133,6 +149,11 @@ export class MochyDO extends DurableObject {
 
   async userExists(name) {
     return !!(await this.getUser(name));
+  }
+
+  isPublicProfile(name) {
+    const row = this.one('SELECT profile FROM privacy WHERE name = ?', name);
+    return !!(row && row.profile === 1);
   }
 
   edgeNames(query, name) {
@@ -204,6 +225,8 @@ export class MochyDO extends DurableObject {
     if (path === '/account' && request.method === 'DELETE') {
       this.run('DELETE FROM data WHERE name = ?', who.name);
       this.run('DELETE FROM avatars WHERE name = ?', who.name);
+      this.run('DELETE FROM privacy WHERE name = ?', who.name);
+      this.run('DELETE FROM shared WHERE name = ?', who.name);
       this.run('DELETE FROM sessions WHERE name = ?', who.name);
       this.run('DELETE FROM users WHERE name = ?', who.name);
       try {
@@ -221,6 +244,7 @@ export class MochyDO extends DurableObject {
     if (path === '/avatar' && request.method === 'GET') {
       const target = (url.searchParams.get('user') || who.name).toLowerCase();
       if (!validName(target)) return fail(400, 'Tên không hợp lệ');
+      if (target !== who.name && !this.isPublicProfile(target)) return reply({ image: null });
       let row = this.one('SELECT image FROM avatars WHERE name = ?', target);
       if (!row) {
         try {
@@ -249,6 +273,56 @@ export class MochyDO extends DurableObject {
     if (path === '/avatar' && request.method === 'DELETE') {
       this.run('DELETE FROM avatars WHERE name = ?', who.name);
       return reply({ ok: true });
+    }
+
+    // --- Quyền riêng tư + tìm tài khoản ---
+    if (path === '/privacy' && request.method === 'GET') {
+      const row = this.one('SELECT profile FROM privacy WHERE name = ?', who.name);
+      const ids = this.rows('SELECT pid FROM shared WHERE name = ?', who.name).map((r) => r.pid);
+      return reply({ profile: !!(row && row.profile === 1), playlists: ids });
+    }
+
+    if (path === '/privacy' && request.method === 'PUT') {
+      const text = await request.text();
+      if (text.length > 900 * 1024) return fail(413, 'Dữ liệu quá lớn');
+      let body;
+      try { body = JSON.parse(text); } catch (e) { return fail(400, 'Dữ liệu không hợp lệ'); }
+      if (!body || typeof body.profile !== 'boolean' || !Array.isArray(body.playlists) || body.playlists.length > 30) return fail(400, 'Dữ liệu không hợp lệ');
+      if (!this.allow(`priv:${who.name}`, 120, 3600)) return fail(429, 'Đổi quá nhiều lần, thử lại sau');
+      const lists = [];
+      for (const p of body.playlists) {
+        if (!p || typeof p.id !== 'string' || !p.id || p.id.length > 80 || !Array.isArray(p.songs)) continue;
+        const songs = p.songs.slice(0, 300).map(cleanSong).filter(Boolean);
+        lists.push({ id: p.id, title: str(p.name, 80) || 'Playlist', songs: JSON.stringify(songs) });
+      }
+      this.run('INSERT OR REPLACE INTO privacy (name, profile) VALUES (?, ?)', who.name, body.profile ? 1 : 0);
+      this.run('DELETE FROM shared WHERE name = ?', who.name);
+      for (const l of lists) this.run('INSERT OR REPLACE INTO shared (name, pid, title, songs) VALUES (?, ?, ?, ?)', who.name, l.id, l.title, l.songs);
+      return reply({ ok: true });
+    }
+
+    if (path === '/users' && request.method === 'GET') {
+      const q = (url.searchParams.get('q') || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 24);
+      if (!q) return reply({ users: [] });
+      if (!this.allow(`find:${who.name}`, 90, 60)) return fail(429, 'Tìm quá nhanh, thử lại sau');
+      const esc = q.replace(/[\\%_]/g, (m) => '\\' + m);
+      const rows = this.rows(
+        "SELECT name FROM privacy WHERE profile = 1 AND name != ? AND name LIKE ? ESCAPE '\\' ORDER BY CASE WHEN name LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, name LIMIT 20",
+        who.name, `%${esc}%`, `${esc}%`);
+      return reply({ users: rows.map((r) => ({ username: r.name, badges: BADGES[r.name] || [] })) });
+    }
+
+    if (path === '/user' && request.method === 'GET') {
+      const target = (url.searchParams.get('name') || '').toLowerCase();
+      if (!validName(target)) return fail(400, 'Tên không hợp lệ');
+      if (target !== who.name && !this.isPublicProfile(target)) return fail(403, 'Hồ sơ này ở chế độ riêng tư');
+      const av = this.one('SELECT image FROM avatars WHERE name = ?', target);
+      const lists = this.rows('SELECT pid, title, songs FROM shared WHERE name = ?', target).map((r) => {
+        let songs = [];
+        try { songs = JSON.parse(r.songs); } catch (e) { /* bỏ qua */ }
+        return { id: r.pid, name: r.title, songs };
+      });
+      return reply({ username: target, badges: BADGES[target] || [], avatar: av ? av.image : null, playlists: lists });
     }
 
     // Dịch lời bằng Workers AI (m2m100). Cần đăng nhập, có giới hạn tốc độ.

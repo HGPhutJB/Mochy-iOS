@@ -48,25 +48,14 @@ enum GlassBar {
         return item(b, width: height + 4, height: height + 4)
     }
 
-    /// Nút quay lại: mũi tên vẽ tay + tên màn trước trong một viên thuốc kính.
+    /// Nút quay lại: nút tròn nhỏ chỉ có mũi tên (không còn tên màn trước nên không che tiêu đề). `title` chỉ dùng cho trợ năng.
     static func back(title: String?, target: Any?, action: Selector) -> UIBarButtonItem {
         let b = GlassPillButton(frame: .zero)
-        b.setImage(Icons.back(18).withRenderingMode(.alwaysTemplate), for: .normal)
+        b.setImage(Icons.back(16).withRenderingMode(.alwaysTemplate), for: .normal)
         b.tintColor = Theme.primaryText
-        let font = UIFont.systemFont(ofSize: 15, weight: .semibold)
-        var width: CGFloat = height + 4
-        if let t = title, !t.isEmpty {
-            b.setTitle(t, for: .normal)
-            b.titleLabel?.font = font
-            b.titleLabel?.lineBreakMode = .byTruncatingTail
-            b.setTitleColor(Theme.primaryText, for: .normal)
-            b.imageEdgeInsets = UIEdgeInsets(top: 0, left: -4, bottom: 0, right: 4)
-            b.contentEdgeInsets = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 18)
-            let textW = min(110, ceil((t as NSString).size(withAttributes: [.font: font]).width))
-            width = 10 + 18 + 4 + textW + 18
-        }
+        b.accessibilityLabel = (title?.isEmpty == false) ? title : L("Quay lại")
         b.addTarget(target, action: action, for: .touchUpInside)
-        return item(b, width: width, height: height)
+        return item(b, width: height, height: height)
     }
 
     /// Đổi chữ của viên thuốc đã tạo (ví dụ "Sắp xếp" ↔ "Xong sắp xếp") và co giãn theo độ dài mới.

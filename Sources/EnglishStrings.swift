@@ -543,7 +543,29 @@ enum EnglishStrings {
 "Chào buổi chiều": "Good afternoon",
 "Chào buổi tối": "Good evening",
 "Bài hát đã thích": "Liked Songs",
-"Đang tìm nhạc từ Spotify…": "Finding music on Spotify…"
+"Đang tìm nhạc từ Spotify…": "Finding music on Spotify…",
+"Quay lại": "Back",
+"Nhạc": "Music",
+"Tên tài khoản": "Account name",
+"Nhập tên tài khoản để tìm. Chỉ thấy người đã bật hiển thị hồ sơ.": "Type an account name to search. Only people who made their profile visible show up.",
+"Hãy đăng nhập tài khoản Mochy để tìm tài khoản.": "Sign in to a Mochy account to search for accounts.",
+"Không tìm thấy tài khoản \"%@\".": "No account found for \"%@\".",
+"Máy chủ chưa hỗ trợ tính năng này (chủ app cần cập nhật máy chủ).": "The server doesn't support this yet (the app owner needs to update the server).",
+"Hãy đăng nhập tài khoản Mochy.": "Please sign in to your Mochy account.",
+"Không lưu được cài đặt.": "Couldn't save the setting.",
+"Không tìm được tài khoản.": "Couldn't search accounts.",
+"Không mở được hồ sơ.": "Couldn't open the profile.",
+"Người này chưa chia sẻ playlist nào.": "This person hasn't shared any playlists.",
+"%@ playlist công khai": "%@ public playlists",
+"Lưu vào thư viện": "Save to library",
+"Đã lưu \"%@\" vào thư viện của bạn.": "Saved \"%@\" to your library.",
+"Quyền riêng tư": "Privacy",
+"Hồ sơ": "Profile",
+"Playlist": "Playlists",
+"Bật thì người khác tìm thấy tên và ảnh đại diện của bạn. Tắt thì hồ sơ và mọi playlist đều ẩn.": "When on, others can find your name and avatar. When off, your profile and all playlists are hidden.",
+"Bạn chưa có playlist nào.": "You have no playlists yet.",
+"Playlist chỉ hiện với người khác khi hồ sơ đang bật và playlist đó được bật công khai.": "A playlist is visible to others only when your profile is on and that playlist is set to public.",
+"Hiện hồ sơ khi người khác tìm kiếm": "Show my profile in search"
 }
 """#
 }

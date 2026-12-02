@@ -102,6 +102,7 @@ final class LiquidGlassView: UIView {
 
     fileprivate var lastRect = CGRect.null
     fileprivate var dirty = true
+    fileprivate var lastDraw: CFTimeInterval = 0   // lần vẽ thành công gần nhất: dùng để tự chữa khi kính bị "đứng hình" với nền cũ
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -260,6 +261,14 @@ final class LiquidGlassEngine {
         activeUntil = CACurrentMediaTime() + 0.6
     }
 
+    /// Nền sắp/đã đổi hẳn (chuyển tab, đóng màn trình bày…): bỏ ảnh nền cũ, vẽ lại mọi khối kính ở khung kế tiếp.
+    func invalidate() {
+        lastHash = 0
+        signature = []
+        for h in hosts.allObjects { h.markDirty() }
+        wake()
+    }
+
     func register(_ v: LiquidGlassView) {
         hosts.add(v)
         updateLink()
@@ -310,7 +319,12 @@ final class LiquidGlassEngine {
         while let p = top.presentedViewController { top = p }
         guard top !== root, top.transitionCoordinator == nil, !top.isBeingPresented, !top.isBeingDismissed,
               top.modalPresentationStyle == .fullScreen || top.modalPresentationStyle == .overFullScreen,
-              top.isViewLoaded, top.view.alpha > 0.95, !top.view.isHidden else { return false }
+              top.isViewLoaded, top.view.alpha > 0.95, !top.view.isHidden, top.view.window != nil else { return false }
+        // Chỉ coi là "che kín" khi màn trình bày thật sự phủ gần hết cửa sổ (không bị đẩy ra ngoài/thu nhỏ sau khi đóng).
+        let frame = top.view.layer.presentation()?.frame ?? top.view.frame
+        let win = v.window?.bounds ?? .zero
+        guard frame.width >= win.width * 0.95, frame.height >= win.height * 0.95,
+              frame.minX <= win.width * 0.05, frame.minY <= win.height * 0.05 else { return false }
         return !v.isDescendant(of: top.view)
     }
 
@@ -369,7 +383,9 @@ final class LiquidGlassEngine {
         let rects = makeRegions(items.map { $0.1 }, bounds: window.bounds)
         let sig = rects.flatMap { [Int($0.minX), Int($0.minY), Int($0.width), Int($0.height)] }
         let layoutChanged = sig != signature
-        let anyDirty = items.contains { $0.0.dirty }
+        // Tự chữa: khối kính đang hiện mà quá 0,5 giây chưa được vẽ lại (kẹt với ảnh nền cũ, vd. sau khi đổi tab) thì bắt chụp + vẽ lại.
+        let frozen = items.contains { now - $0.0.lastDraw > 0.5 }
+        let anyDirty = frozen || items.contains { $0.0.dirty }
 
         // Chụp nền: nhanh khi nền đang đổi (theo chi phí đo được), ~10 khung/giây khi đứng yên.
         // Đang chạm/kéo cuộn (run loop ở chế độ tracking) là coi như nền đang đổi ngay từ khung đầu, không chờ lượt chụp rảnh 12 Hz.
@@ -385,7 +401,7 @@ final class LiquidGlassEngine {
             tickCounter &+= 1
             var only: Int?
             if !layoutChanged && !anyDirty && rects.count > 1 && costEMA > 14 && now < activeUntil { only = tickCounter % rects.count }   // chỉ khi máy rất chậm; bình thường chụp đủ mọi vùng để kính luôn khớp nền theo thời gian thực
-            bgChanged = captureBackground(window: window, rects: rects, signature: sig, layoutChanged: layoutChanged, visible: visible, only: only)
+            bgChanged = captureBackground(window: window, rects: rects, signature: sig, layoutChanged: layoutChanged, visible: visible, only: only, force: frozen)
             if bgChanged { activeUntil = now + 0.6 }
         }
         guard !textures.isEmpty else { return }
@@ -440,8 +456,9 @@ final class LiquidGlassEngine {
         for (v, r) in items {
             v.lastRect = r
             v.dirty = false
+            v.lastDraw = now
             if v.bounds.width > 0 { v.fitScale(max(r.width / v.bounds.width, r.height / max(v.bounds.height, 1))) }
-            guard let drawable = v.metalLayer.nextDrawable() else { v.dirty = true; continue }
+            guard let drawable = v.metalLayer.nextDrawable() else { v.dirty = true; v.lastDraw = 0; continue }
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = drawable.texture
             pass.colorAttachments[0].loadAction = .clear
@@ -514,7 +531,7 @@ final class LiquidGlassEngine {
     // MARK: Chụp nền
 
     /// Trả về true nếu ảnh nền đã đổi (cần tạo lại mip và vẽ lại).
-    private func captureBackground(window: UIWindow, rects: [CGRect], signature sig: [Int], layoutChanged: Bool, visible: [LiquidGlassView], only: Int? = nil) -> Bool {
+    private func captureBackground(window: UIWindow, rects: [CGRect], signature sig: [Int], layoutChanged: Bool, visible: [LiquidGlassView], only: Int? = nil, force: Bool = false) -> Bool {
         let start = CACurrentMediaTime()
         // Xếp các vùng chồng dọc trong atlas.
         var laid: [Region] = []
@@ -563,10 +580,10 @@ final class LiquidGlassEngine {
         let words = bitmap.bindMemory(to: UInt32.self, capacity: cap.w * cap.h)
         var hash: UInt64 = 1469598103934665603
         var i = 0
-        while i < count { hash = (hash ^ UInt64(words[i])) &* 1099511628211; i += 37 }
+        while i < count { hash = (hash ^ UInt64(words[i])) &* 1099511628211; i += 13 }
         let changed = hash != lastHash || layoutChanged
         lastHash = hash
-        if changed {
+        if changed || force {   // force: khối kính nghi bị kẹt ảnh cũ -> luôn nạp lại ảnh nền mới nhất (không coi là "nền đang đổi")
             texIndex = (texIndex + 1) % 2
             textures[texIndex].replace(region: MTLRegionMake2D(0, 0, cap.w, max(usedRows, 1)), mipmapLevel: 0, withBytes: bitmap, bytesPerRow: cap.w * 4)
         }

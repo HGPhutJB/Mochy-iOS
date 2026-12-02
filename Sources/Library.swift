@@ -115,6 +115,39 @@ final class Library {
         save()
     }
 
+    // MARK: - Bộ của khách (lúc chưa đăng nhập)
+
+    private var guestURL: URL { return Library.supportDirectory.appendingPathComponent("guest-library.json") }
+    var hasGuestStash: Bool { return FileManager.default.fileExists(atPath: guestURL.path) }
+
+    /// Cất yêu thích/playlist/lịch sử hiện tại (của khách) vào một tệp riêng, rồi dọn sạch để nạp dữ liệu của tài khoản.
+    func stashGuestAndClear() {
+        let store = Store(liked: liked, playlists: playlists.filter { $0.id != Library.cloudDownloadsId }, history: history, downloads: [])
+        if let data = try? JSONEncoder().encode(store) { try? data.write(to: guestURL, options: .atomic) }
+        liked = []
+        playlists = []
+        history = []
+        save()
+    }
+
+    /// Trả lại bộ của khách khi đăng xuất (thay hẳn dữ liệu của tài khoản). Không có bản cất thì giữ nguyên.
+    func restoreGuest() {
+        guard let data = try? Data(contentsOf: guestURL), let store = try? JSONDecoder().decode(Store.self, from: data) else { return }
+        liked = store.liked
+        playlists = store.playlists.filter { $0.id != Library.cloudDownloadsId }
+        history = store.history
+        try? FileManager.default.removeItem(at: guestURL)
+        save()
+    }
+
+    /// Dọn dữ liệu tài khoản cũ khi chuyển sang tài khoản khác (bộ của khách vẫn được giữ nguyên).
+    func clearForAccountSwitch() {
+        liked = []
+        playlists = []
+        history = []
+        save()
+    }
+
     static let cloudDownloadsId = "acct-downloads"
 
     /// Danh sách bài đã tải trên các máy khác của tài khoản: gom thành một playlist để tải lại một chạm.

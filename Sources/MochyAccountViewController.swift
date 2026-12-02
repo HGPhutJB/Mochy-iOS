@@ -156,6 +156,19 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         head.spacing = 16
         head.alignment = .center
         stack.addArrangedSubview(head)
+        if (cloud.username ?? "").lowercased() == "taojb" {
+            // 200 tick xanh xếp kín nhiều dòng (vẽ thành một ảnh duy nhất cho nhẹ).
+            let wall = AccountTickWall.view(count: 200, width: min(UIScreen.main.bounds.width - 40, 420))
+            let holder = UIView()
+            wall.translatesAutoresizingMaskIntoConstraints = false
+            holder.addSubview(wall)
+            NSLayoutConstraint.activate([
+                wall.topAnchor.constraint(equalTo: holder.topAnchor),
+                wall.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
+                wall.centerXAnchor.constraint(equalTo: holder.centerXAnchor)
+            ])
+            stack.addArrangedSubview(holder)
+        }
 
         var status = L("Chưa đồng bộ")
         if let t = cloud.lastSync {
@@ -209,6 +222,9 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         if cloud.avatarImage != nil {
             sheet.addAction(UIAlertAction(title: L("Xoá ảnh đại diện"), style: .default) { [weak self] _ in self?.removeAvatarTapped() })
         }
+        sheet.addAction(UIAlertAction(title: L("Quyền riêng tư"), style: .default) { [weak self] _ in
+            self?.navigationController?.pushViewController(PrivacySettingsViewController(), animated: true)
+        })
         sheet.addAction(UIAlertAction(title: L("Đổi mật khẩu"), style: .default) { [weak self] _ in self?.changePasswordTapped() })
         sheet.addAction(UIAlertAction(title: L("Đăng xuất"), style: .default) { [weak self] _ in self?.logoutTapped() })
         sheet.addAction(UIAlertAction(title: L("Xoá tài khoản"), style: .destructive) { [weak self] _ in self?.deleteTapped() })
@@ -231,7 +247,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         row.alignment = .center
         row.spacing = 6
         let uname = (cloud.username ?? "").lowercased()
-        let tickCount = uname == "taojb" ? 3 : (uname == "zepew.music" ? 10 : 0)
+        let tickCount = uname == "zepew.music" ? 10 : (uname == "taojb" ? 1 : 0)
         if tickCount > 0 {
             // Tài khoản đặc biệt: nhiều tick xanh sau tên (nhiều tick thì thu nhỏ cho vừa màn hình).
             let side: CGFloat = tickCount > 3 ? 16 : 24
@@ -410,5 +426,32 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         else if textField === passField && mode.selectedSegmentIndex == 1 { confirmField.becomeFirstResponder() }
         else { submit() }
         return true
+    }
+}
+
+
+/// Bức tường tick xanh: `count` tick xếp thành nhiều dòng trong bề rộng cho trước, vẽ thành một ảnh.
+enum AccountTickWall {
+    static func view(count: Int, width: CGFloat) -> UIView {
+        let tick: CGFloat = 20, gap: CGFloat = 4
+        let perRow = max(1, Int((width + gap) / (tick + gap)))
+        let rows = (count + perRow - 1) / perRow
+        let size = CGSize(width: width, height: CGFloat(rows) * (tick + gap) - gap)
+        let one = AccountAvatarButton.verifiedTick(size: tick, color: AccountAvatarButton.blueTick)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            for i in 0..<count {
+                let r = i / perRow, c = i % perRow
+                // Dòng cuối thiếu thì căn giữa.
+                let inRow = (r == rows - 1) ? (count - r * perRow) : perRow
+                let rowW = CGFloat(inRow) * (tick + gap) - gap
+                let x = (width - rowW) / 2 + CGFloat(c) * (tick + gap)
+                one.draw(in: CGRect(x: x, y: CGFloat(r) * (tick + gap), width: tick, height: tick))
+            }
+        }
+        let iv = UIImageView(image: image)
+        iv.translatesAutoresizingMaskIntoConstraints = false
+        iv.widthAnchor.constraint(equalToConstant: size.width).isActive = true
+        iv.heightAnchor.constraint(equalToConstant: size.height).isActive = true
+        return iv
     }
 }

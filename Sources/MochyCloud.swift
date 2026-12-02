@@ -50,7 +50,7 @@ final class MochyCloud {
 
     // MARK: - Mạng
 
-    fileprivate func request(_ path: String, method: String, body: [String: Any]?, auth: Bool,
+    func request(_ path: String, method: String, body: [String: Any]?, auth: Bool,
                          completion: @escaping (Int, [String: Any]?) -> Void) {
         guard isConfigured, let url = URL(string: CloudConfig.baseURL + path) else {
             completion(0, ["error": L("Máy chủ tài khoản chưa được cấu hình.")])
@@ -83,11 +83,18 @@ final class MochyCloud {
                 completion((json?["error"] as? String) ?? Lf("Không thực hiện được (mã %@).", status))
                 return
             }
+            // Tách dữ liệu: khách cất riêng vào máy; tài khoản (mới hay đổi) thay hẳn bằng dữ liệu của nó, không đẩy playlist khách lên.
+            if !self.isLoggedIn {
+                Library.shared.stashGuestAndClear()
+            } else if (self.username ?? "").lowercased() != name.lowercased() {
+                Library.shared.clearForAccountSwitch()
+            }
             Keychain.set(token, for: "mochy.token")
             Keychain.set(name, for: "mochy.user")
             self.version = 0
             self.lastHash = nil
             self.lastError = nil
+            CloudSocial.shared.reset()
             NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
             completion(nil)
             self.syncNow(firstAfterLogin: true)
@@ -107,6 +114,9 @@ final class MochyCloud {
         lastSync = nil
         try? FileManager.default.removeItem(at: avatarFile)
         cachedAvatar = nil
+        pushWork?.cancel()
+        CloudSocial.shared.reset()
+        Library.shared.restoreGuest()
         UserDefaults.standard.removeObject(forKey: "cloud.badges")
         UserDefaults.standard.removeObject(forKey: "cloud.lastSync")
         NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
@@ -348,6 +358,7 @@ final class MochyCloud {
         }
         if expired { clearSession() }
         NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
+        if error == nil { CloudSocial.shared.afterSync() }
         completion?(error == nil)
         if pending {
             pending = false

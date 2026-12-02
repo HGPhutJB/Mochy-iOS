@@ -6,6 +6,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         case recents
         case suggestions
         case results
+        case accounts
     }
 
     private let searchBar = UISearchBar()
@@ -17,6 +18,11 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var searchToken = 0
     private var suggestions: [String] = []
     private var suggestToken = 0
+    private let scope = UISegmentedControl(items: [L("Nhạc"), L("Tài khoản")])
+    private let headerBox = UIView()
+    private var users: [CloudUser] = []
+    private var accountToken = 0
+    private var accountsScope: Bool { return scope.selectedSegmentIndex == 1 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -29,7 +35,16 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         searchBar.returnKeyType = .search
         searchBar.delegate = self
         searchBar.frame = CGRect(x: 0, y: 0, width: 320, height: 56)
+        searchBar.autoresizingMask = [.flexibleWidth]
         Theme.style(searchBar: searchBar)
+        scope.selectedSegmentIndex = 0
+        scope.frame = CGRect(x: 16, y: 58, width: 288, height: 32)
+        scope.autoresizingMask = [.flexibleWidth]
+        scope.tintColor = Theme.accent
+        scope.addTarget(self, action: #selector(scopeChanged), for: .valueChanged)
+        headerBox.frame = CGRect(x: 0, y: 0, width: 320, height: 98)
+        headerBox.addSubview(searchBar)
+        headerBox.addSubview(scope)
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background
@@ -37,9 +52,10 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         tableView.delegate = self
         tableView.register(SongCell.self, forCellReuseIdentifier: SongCell.reuseId)
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "recent")
+        tableView.register(AccountResultCell.self, forCellReuseIdentifier: AccountResultCell.reuseId)
         tableView.separatorColor = Theme.separator
         tableView.keyboardDismissMode = .onDrag
-        tableView.tableHeaderView = searchBar
+        tableView.tableHeaderView = headerBox
         tableView.tableFooterView = UIView()
         tableView.estimatedSectionHeaderHeight = 0
         tableView.estimatedSectionFooterHeight = 0
@@ -78,6 +94,55 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         if mode == .results { tableView.reloadData() }
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if abs(headerBox.frame.width - tableView.bounds.width) > 0.5 {
+            headerBox.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 98)
+            tableView.tableHeaderView = headerBox
+        }
+    }
+
+    @objc private func scopeChanged() {
+        searchToken += 1
+        suggestToken += 1
+        accountToken += 1
+        spinner.stopAnimating()
+        let text = (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if accountsScope {
+            searchBar.placeholder = L("Tên tài khoản")
+            showAccountsIdle()
+            if !text.isEmpty { runAccountSearch(text) }
+        } else {
+            searchBar.placeholder = L("Bài hát, nghệ sĩ")
+            users = []
+            showRecents()
+        }
+    }
+
+    private func showAccountsIdle() {
+        mode = .accounts
+        users = []
+        messageLabel.text = MochyCloud.shared.isLoggedIn ? L("Nhập tên tài khoản để tìm. Chỉ thấy người đã bật hiển thị hồ sơ.")
+                                                         : L("Hãy đăng nhập tài khoản Mochy để tìm tài khoản.")
+        tableView.reloadData()
+    }
+
+    private func runAccountSearch(_ query: String) {
+        guard MochyCloud.shared.isLoggedIn else { showAccountsIdle(); return }
+        accountToken += 1
+        let token = accountToken
+        mode = .accounts
+        messageLabel.text = nil
+        spinner.startAnimating()
+        CloudSocial.shared.searchUsers(query) { [weak self] found, error in
+            guard let self = self, token == self.accountToken, self.accountsScope else { return }
+            self.spinner.stopAnimating()
+            self.users = found ?? []
+            self.messageLabel.text = error ?? (self.users.isEmpty ? Lf("Không tìm thấy tài khoản \"%@\".", query) : nil)
+            self.tableView.reloadData()
+        }
+    }
+
     private func showRecents() {
         mode = .recents
         songs = []
@@ -90,12 +155,23 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
         searchBar.resignFirstResponder()
         let query = (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if accountsScope { runAccountSearch(query); return }
         runSearch(query)
     }
 
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
         let text = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         suggestToken += 1
+        if accountsScope {
+            accountToken += 1
+            if text.isEmpty { spinner.stopAnimating(); showAccountsIdle(); return }
+            let token = accountToken
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let self = self, token == self.accountToken, self.accountsScope else { return }
+                self.runAccountSearch(text)
+            }
+            return
+        }
         if text.isEmpty {
             searchToken += 1
             spinner.stopAnimating()
@@ -155,16 +231,22 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch mode {
         case .results: return songs.count
+        case .accounts: return users.count
         case .suggestions: return suggestions.count
         case .recents: return AppSettings.recentSearches.count
         }
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return mode == .results ? 66 : 48
+        return mode == .results ? 66 : (mode == .accounts ? 60 : 48)
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if mode == .accounts {
+            let cell = tableView.dequeueReusableCell(withIdentifier: AccountResultCell.reuseId, for: indexPath) as! AccountResultCell
+            cell.configure(users[indexPath.row])
+            return cell
+        }
         if mode == .suggestions {
             let cell = tableView.dequeueReusableCell(withIdentifier: "recent", for: indexPath)
             Theme.style(cell: cell, grouped: false)
@@ -239,6 +321,11 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        if mode == .accounts {
+            searchBar.resignFirstResponder()
+            navigationController?.pushViewController(PublicProfileViewController(username: users[indexPath.row].username), animated: true)
+            return
+        }
         if mode == .suggestions {
             let query = suggestions[indexPath.row]
             searchBar.text = query

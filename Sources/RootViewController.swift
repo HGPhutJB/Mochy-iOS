@@ -268,7 +268,7 @@ final class RootViewController: UIViewController {
             controllers[index].popToRootViewController(animated: true)
             return
         }
-        LiquidGlassEngine.shared.wake()
+        LiquidGlassEngine.shared.invalidate()
         let old = controllers[selectedIndex]
         let new = controllers[index]
         selectedIndex = index
@@ -308,6 +308,11 @@ final class RootViewController: UIViewController {
 
     /// Đưa các tab về trạng thái chuẩn: chỉ tab đang chọn hiện (rõ nét, đúng chỗ), các tab khác gỡ khỏi màn hình.
     private func settleTabs() {
+        defer {
+            // Các tab cũ vừa được gỡ khỏi màn hình: bỏ ảnh nền kính cũ (thanh tab từng hiện lại ảnh của tab trước).
+            LiquidGlassEngine.shared.invalidate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { LiquidGlassEngine.shared.invalidate() }
+        }
         for (i, nav) in controllers.enumerated() {
             if i == selectedIndex {
                 nav.view.layer.removeAllAnimations()
