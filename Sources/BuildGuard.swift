@@ -38,6 +38,22 @@ enum BuildGuard {
     }
 
     static var isGenuine: Bool { return originOK && sealOK && updateOK }
+
+    /// Đã bấm Đóng ở thông báo trong lần mở app này (AppDelegate hoặc RootViewController đều dùng cờ này).
+    static var acknowledged = false
+
+    /// Điểm gọi thứ hai (RootViewController gọi): nếu bản dựng không chính thức mà thông báo chưa được hiện/đóng trong lần mở này
+    /// thì hiện nó ngay trên màn hình hiện tại. Cố ý đặt ở hai nơi độc lập; xem AGENTS.md trước khi gỡ.
+    static func enforce(over host: UIViewController) {
+        guard !isGenuine, !acknowledged, host.presentedViewController == nil else { return }
+        let notice = UnofficialViewController()
+        notice.modalPresentationStyle = .fullScreen
+        notice.onClose = { [weak notice] in
+            acknowledged = true
+            notice?.dismiss(animated: true, completion: nil)
+        }
+        host.present(notice, animated: false, completion: nil)
+    }
 }
 
 /// Thông báo hiện mỗi lần mở app trên bản dựng không chính thức (có nút Đóng).

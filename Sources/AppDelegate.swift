@@ -22,6 +22,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             let notice = UnofficialViewController()
             notice.onClose = { [weak self, weak window] in
                 guard let self = self, let window = window else { return }
+                BuildGuard.acknowledged = true
                 self.launchApp(in: window)
             }
             window.rootViewController = notice

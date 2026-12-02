@@ -146,6 +146,7 @@ final class RootViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         setNeedsStatusBarAppearanceUpdate()
         super.viewDidAppear(animated)
+        BuildGuard.enforce(over: self)   // điểm kiểm tra thứ hai của BuildGuard, đừng gỡ (xem AGENTS.md)
         tabBar.adaptToBackdrop()
         adaptTimer?.invalidate()
         adaptTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
