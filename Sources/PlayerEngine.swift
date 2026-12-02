@@ -61,6 +61,24 @@ final class PlayerEngine: NSObject {
                            name: AVAudioSession.interruptionNotification, object: nil)
         center.addObserver(self, selector: #selector(handleRouteChange(_:)),
                            name: AVAudioSession.routeChangeNotification, object: nil)
+        // Giữ phiên nghe nhạc + thẻ "Đang phát" (Control Center / màn hình khoá) luôn đúng khi app ra nền, quay lại hoặc hệ thống reset dịch vụ âm thanh.
+        center.addObserver(self, selector: #selector(reassertNowPlaying), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(reassertNowPlaying), name: UIApplication.willEnterForegroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(reassertNowPlaying), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(mediaServicesReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        UIApplication.shared.beginReceivingRemoteControlEvents()
+    }
+
+    @objc private func reassertNowPlaying() {
+        guard currentSong != nil else { return }
+        if isPlaying { try? AVAudioSession.sharedInstance().setActive(true) }
+        updateNowPlayingInfo()
+    }
+
+    @objc private func mediaServicesReset() {
+        configureAudioSession()
+        configureRemoteCommands()
+        reassertNowPlaying()
     }
 
     // MARK: - Điều khiển
@@ -756,29 +774,24 @@ final class PlayerEngine: NSObject {
         try? session.setActive(true)
     }
 
+    private var remoteTargets: [(MPRemoteCommand, Any)] = []
+
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
-        center.playCommand.addTarget { [weak self] _ in
-            self?.resume()
-            return .success
+        // Gỡ đích cũ (khi cấu hình lại sau reset) rồi bật rõ ràng từng lệnh: thẻ Đang phát chỉ hiện đủ nút khi lệnh được bật.
+        for (command, token) in remoteTargets { command.removeTarget(token) }
+        remoteTargets.removeAll()
+        for c in [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand, center.nextTrackCommand,
+                  center.previousTrackCommand, center.changePlaybackPositionCommand] { c.isEnabled = true }
+        func hook(_ command: MPRemoteCommand, _ handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus) {
+            remoteTargets.append((command, command.addTarget(handler: handler)))
         }
-        center.pauseCommand.addTarget { [weak self] _ in
-            self?.pause()
-            return .success
-        }
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            self?.togglePlayPause()
-            return .success
-        }
-        center.nextTrackCommand.addTarget { [weak self] _ in
-            self?.next()
-            return .success
-        }
-        center.previousTrackCommand.addTarget { [weak self] _ in
-            self?.previous()
-            return .success
-        }
-        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+        hook(center.playCommand) { [weak self] _ in self?.resume(); return .success }
+        hook(center.pauseCommand) { [weak self] _ in self?.pause(); return .success }
+        hook(center.togglePlayPauseCommand) { [weak self] _ in self?.togglePlayPause(); return .success }
+        hook(center.nextTrackCommand) { [weak self] _ in self?.next(); return .success }
+        hook(center.previousTrackCommand) { [weak self] _ in self?.previous(); return .success }
+        hook(center.changePlaybackPositionCommand) { [weak self] event in
             if let positionEvent = event as? MPChangePlaybackPositionCommandEvent {
                 self?.seek(to: positionEvent.positionTime)
             }
@@ -795,7 +808,10 @@ final class PlayerEngine: NSObject {
             MPMediaItemPropertyTitle: song.title,
             MPMediaItemPropertyArtist: song.artist,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyIsLiveStream: false
         ]
         if duration > 0 {
             info[MPMediaItemPropertyPlaybackDuration] = duration
@@ -804,6 +820,7 @@ final class PlayerEngine: NSObject {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        if #available(iOS 13.0, *) { MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused }
     }
 
     @objc private func handleInterruption(_ notification: Notification) {

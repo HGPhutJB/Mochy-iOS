@@ -651,6 +651,7 @@ final class VideoBackdrop {
 /// Nút điều khiển kiểu bộ phát của iOS: chạm thì icon thu nhẹ rồi nảy lại (không có vòng sáng),
 /// đổi icon phát/tạm dừng có chuyển cảnh co-phóng, tua có icon trượt theo hướng.
 final class ControlButton: UIButton {
+    private var animatedKey: String?
     private var startPoint = CGPoint.zero
     private var glassBackdrop: GlassBackdrop?
 
@@ -700,9 +701,16 @@ final class ControlButton: UIButton {
 
     /// Đổi icon phát ↔ tạm dừng theo video iOS: icon cũ co về ~0.4 và mờ đi rất nhanh (~2 khung),
     /// icon mới phóng từ ~0.3 lên đầy đủ (hơi vượt rồi về) trong ~0.35s, mờ dần hiện.
-    func setImageAnimated(_ image: UIImage) {
-        if currentImage === image { return }
-        guard window != nil, let iv = imageView else { setImage(image, for: .normal); return }
+    /// `key` nhận diện trạng thái ("play"/"pause"): cùng trạng thái thì chỉ cập nhật ảnh, KHÔNG chạy lại animation
+    /// (icon được vẽ lại mỗi lần nên so sánh ảnh không dùng được; trước đây bấm Lặp lại là nút ⏸ mờ rồi nhảy).
+    func setImageAnimated(_ image: UIImage, key: String) {
+        if animatedKey == key {
+            if currentImage !== image { setImage(image, for: .normal) }
+            return
+        }
+        let first = animatedKey == nil
+        animatedKey = key
+        guard !first, window != nil, let iv = imageView else { setImage(image, for: .normal); return }
         let old = iv.snapshotView(afterScreenUpdates: false)
         setImage(image, for: .normal)
         layoutIfNeeded()

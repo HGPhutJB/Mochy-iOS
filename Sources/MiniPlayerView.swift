@@ -275,7 +275,7 @@ final class MiniPlayerView: UIView {
         titleLabel.text = song.title
         artistLabel.text = engine.isLoading ? L("Đang tải…") : song.artist
         let icon = engine.isPlaying ? Icons.pause(26) : Icons.play(26)
-        playButton.setImageAnimated(icon)
+        playButton.setImageAnimated(icon, key: engine.isPlaying ? "pause" : "play")
         if shownVideoId != song.videoId {
             shownVideoId = song.videoId
             art.image = nil

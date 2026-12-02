@@ -76,6 +76,10 @@ final class PlaylistOrbitView: UIView {
     private var bubbles: [OrbitBubble] = []
     private var signature = ""
     private var floating = false
+    private var wantsFloat = false
+    private var entering = false
+    private var hasAppeared = false
+    private var entered = false
     var onPick: ((Int) -> Void)?
 
     init(cover: UIImageView) {
@@ -109,7 +113,46 @@ final class PlaylistOrbitView: UIView {
         }
         setNeedsLayout()
         layoutIfNeeded()
-        if floating { floating = false; startFloating() }
+        if floating { stopFloating(); wantsFloat = true }
+        if hasAppeared { entered = false; popIn() }
+    }
+
+    /// Màn hình đã hiện: các ô bật ra từ giữa (lần đầu), rồi mới bắt đầu trôi nhẹ.
+    func didAppear() {
+        hasAppeared = true
+        if !entered && !bubbles.isEmpty { popIn() } else { startFloating() }
+    }
+
+    /// Các ô ảnh bìa nhỏ bật ra từ chính giữa (sau ảnh playlist): bay từ tâm ra vị trí, nảy lò xo, lần lượt từng ô.
+    private func popIn() {
+        guard !entered, !bubbles.isEmpty, window != nil else { return }
+        entered = true
+        guard !UIAccessibility.isReduceMotionEnabled else { startFloating(); return }
+        entering = true
+        floating = false
+        for b in bubbles { b.layer.removeAllAnimations() }
+        layoutIfNeeded()
+        let centre = CGPoint(x: bounds.midX, y: bounds.midY)
+        for b in bubbles {
+            b.transform = CGAffineTransform(translationX: centre.x - b.center.x, y: centre.y - b.center.y).scaledBy(x: 0.15, y: 0.15)
+            b.alpha = 0
+        }
+        centerWrap.transform = CGAffineTransform(scaleX: 0.86, y: 0.86)
+        UIView.animate(withDuration: 0.7, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0.6,
+                       options: [.allowUserInteraction], animations: { self.centerWrap.transform = .identity }, completion: nil)
+        let step = 0.075
+        for (i, b) in bubbles.enumerated() {
+            let delay = 0.08 + step * Double(i)
+            UIView.animate(withDuration: 0.22, delay: delay, options: [.curveEaseOut, .allowUserInteraction], animations: { b.alpha = 1 }, completion: nil)
+            UIView.animate(withDuration: 0.95, delay: delay, usingSpringWithDamping: 0.58, initialSpringVelocity: 0.9,
+                           options: [.allowUserInteraction], animations: { b.transform = .identity }, completion: nil)
+        }
+        let total = 0.08 + step * Double(bubbles.count) + 0.95
+        DispatchQueue.main.asyncAfter(deadline: .now() + total) { [weak self] in
+            guard let self = self else { return }
+            self.entering = false
+            if self.wantsFloat || self.hasAppeared { self.startFloating() }
+        }
     }
 
     @objc private func picked(_ sender: OrbitBubble) {
@@ -141,7 +184,8 @@ final class PlaylistOrbitView: UIView {
     // MARK: Trôi nhẹ
 
     func startFloating() {
-        guard !floating, !UIAccessibility.isReduceMotionEnabled else { return }
+        wantsFloat = true
+        guard !floating, !entering, !UIAccessibility.isReduceMotionEnabled else { return }
         floating = true
         for (i, b) in bubbles.enumerated() {
             let dy = CABasicAnimation(keyPath: "transform.translation.y")
@@ -165,6 +209,7 @@ final class PlaylistOrbitView: UIView {
 
     func stopFloating() {
         floating = false
+        wantsFloat = false
         for b in bubbles {
             b.layer.removeAnimation(forKey: "orbit.y")
             b.layer.removeAnimation(forKey: "orbit.x")

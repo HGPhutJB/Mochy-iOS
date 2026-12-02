@@ -213,7 +213,7 @@ final class LandscapeStage: UIView {
     }
 
     func setPlaying(_ playing: Bool) {
-        playBtn.setImageAnimated(playing ? Icons.pause(52) : Icons.play(52))
+        playBtn.setImageAnimated(playing ? Icons.pause(52) : Icons.play(52), key: playing ? "pause" : "play")
         // Như video iOS: tạm dừng thì bìa co lại và tối đi, phát thì nở ra có nảy nhẹ.
         let t = playing ? CGAffineTransform.identity : CGAffineTransform(scaleX: 0.84, y: 0.84)
         UIView.animate(withDuration: 0.55, delay: 0, usingSpringWithDamping: playing ? 0.6 : 0.85, initialSpringVelocity: 0.5,

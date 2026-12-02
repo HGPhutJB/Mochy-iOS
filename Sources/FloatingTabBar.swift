@@ -151,11 +151,11 @@ final class FloatingTabBar: UIView {
     private var lensLifted = false
     private var lensFill: UIColor = UIColor(white: 0.02, alpha: 0.42)
 
-    @objc private func touchEnded() { if !dragging { setLensLifted(false) } }
+    @objc private func touchEnded() { if !dragging { setLensLifted(false); lensPhysics(scale: 1) } }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard window != nil else { return }
+        guard window != nil else { stopPhysics(); return }
         if !liquidObserved {
             liquidObserved = true
             NotificationCenter.default.addObserver(self, selector: #selector(refreshLiquid), name: .liquidGlassChanged, object: nil)
@@ -281,7 +281,11 @@ final class FloatingTabBar: UIView {
         if !dragging {
             let size = lensSize()
             lens.bounds = CGRect(origin: .zero, size: size)
-            lens.center = CGPoint(x: collapsed ? bounds.midX : itemFrame(selectedIndex).midX, y: bounds.midY)
+            if physLink == nil {
+                lens.center = CGPoint(x: collapsed ? bounds.midX : itemFrame(selectedIndex).midX, y: bounds.midY)
+            } else {
+                tx = collapsed ? bounds.midX : itemFrame(selectedIndex).midX
+            }
             lens.alpha = collapsed ? 0 : 1
             layoutLensLayers()
         }
@@ -384,6 +388,8 @@ final class FloatingTabBar: UIView {
             UIView.performWithoutAnimation { l.alpha = 0 }
         }
         lensLifted = false
+        stopPhysics()
+        ps = 1; ts = 1; pvs = 0
         UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
             self.lens.transform = .identity
             self.lens.backgroundColor = self.lensFill
@@ -421,29 +427,72 @@ final class FloatingTabBar: UIView {
             if changed { bounce(buttons[index]) }
             UIView.animate(withDuration: 0.3) { self.updateTints() }
         } else {
+            stopPhysics()
             lens.center = target
             updateTints()
         }
     }
 
-    /// Thấu kính trượt bằng lò xo; giữa chừng bị kéo dãn theo chiều ngang, tới nơi thì co lại và nảy.
+    /// Thấu kính trượt bằng lò xo vật lý: kéo dãn theo tốc độ, tới nơi thì nảy qua lại rồi mới đứng yên (kiểu giọt nước của iOS 26).
     private func moveLens(to point: CGPoint, stretch: Bool) {
-        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.6,
-                       options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.lens.center = point
-        }, completion: nil)
-        guard stretch else { return }
-        UIView.animateKeyframes(withDuration: 0.42, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.3) {
-                self.lens.transform = CGAffineTransform(scaleX: 1.38, y: 0.86)
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.3) {
-                self.lens.transform = CGAffineTransform(scaleX: 0.94, y: 1.1)
-            }
-            UIView.addKeyframe(withRelativeStartTime: 0.6, relativeDuration: 0.4) {
-                self.lens.transform = .identity
-            }
-        }, completion: nil)
+        lensPhysics(toX: point.x, scale: 1)
+    }
+
+    // MARK: - Vật lý thấu kính (lò xo ngang + lò xo phóng to)
+
+    private var physLink: CADisplayLink?
+    private var px: CGFloat = 0, pv: CGFloat = 0, tx: CGFloat = 0
+    private var ps: CGFloat = 1, pvs: CGFloat = 0, ts: CGFloat = 1
+
+    /// Đặt đích mới cho thấu kính (vị trí ngang và/hoặc độ phóng), bắt đầu mô phỏng nếu chưa chạy.
+    private func lensPhysics(toX x: CGFloat? = nil, scale: CGFloat? = nil) {
+        if physLink == nil { px = lens.center.x; pv = 0; pvs = 0; tx = px }
+        if let x = x { tx = x }
+        if let sc = scale { ts = sc }
+        if physLink == nil {
+            let l = CADisplayLink(target: self, selector: #selector(physTick(_:)))
+            l.add(to: .main, forMode: .common)
+            physLink = l
+        }
+    }
+
+    private func stopPhysics() {
+        physLink?.invalidate()
+        physLink = nil
+        pv = 0
+    }
+
+    @objc private func physTick(_ l: CADisplayLink) {
+        guard window != nil, !collapsed else { stopPhysics(); return }
+        var dt = CGFloat(l.targetTimestamp - l.timestamp)
+        if dt <= 0 || dt > 0.05 { dt = 1.0 / 60 }
+        let steps = max(1, Int(ceil(dt / (1.0 / 240))))
+        let h = dt / CGFloat(steps)
+        // Đang kéo: bám ngón tay chặt hơn nhưng vẫn nảy; thả ra thì lò xo mềm hơn để lắc rõ.
+        let kx: CGFloat = dragging ? 520 : 380, cx: CGFloat = dragging ? 23 : 17
+        for _ in 0..<steps {
+            pv += (kx * (tx - px) - cx * pv) * h
+            px += pv * h
+            pvs += (300 * (ts - ps) - 15 * pvs) * h
+            ps += pvs * h
+        }
+        // Đầu thanh chặn lại: lố quá thì biến thành bóp méo chứ không đẩy thấu kính ra khỏi thanh.
+        let minX = itemFrame(0).midX - 10, maxX = itemFrame(buttons.count - 1).midX + 10
+        if px < minX { px = minX; if pv < 0 { pv = 0 } }
+        if px > maxX { px = maxX; if pv > 0 { pv = 0 } }
+        let settled = abs(tx - px) < 0.12 && abs(pv) < 3 && abs(ts - ps) < 0.002 && abs(pvs) < 0.05
+        if settled { px = tx; ps = ts; pv = 0; pvs = 0 }
+        applyLensShape()
+        if settled { stopPhysics() }
+    }
+
+    private func applyLensShape() {
+        let speed = abs(pv)
+        let sx = 1 + min(0.30, speed / 2600)      // nhanh thì dãn ngang
+        let sy = 1 - min(0.13, speed / 5600)      // và dẹt xuống một chút (giữ thể tích)
+        let baseX = ps, baseY = 1 + (ps - 1) * 0.83
+        lens.transform = CGAffineTransform(scaleX: baseX * sx, y: baseY * sy)
+        lens.center = CGPoint(x: px, y: bounds.midY)
     }
 
     /// Icon đứng yên một chỗ; chỉ viên chọn trượt.
@@ -452,10 +501,7 @@ final class FloatingTabBar: UIView {
     @objc private func touchDown(_ sender: UIButton) {
         guard !collapsed else { return }
         // Chạm xuống: thấu kính phồng lên như giọt nước dưới ngón tay.
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
-                       options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.lens.transform = CGAffineTransform(scaleX: 1.55, y: 1.46)
-        }, completion: nil)
+        lensPhysics(scale: 1.55)
         setLensLifted(true)
     }
 
@@ -467,8 +513,7 @@ final class FloatingTabBar: UIView {
             return
         }
         if sender.tag == selectedIndex {
-            UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.5, initialSpringVelocity: 6,
-                           options: [.allowUserInteraction, .beginFromCurrentState], animations: { self.lens.transform = .identity }, completion: nil)
+            lensPhysics(scale: 1)
             bounce(sender)
         }
         onSelect?(sender.tag)
@@ -487,13 +532,9 @@ final class FloatingTabBar: UIView {
         case .began:
             dragging = true
             setLensLifted(true)
-            UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 3,
-                           options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-                self.lens.transform = CGAffineTransform(scaleX: 1.6, y: 1.5)
-                self.lens.center = CGPoint(x: x, y: self.bounds.midY)
-            }, completion: nil)
+            lensPhysics(toX: x, scale: 1.6)
         case .changed:
-            lens.center = CGPoint(x: x, y: bounds.midY)
+            lensPhysics(toX: x, scale: 1.6)
             let width = bounds.width / CGFloat(buttons.count)
             let hover = min(buttons.count - 1, max(0, Int(x / width)))
             for (i, b) in buttons.enumerated() {
@@ -508,11 +549,7 @@ final class FloatingTabBar: UIView {
             let index = min(buttons.count - 1, max(0, Int(x / width)))
             let changed = index != selectedIndex
             if changed { Haptics.tap() }
-            UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.62, initialSpringVelocity: 0.5,
-                           options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-                self.lens.transform = .identity
-                self.lens.center = CGPoint(x: self.itemFrame(index).midX, y: self.bounds.midY)
-            }, completion: nil)
+            lensPhysics(toX: itemFrame(index).midX, scale: 1)
             if changed { bounce(buttons[index]) }
             selectedIndex = index
             updateTints()

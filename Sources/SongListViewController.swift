@@ -256,7 +256,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        orbit.startFloating()
+        orbit.didAppear()
     }
 
     override func viewWillDisappear(_ animated: Bool) {

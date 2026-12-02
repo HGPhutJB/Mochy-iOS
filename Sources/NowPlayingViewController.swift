@@ -842,7 +842,8 @@ final class NowPlayingViewController: UIViewController {
             applyTone(from: image)
         }
 
-        playButton.setImageAnimated(engine.isPlaying || engine.isLoading ? Icons.pause(64) : Icons.play(64))
+        let showsPause = engine.isPlaying || engine.isLoading
+        playButton.setImageAnimated(showsPause ? Icons.pause(64) : Icons.play(64), key: showsPause ? "pause" : "play")
         shuffleButton.tintColor = engine.shuffleOn ? NowPlayingViewController.green : iconColor.withAlphaComponent(0.7)
         shuffleDot.alpha = engine.shuffleOn && mode != .immersive ? 1 : 0
         switch engine.repeatMode {
