@@ -36,6 +36,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Integrity check (credits and BuildGuard must stay)
+        run: sh tools/check_integrity.sh
+
       - name: Toolchain info
         run: |
           xcodebuild -version
