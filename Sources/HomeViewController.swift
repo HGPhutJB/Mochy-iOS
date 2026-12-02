@@ -219,16 +219,113 @@ final class HeroView: UIView {
     }
 }
 
-/// Tab "Trang chủ": thẻ gợi ý hôm nay, nghe gần đây, nhạc mới, bảng xếp hạng, "Vì bạn nghe …".
+
+/// Một ô trong lưới truy cập nhanh (ảnh vuông bên trái + tên), như Trang chủ Spotify.
+final class QuickCell: UIControl {
+    private let art = UIImageView()
+    private let label = UILabel()
+    private var representedURL: URL?
+    var action: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = Theme.card
+        layer.cornerRadius = 8
+        clipsToBounds = true
+        art.contentMode = .scaleAspectFill
+        art.clipsToBounds = true
+        art.backgroundColor = Theme.placeholder
+        addSubview(art)
+        label.font = Theme.bold(14)
+        label.textColor = Theme.primaryText
+        label.numberOfLines = 2
+        addSubview(label)
+        addTarget(self, action: #selector(tapped), for: .touchUpInside)
+    }
+
+    required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func tapped() { Haptics.tap(); action?() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        art.frame = CGRect(x: 0, y: 0, width: bounds.height, height: bounds.height)
+        let x = bounds.height + 10
+        label.frame = CGRect(x: x, y: 0, width: max(bounds.width - x - 8, 10), height: bounds.height)
+    }
+
+    func configure(_ item: HomeViewController.QuickItem) {
+        label.text = item.title
+        representedURL = item.url
+        art.image = item.image
+        if item.image == nil, let url = item.url {
+            ImageLoader.shared.load(url) { [weak self] image in
+                guard let self = self, self.representedURL == url else { return }
+                self.art.image = image
+            }
+        }
+        action = item.action
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            let pressed = isHighlighted
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                self.transform = pressed ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
+                self.alpha = pressed ? 0.85 : 1
+            }, completion: nil)
+        }
+    }
+}
+
+/// Tab "Trang chủ" kiểu Spotify: lời chào, chip lọc, lưới truy cập nhanh, thẻ nổi bật, các kệ cuộn ngang. Gợi ý chỉ từ Spotify.
 final class HomeViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    struct QuickItem {
+        let title: String
+        let url: URL?
+        let image: UIImage?
+        let action: () -> Void
+    }
+
+    private enum Filter: Int, CaseIterable {
+        case all, vn, global, new
+        var title: String {
+            switch self {
+            case .all: return L("Tất cả")
+            case .vn: return L("Việt Nam")
+            case .global: return L("Quốc tế")
+            case .new: return L("Mới")
+            }
+        }
+        var tag: String? {
+            switch self {
+            case .all: return nil
+            case .vn: return "vn"
+            case .global: return "global"
+            case .new: return "new"
+            }
+        }
+    }
+
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private let headerContainer = UIView()
+    private let greeting = UILabel()
+    private let chipScroll = UIScrollView()
+    private var chipButtons: [UIButton] = []
+    private let grid = UIView()
+    private var quickCells: [QuickCell] = []
+    private let connectCard = UIView()
+    private let connectLabel = UILabel()
+    private let connectButton = GlassPillButton(frame: .zero)
     private let hero = HeroView()
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private var shelves: [Shelf] = []
     private var heroSong: Song?
+    private var quickItems: [QuickItem] = []
+    private var filter: Filter = .all
     private var didAnimate = false
+    private var wasConfigured = SpotifyCanvas.isConfigured
 
     @objc private func openAccount() {
         let vc = MochyAccountViewController()
@@ -276,8 +373,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.refreshControl = refresh
         view.addSubview(tableView)
 
-        hero.onPlay = { [weak self] in self?.playHero() }
-        headerContainer.addSubview(hero)
+        buildHeader()
         headerContainer.frame = CGRect(x: 0, y: 0, width: 320, height: 1)
 
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -295,7 +391,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             statusLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            statusLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 24),
+            statusLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 120),
             statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 32),
             statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32),
             spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -307,28 +403,202 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         load(force: false)
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // Vừa kết nối/ngắt Spotify ở nơi khác: tải lại gợi ý theo tài khoản.
+        if wasConfigured != SpotifyCanvas.isConfigured {
+            wasConfigured = SpotifyCanvas.isConfigured
+            load(force: true)
+        }
+    }
+
+    // MARK: Phần đầu trang
+
+    private func buildHeader() {
+        greeting.font = Theme.heavy(26)
+        greeting.textColor = Theme.primaryText
+        greeting.adjustsFontSizeToFitWidth = true
+        greeting.minimumScaleFactor = 0.7
+        headerContainer.addSubview(greeting)
+
+        chipScroll.showsHorizontalScrollIndicator = false
+        chipScroll.alwaysBounceHorizontal = true
+        headerContainer.addSubview(chipScroll)
+        for f in Filter.allCases {
+            let b = UIButton(type: .custom)
+            b.tag = f.rawValue
+            b.setTitle(f.title, for: .normal)
+            b.titleLabel?.font = Theme.bold(14)
+            b.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+            b.layer.cornerRadius = 17
+            b.clipsToBounds = true
+            b.addTarget(self, action: #selector(chipTapped(_:)), for: .touchUpInside)
+            chipScroll.addSubview(b)
+            chipButtons.append(b)
+        }
+        applyChipStyle()
+
+        headerContainer.addSubview(grid)
+
+        connectCard.backgroundColor = Theme.card
+        connectCard.layer.cornerRadius = 16
+        connectLabel.font = Theme.bold(14)
+        connectLabel.textColor = Theme.primaryText
+        connectLabel.numberOfLines = 2
+        connectLabel.text = L("Kết nối Spotify để nhận gợi ý theo gu nghe của bạn")
+        connectCard.addSubview(connectLabel)
+        connectButton.setTitle(L("Kết nối"), for: .normal)
+        connectButton.setTitleColor(.white, for: .normal)
+        connectButton.titleLabel?.font = Theme.bold(14)
+        connectButton.addTarget(self, action: #selector(connectTapped), for: .touchUpInside)
+        connectCard.addSubview(connectButton)
+        headerContainer.addSubview(connectCard)
+
+        hero.onPlay = { [weak self] in self?.playHero() }
+        headerContainer.addSubview(hero)
+    }
+
+    @objc private func connectTapped() {
+        Haptics.tap()
+        AccountsSheetViewController.present(from: self)
+    }
+
+    @objc private func chipTapped(_ sender: UIButton) {
+        guard let f = Filter(rawValue: sender.tag), f != filter else { return }
+        Haptics.tap()
+        filter = f
+        applyChipStyle()
+        reload(animated: false)
+    }
+
+    private func applyChipStyle() {
+        for b in chipButtons {
+            let on = b.tag == filter.rawValue
+            b.backgroundColor = on ? Theme.accent : Theme.chip
+            b.setTitleColor(on ? .white : Theme.primaryText, for: .normal)
+        }
+    }
+
+    private func greetingText() -> String {
+        let h = Calendar.current.component(.hour, from: Date())
+        if h < 5 { return L("Chào buổi tối") }
+        if h < 12 { return L("Chào buổi sáng") }
+        if h < 18 { return L("Chào buổi chiều") }
+        return L("Chào buổi tối")
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         layoutHeader()
     }
 
+    private static let rowH: CGFloat = 56, rowGap: CGFloat = 8
+
     private func layoutHeader() {
         let width = tableView.bounds.width
         guard width > 0 else { return }
+        let pad: CGFloat = 16
+        var y: CGFloat = 4
+        greeting.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: 34)
+        y += 34 + 8
+        chipScroll.frame = CGRect(x: 0, y: y, width: width, height: 34)
+        var cx = pad
+        for b in chipButtons {
+            let w = b.sizeThatFits(CGSize(width: 200, height: 34)).width
+            b.frame = CGRect(x: cx, y: 0, width: w, height: 34)
+            cx += w + 8
+        }
+        chipScroll.contentSize = CGSize(width: cx + pad - 8, height: 34)
+        y += 34 + 14
+
+        let showGrid = !quickCells.isEmpty
+        grid.isHidden = !showGrid
+        if showGrid {
+            let rows = quickCells.count / 2
+            let gap = HomeViewController.rowGap
+            let cw = (width - pad * 2 - gap) / 2
+            grid.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: CGFloat(rows) * HomeViewController.rowH + CGFloat(rows - 1) * gap)
+            for (i, c) in quickCells.enumerated() {
+                c.frame = CGRect(x: CGFloat(i % 2) * (cw + gap), y: CGFloat(i / 2) * (HomeViewController.rowH + gap), width: cw, height: HomeViewController.rowH)
+            }
+            y += grid.frame.height + 20
+        }
+
+        let showConnect = HomeFeed.shared.needsSpotifyLogin
+        connectCard.isHidden = !showConnect
+        if showConnect {
+            connectCard.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: 72)
+            connectButton.frame = CGRect(x: connectCard.bounds.width - 12 - 96, y: 18, width: 96, height: 36)
+            connectLabel.frame = CGRect(x: 16, y: 0, width: connectCard.bounds.width - 16 - 96 - 24, height: 72)
+            y += 72 + 16
+        }
+
         let showHero = heroSong != nil
-        let height: CGFloat = showHero ? width * 0.95 + 8 : 1
-        if headerContainer.frame.size.width != width || headerContainer.frame.size.height != height {
-            headerContainer.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        hero.isHidden = !showHero
+        if showHero {
+            let h = width * 0.95
+            hero.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: h)
+            y += h + 8
+        }
+        if headerContainer.frame.size.width != width || headerContainer.frame.size.height != y {
+            headerContainer.frame = CGRect(x: 0, y: 0, width: width, height: y)
             tableView.tableHeaderView = headerContainer
         }
-        hero.isHidden = !showHero
-        hero.frame = CGRect(x: 16, y: 4, width: width - 32, height: height - 8)
     }
+
+    // MARK: Lưới truy cập nhanh
+
+    static func likedImage() -> UIImage {
+        let size = CGSize(width: 112, height: 112)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let colors = [UIColor(red: 0.27, green: 0.16, blue: 0.85, alpha: 1).cgColor, UIColor(red: 0.62, green: 0.74, blue: 0.9, alpha: 1).cgColor]
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1]) {
+                ctx.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+            }
+            let glyph = "\u{2665}\u{FE0E}" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 58, weight: .bold), .foregroundColor: UIColor.white]
+            let gs = glyph.size(withAttributes: attrs)
+            glyph.draw(at: CGPoint(x: (size.width - gs.width) / 2, y: (size.height - gs.height) / 2), withAttributes: attrs)
+        }
+    }
+
+    private func buildQuickItems() {
+        var items: [QuickItem] = []
+        let liked = Library.shared.liked
+        if !liked.isEmpty {
+            items.append(QuickItem(title: L("Bài hát đã thích"), url: nil, image: HomeViewController.likedImage(), action: { [weak self] in
+                self?.navigationController?.pushViewController(SongListViewController(source: .liked), animated: true)
+            }))
+        }
+        for pl in Library.shared.playlists.prefix(4) {
+            let id = pl.id
+            items.append(QuickItem(title: pl.name, url: pl.songs.first?.thumbnailURL, image: PlaylistCover.image(for: pl), action: { [weak self] in
+                self?.navigationController?.pushViewController(SongListViewController(source: .playlist(id)), animated: true)
+            }))
+        }
+        let recent = Library.shared.recentSongs(limit: 12)
+        for (i, song) in recent.enumerated() where items.count < 8 {
+            items.append(QuickItem(title: song.title, url: song.thumbnailURL, image: nil, action: {
+                PlayerEngine.shared.play(queue: recent, index: i)
+            }))
+        }
+        if items.count % 2 == 1 { items.removeLast() }
+        quickItems = items
+        for c in quickCells { c.removeFromSuperview() }
+        quickCells = items.map { item in
+            let c = QuickCell()
+            c.configure(item)
+            grid.addSubview(c)
+            return c
+        }
+    }
+
+    // MARK: Dữ liệu
 
     private func load(force: Bool) {
         if HomeFeed.shared.shelves.isEmpty {
             spinner.startAnimating()
-            statusLabel.text = L("Đang tìm nhạc mới cho bạn…")
+            statusLabel.text = L("Đang tìm nhạc từ Spotify…")
         }
         HomeFeed.shared.load(force: force) { [weak self] in
             guard let self = self else { return }
@@ -344,28 +614,25 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     @objc private func libraryChanged() {
-        // Cập nhật hàng "Nghe gần đây" khi lịch sử đổi, nhưng không dựng lại cả trang khi đang cuộn.
+        // Cập nhật lưới truy cập nhanh khi thư viện đổi, nhưng không dựng lại cả trang khi đang cuộn.
         if !tableView.isDragging && !tableView.isDecelerating {
             reload(animated: false)
         }
     }
 
     private func reload(animated: Bool) {
-        // Bỏ các hàng cá nhân hoá kiểu "Nghe gần đây", "Vì bạn nghe …", "Bạn đã nghe …".
-        let hidden = ["vì bạn nghe", "bạn đã nghe", "nghe gần đây", "nghe lại", "because you", "listen again", "recently"]
-        let list = HomeFeed.shared.shelves.filter { shelf in
-            let t = shelf.title.lowercased()
-            return !hidden.contains { t.contains($0) }
-        }
-        shelves = list
-        if let hero = HomeFeed.shared.heroSong() {
+        greeting.text = greetingText()
+        let all = HomeFeed.shared.shelves
+        shelves = filter.tag == nil ? all : all.filter { $0.tag == filter.tag }
+        if let hero = HomeFeed.shared.heroSong(), filter == .all {
             heroSong = hero.song
             self.hero.configure(song: hero.song, kicker: hero.kicker)
         } else {
             heroSong = nil
         }
+        buildQuickItems()
         if shelves.isEmpty {
-            statusLabel.text = HomeFeed.shared.lastError ?? (HomeFeed.shared.isLoading ? L("Đang tìm nhạc mới cho bạn…") : L("Chưa có gợi ý. Kéo xuống để tải."))
+            statusLabel.text = HomeFeed.shared.lastError ?? (HomeFeed.shared.isLoading ? L("Đang tìm nhạc từ Spotify…") : L("Chưa có gợi ý. Kéo xuống để tải."))
         } else {
             statusLabel.text = nil
         }
@@ -381,7 +648,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         guard let song = heroSong else { return }
         let pool = HomeFeed.shared.shelves.first(where: { $0.songs.contains(song) })?.songs ?? [song]
         let index = pool.firstIndex(of: song) ?? 0
-        PlayerEngine.shared.play(queue: pool, index: index)
+        HomeFeed.shared.play(queue: pool, index: index)
     }
 
     // MARK: - Bảng
@@ -421,10 +688,11 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
-        let songs = shelves[indexPath.section].songs
+        let shelf = shelves[indexPath.section]
+        let songs = shelf.songs
         cell.configure(songs: songs)
         cell.onSelect = { index in
-            PlayerEngine.shared.play(queue: songs, index: index)
+            HomeFeed.shared.play(queue: songs, index: index, context: shelf.title)
         }
         return cell
     }

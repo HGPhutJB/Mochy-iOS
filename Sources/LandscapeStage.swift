@@ -27,12 +27,13 @@ final class LandscapeStage: UIView {
             guard showsLyrics != oldValue else { return }
             lyricsBtn.setImage(Icons.lyrics(24, filled: showsLyrics), for: .normal)
             lyricsBtn.tintColor = showsLyrics ? UIColor(red: 0.12, green: 0.84, blue: 0.38, alpha: 1) : .white
-            frameView.isHidden = showsLyrics
             setNeedsLayout()
         }
     }
-    /// Các nút tự ẩn khi không chạm; bìa và tên bài luôn hiện.
-    private var controls: [UIView] { return [progress, elapsed, remaining, prevBtn, playBtn, nextBtn, close, translate, reverb, queue, more, lyricsBtn] }
+    /// Hàng nút phía trên (đóng, dịch, reverb, danh sách, …, lời): tự ẩn sau 5 giây, chạm màn hình thì hiện lại.
+    private var topControls: [UIView] { return [close, translate, reverb, queue, more, lyricsBtn] }
+    /// Thanh tiến trình và nút tua/phát luôn hiện.
+    private var controls: [UIView] { return [progress, elapsed, remaining, prevBtn, playBtn, nextBtn] + topControls }
 
     var onScrub: ((Double, Bool) -> Void)?
     private(set) var controlsVisible = true
@@ -69,8 +70,7 @@ final class LandscapeStage: UIView {
         queue.setImage(Icons.queue(24), for: .normal)
         more.setImage(Icons.more(24), for: .normal)
         for b in [prevBtn, playBtn, nextBtn, close, translate, reverb, queue, more] { b.tintColor = .white }
-        frameView.backgroundColor = UIColor(white: 0, alpha: 0.22)
-        frameView.layer.cornerRadius = 20
+        frameView.isHidden = true   // không còn khung 16:9 sau bìa: bìa là hình vuông bo tròn, phóng to
         frameView.isUserInteractionEnabled = false
         lyricsBtn.setImage(Icons.lyrics(24), for: .normal)
         lyricsBtn.tintColor = .white
@@ -86,7 +86,8 @@ final class LandscapeStage: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         if hit === self || hit === cover || hit === frameView || hit === titleLabel || hit === artistLabel { return nil }
-        if !controlsVisible, hit != nil { return nil }
+        // Hàng nút trên đã ẩn thì không nhận chạm (chạm xuyên xuống để gọi nút hiện lại); các nút tua/phát vẫn dùng được.
+        if !controlsVisible, let h = hit, topControls.contains(where: { h === $0 || h.isDescendant(of: $0) }) { return nil }
         return hit
     }
 
@@ -145,43 +146,44 @@ final class LandscapeStage: UIView {
         }
     }
 
-    /// Bố cục không lời (xoay ngang): bìa vuông giữa khung tối ở nửa trái; tên bài, nghệ sĩ, điều khiển, tiến trình ở nửa phải.
+    /// Bố cục không lời (xoay ngang): bìa vuông bo tròn, phóng to, giữa nửa trái; tên bài, nghệ sĩ, điều khiển, tiến trình giữa nửa phải.
+    /// Hai nửa đối xứng nhau qua đường giữa màn hình và cùng canh giữa theo chiều dọc.
     private func layoutPlain(w: CGFloat, h: CGFloat, safe: UIEdgeInsets) {
         let left = max(safe.left, 12), right = max(safe.right, 12)
-        let topEdge = max(safe.top, 8) + 12, bottomEdge = max(safe.bottom, 10) + 12
-        let leftW = w * 0.5 - left
-        let panelW = min(leftW - 24, (h - topEdge - bottomEdge) * 16 / 9, w * 0.4)
-        let panelH = panelW * 9 / 16
-        let px = left + (leftW - panelW) / 2, py = (h - panelH) / 2
-        frameView.frame = CGRect(x: px, y: py, width: panelW, height: panelH)
-        frameView.layer.cornerRadius = min(22, panelH * 0.1)
-        let s = panelH
-        let cx = px + (panelW - s) / 2
+        let topEdge = max(safe.top, 8) + 10, bottomEdge = max(safe.bottom, 10) + 10
+        let mid = w / 2
+        let leftRegion = CGRect(x: left, y: 0, width: mid - 8 - left, height: h)
+        let rightRegion = CGRect(x: mid + 8, y: 0, width: w - right - (mid + 8), height: h)
+
+        // Bìa: hình vuông bo tròn, to hết cỡ cho phép (hàng nút trên tự ẩn nên không cần chừa chỗ).
+        let s = max(120, min(leftRegion.width - 16, h - topEdge - bottomEdge + 8))
+        let cx = leftRegion.midX - s / 2, cy0 = h / 2 - s / 2
+        let radius = min(30, s * 0.085)
         let keepT = cover.transform
         cover.transform = .identity
         coverShadow.transform = .identity
-        cover.frame = CGRect(x: cx, y: py, width: s, height: s)
-        cover.layer.cornerRadius = 4
+        cover.frame = CGRect(x: cx, y: cy0, width: s, height: s)
+        cover.layer.cornerRadius = radius
         cover.layer.masksToBounds = true
         cover.transform = keepT
         coverShadow.frame = cover.frame
         coverShadow.transform = keepT
-        coverShadow.layer.shadowPath = UIBezierPath(roundedRect: coverShadow.bounds, cornerRadius: 4).cgPath
+        coverShadow.layer.shadowPath = UIBezierPath(roundedRect: coverShadow.bounds, cornerRadius: radius).cgPath
 
-        let colX = w * 0.5 + 12
-        let colW = w - right - colX - 8
+        let colW = min(rightRegion.width - 32, 440)
+        let colX = rightRegion.midX - colW / 2
         let block: CGFloat = 50 + 26 + 56 + 24 + 22 + 14
-        var y = max(topEdge + 36, (h - block) / 2)
+        var y = (h - block) / 2
         titleLabel.label.textAlignment = .center
         artistLabel.textAlignment = .center
         titleLabel.frame = CGRect(x: colX, y: y, width: colW, height: 26)
         artistLabel.frame = CGRect(x: colX, y: y + 24, width: colW, height: 20)
         y += 50 + 26
-        let cy = y + 28, mid = colX + colW / 2
+        let cy = y + 28, midX = colX + colW / 2
         let gap = min(86, max(56, colW / 4))
-        playBtn.frame = CGRect(x: 0, y: 0, width: 56, height: 56); playBtn.center = CGPoint(x: mid, y: cy)
-        prevBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52); prevBtn.center = CGPoint(x: mid - gap, y: cy)
-        nextBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52); nextBtn.center = CGPoint(x: mid + gap, y: cy)
+        playBtn.frame = CGRect(x: 0, y: 0, width: 56, height: 56); playBtn.center = CGPoint(x: midX, y: cy)
+        prevBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52); prevBtn.center = CGPoint(x: midX - gap, y: cy)
+        nextBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52); nextBtn.center = CGPoint(x: midX + gap, y: cy)
         y += 56 + 24
         progress.frame = CGRect(x: colX, y: y, width: colW, height: 22)
         y += 22
@@ -224,7 +226,7 @@ final class LandscapeStage: UIView {
 
     func setControls(visible: Bool, animated: Bool) {
         controlsVisible = visible
-        let apply = { self.controls.forEach { $0.alpha = visible ? 1 : 0 } }
+        let apply = { self.topControls.forEach { $0.alpha = visible ? 1 : 0 } }
         if animated { UIView.animate(withDuration: 0.35, delay: 0, options: [.allowUserInteraction], animations: apply, completion: nil) } else { apply() }
     }
 }

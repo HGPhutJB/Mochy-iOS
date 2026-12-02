@@ -16,6 +16,9 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
     private let downloadButton = DownloadRingButton(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
     private let importButton = GlassPillButton(frame: .zero)
     private let cover = UIImageView()
+    private lazy var orbit = PlaylistOrbitView(cover: cover)
+    private let tintGradient = CAGradientLayer()
+    private var gradientBase: UIColor?
     private let nameLabel = UILabel()
     private let countLabel = UILabel()
     private let playButton = GlassPillButton(frame: .zero)
@@ -96,9 +99,18 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
 
         cover.contentMode = .scaleAspectFill
         cover.clipsToBounds = true
-        cover.layer.cornerRadius = 16
         cover.backgroundColor = Theme.placeholder
-        header.addSubview(cover)
+        // Bóng gradient theo màu ảnh playlist (nằm sau cụm icon, kéo lên cả vùng sau thanh điều hướng).
+        tintGradient.startPoint = CGPoint(x: 0.5, y: 0)
+        tintGradient.endPoint = CGPoint(x: 0.5, y: 1)
+        header.layer.insertSublayer(tintGradient, at: 0)
+        header.clipsToBounds = false
+        header.addSubview(orbit)
+        orbit.onPick = { [weak self] index in
+            guard let self = self else { return }
+            PlayerEngine.shared.setShuffle(false)
+            PlayerEngine.shared.play(queue: self.songs, index: index, context: self.listTitle)
+        }
         nameLabel.font = Theme.heavy(24)
         nameLabel.textColor = Theme.primaryText
         nameLabel.textAlignment = .center
@@ -176,16 +188,17 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
     private func layoutHeader() {
         let width = tableView.bounds.width
         guard width > 0 else { return }
-        let coverSize: CGFloat = min(200, width - 120)
+        let orbitSize: CGFloat = min(width - 32, 330)
         let emptyExtra: CGFloat = songs.isEmpty ? 110 : 0
-        let height: CGFloat = 16 + coverSize + 16 + 58 + 22 + 16 + 44 + 20 + emptyExtra
+        let height: CGFloat = 8 + orbitSize + 8 + 58 + 22 + 16 + 44 + 20 + emptyExtra
         let frame = CGRect(x: 0, y: 0, width: width, height: height)
         if header.frame != frame {
             header.frame = frame
             tableView.tableHeaderView = header
         }
-        cover.frame = CGRect(x: (width - coverSize) / 2, y: 16, width: coverSize, height: coverSize)
-        nameLabel.frame = CGRect(x: 20, y: cover.frame.maxY + 16, width: width - 40, height: 58)
+        orbit.frame = CGRect(x: (width - orbitSize) / 2, y: 8, width: orbitSize, height: orbitSize)
+        nameLabel.frame = CGRect(x: 20, y: orbit.frame.maxY + 8, width: width - 40, height: 58)
+        layoutTintGradient(width: width, orbitBottom: orbit.frame.maxY)
         countLabel.frame = CGRect(x: 20, y: nameLabel.frame.maxY, width: width - 40, height: 22)
         let rowY = countLabel.frame.maxY + 16
         emptyLabel.frame = CGRect(x: 32, y: rowY + 44 + 24, width: width - 64, height: 70)
@@ -202,6 +215,53 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
             playButton.frame = CGRect(x: 16, y: rowY, width: buttonWidth, height: 44)
             shuffleButton.frame = CGRect(x: 16 + buttonWidth + 12, y: rowY, width: buttonWidth, height: 44)
         }
+    }
+
+    // MARK: - Bóng gradient theo ảnh playlist
+
+    private func layoutTintGradient(width: CGFloat, orbitBottom: CGFloat) {
+        let above: CGFloat = 500
+        let total = above + orbitBottom + 90
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        tintGradient.frame = CGRect(x: 0, y: -above, width: width, height: total)
+        // Đậm nhất ở phần trên, tan dần quanh tên playlist.
+        tintGradient.locations = [0, NSNumber(value: Double((above - 40) / total)), NSNumber(value: Double((above + orbitBottom * 0.55) / total)), 1]
+        CATransaction.commit()
+    }
+
+    /// Lấy tông màu của ảnh playlist (đủ đậm để thấy rõ, không chói) rồi đổi gradient mượt sang màu đó.
+    private func updateTintGradient() {
+        var base: UIColor = Theme.accent
+        if let avg = cover.image?.averageColor() {
+            var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            avg.getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
+            let s2 = sat < 0.08 ? sat : min(1, max(sat * 1.2, 0.4))
+            let b2: CGFloat = Theme.isDark ? min(max(b, 0.42), 0.8) : min(max(b, 0.75), 1)
+            base = UIColor(hue: h, saturation: s2, brightness: b2, alpha: 1)
+        }
+        gradientBase = base
+        let dark = Theme.isDark
+        let colors = [base.withAlphaComponent(dark ? 0.66 : 0.5).cgColor,
+                      base.withAlphaComponent(dark ? 0.58 : 0.42).cgColor,
+                      base.withAlphaComponent(dark ? 0.2 : 0.14).cgColor,
+                      base.withAlphaComponent(0).cgColor]
+        let fade = CABasicAnimation(keyPath: "colors")
+        fade.fromValue = tintGradient.presentation()?.colors ?? tintGradient.colors
+        fade.toValue = colors
+        fade.duration = 0.45
+        tintGradient.colors = colors
+        if fade.fromValue != nil { tintGradient.add(fade, forKey: "tint") }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        orbit.startFloating()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        orbit.stopFloating()
     }
 
     @objc private func downloadProgressChanged() {
@@ -237,9 +297,11 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         shuffleButton.alpha = list.isEmpty ? 0.4 : 1
         var custom: UIImage?
         if case .playlist(let pid) = source, let pl = Library.shared.playlist(id: pid) { custom = PlaylistCover.image(for: pl) }
+        if case .liked = source { custom = HomeViewController.likedImage() }
         if let custom = custom {
             shownCover = nil
             cover.image = custom
+            updateTintGradient()
         } else if let url = list.first?.largeThumbnailURL {
             if shownCover != url {
                 shownCover = url
@@ -248,12 +310,24 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
                     UIView.transition(with: self.cover, duration: 0.3, options: .transitionCrossDissolve, animations: {
                         self.cover.image = image
                     }, completion: nil)
+                    self.updateTintGradient()
                 }
             }
         } else {
             shownCover = nil
             cover.image = nil
+            updateTintGradient()
         }
+        // Các ô nhỏ quanh: ảnh bìa vài bài khác nhau trong danh sách (bỏ bài đang dùng làm ảnh chính).
+        var bubbleItems: [(index: Int, song: Song)] = []
+        var seenArt = Set<URL>()
+        if let first = list.first?.thumbnailURL, custom == nil { seenArt.insert(first) }
+        for (i, song) in list.enumerated() {
+            guard let u = song.thumbnailURL, seenArt.insert(u).inserted else { continue }
+            bubbleItems.append((i, song))
+            if bubbleItems.count >= 6 { break }
+        }
+        orbit.setBubbles(bubbleItems)
         tableView.reloadData()
         layoutHeader()
         updateDownloadButton()

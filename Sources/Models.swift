@@ -14,7 +14,9 @@ struct Song: Codable, Hashable {
     /// Ảnh bìa lớn hơn (dùng cho màn hình đang phát).
     var largeThumbnailURL: URL? {
         guard let url = thumbnailURL else { return nil }
+        // Ảnh Spotify (i.scdn.co): đổi mã ảnh 300 px sang 640 px.
         let big = url.absoluteString.replacingOccurrences(of: "=w226-h226", with: "=w544-h544")
+            .replacingOccurrences(of: "ab67616d00001e02", with: "ab67616d0000b273")
         return URL(string: big) ?? url
     }
 
@@ -46,6 +48,7 @@ struct HistoryEntry: Codable {
 struct Shelf: Codable {
     let title: String
     let songs: [Song]
+    var tag: String? = nil   // "vn" / "global" / "new" / "personal": dùng cho chip lọc ở Trang chủ
 }
 
 /// Lỗi có thông điệp tiếng Việt để hiện thẳng lên màn hình (giúp tìm lỗi trên máy thật).

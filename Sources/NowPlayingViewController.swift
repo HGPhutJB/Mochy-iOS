@@ -751,8 +751,14 @@ final class NowPlayingViewController: UIViewController {
         idleTimer?.invalidate()
         idleTimer = nil
         if isLandscape {
-            // Xoay ngang: các nút tua/phát và nút phía trên luôn hiện, không tự ẩn.
+            // Xoay ngang: hàng nút phía trên tự ẩn sau 5 giây không chạm; thanh tua/phát luôn hiện.
             if !stage.controlsVisible { stage.setControls(visible: true, animated: true) }
+            idleTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+                guard let self = self, self.isLandscape else { return }
+                // Đang kéo thanh tiến trình: đợi thêm, không ẩn giữa chừng.
+                if self.stage.progress.isDragging { self.scheduleIdle(); return }
+                self.stage.setControls(visible: false, animated: true)
+            }
             return
         }
         guard mode == .lyrics, weightPanel == nil else { return }

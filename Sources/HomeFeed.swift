@@ -1,6 +1,9 @@
 import Foundation
 
-/// Nguồn gợi ý cho trang chủ: bảng xếp hạng, nhạc mới, và "Vì bạn nghe …" theo lịch sử nghe. Lưu cache theo ngày.
+/// Nguồn gợi ý cho Trang chủ: CHỈ lấy từ Spotify (không còn gợi ý từ YouTube).
+/// - Không cần đăng nhập: các playlist biên tập công khai của Spotify (Top 50 Việt Nam / Toàn cầu, nhạc mới, viral) qua trang nhúng.
+/// - Có cookie sp_dc: thêm các hàng cá nhân hoá theo gu nghe (hay nghe, nghe gần đây, đề xuất, "vì bạn nghe …").
+/// Bài gợi ý chỉ mang siêu dữ liệu Spotify (id "sp:…"); khi bấm phát, app tìm bản âm thanh khớp rồi phát (xem `play`).
 final class HomeFeed {
     static let shared = HomeFeed()
 
@@ -10,6 +13,7 @@ final class HomeFeed {
 
     private struct Cache: Codable {
         let day: String
+        let personal: Bool
         let shelves: [Shelf]
     }
 
@@ -20,7 +24,7 @@ final class HomeFeed {
     }
 
     private var cacheURL: URL {
-        return Library.supportDirectory.appendingPathComponent("home.json")
+        return Library.supportDirectory.appendingPathComponent("home-spotify.json")
     }
 
     private static func dayString() -> String {
@@ -33,100 +37,53 @@ final class HomeFeed {
     private func cachedForToday() -> Bool {
         guard let data = try? Data(contentsOf: cacheURL),
               let cache = try? JSONDecoder().decode(Cache.self, from: data) else { return false }
-        return cache.day == HomeFeed.dayString() && !cache.shelves.isEmpty
+        return cache.day == HomeFeed.dayString() && !cache.shelves.isEmpty && cache.personal == SpotifyCanvas.isConfigured
     }
 
-    /// Bài nổi bật hôm nay (đổi theo ngày, lấy từ hàng nhạc mới đầu tiên).
+    /// Chưa đăng nhập Spotify (sp_dc): Trang chủ hiện thẻ mời kết nối.
+    var needsSpotifyLogin: Bool { return !SpotifyCanvas.isConfigured }
+
+    // MARK: - Bài Spotify (chưa có bản âm thanh)
+
+    static func spotifyId(of song: Song) -> String? {
+        return song.videoId.hasPrefix("sp:") ? String(song.videoId.dropFirst(3)) : nil
+    }
+
+    static func makeSong(id: String, title: String, artist: String, ms: Double, cover: URL?) -> Song {
+        let secs = Int(ms / 1000)
+        let dur: String? = ms > 0 ? String(format: "%d:%02d", secs / 60, secs % 60) : nil
+        return Song(videoId: "sp:" + id, title: title, artist: artist,
+                    subtitle: artist + (dur.map { " · " + $0 } ?? ""), duration: dur, thumbnailURL: cover)
+    }
+
+    /// Bài nổi bật hôm nay (đổi theo ngày): ưu tiên hàng cá nhân, rồi Top 50 Việt Nam.
     func heroSong() -> (song: Song, kicker: String)? {
-        guard let shelf = shelves.first(where: { $0.title.hasPrefix(L("Vì bạn nghe")) }) ?? shelves.first else { return nil }
-        let pool = Array(shelf.songs.prefix(10))
+        let shelf = shelves.first(where: { $0.tag == "personal" }) ?? shelves.first(where: { $0.tag == "vn" }) ?? shelves.first
+        guard let s = shelf else { return nil }
+        let pool = Array(s.songs.prefix(10))
         if pool.isEmpty { return nil }
         let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
-        let song = pool[day % pool.count]
-        let kicker = shelf.title.hasPrefix(L("Vì bạn nghe")) ? shelf.title.uppercased() : L("GỢI Ý HÔM NAY")
-        return (song, kicker)
+        let kicker = s.tag == "personal" ? L("DÀNH RIÊNG CHO BẠN") : L("GỢI Ý HÔM NAY TRÊN SPOTIFY")
+        return (pool[day % pool.count], kicker)
     }
 
-    // MARK: - Bộ lọc: chỉ nhạc Việt của nghệ sĩ trẻ, bản gốc
+    // MARK: - Tải
 
-    /// Nghệ sĩ Việt trẻ / đang hot (so khớp theo tên đã bỏ dấu, viết thường).
-    static let youngArtists: [String] = [
-        "son tung", "hieuthuhai", "mck", "wren evans", "low g", "obito", "hurrykng", "tang duy tan", "amee", "orange",
-        "grey d", "hoang dung", "vu.", "duc phuc", "hoa minzy", "bich phuong", "mono", "jack", "binz", "karik",
-        "duong domic", "buitruonglinh", "phuong ly", "chi pu", "tlinh", "bray", "ca hoi hoang", "le hieu", "anh tu",
-        "datkaa", "kay tran", "negav", "justatee", "andree right hand", "rhyder", "pháo", "phao", "da lab", "chillies",
-        "thinh suy", "wxrdie", "gducky", "ngot", "madihu", "hoang duyen", "marzuz", "changg", "pialinh",
-        "tuan hung", "nhu viet", "myra tran", "han sara", "juky san", "huong ly", "erik", "hoaprox", "citii", "mr.siro",
-        "den vau", "lyly", "trung quan", "lou hoang", "vu cat tuong", "quanvrox", "cukak", "thanh hung", "vsoul",
-        "6 kay", "nguyen hung", "tien tien", "ngo lan huong", "van mai huong", "thuy chi", "yuno bigboi", "wean",
-        "khoi vu", "mikelodic", "pham quynh anh", "hoang ton", "dat g", "du uyen", "linh cao", "mew amazing",
-        "trinh thang binh", "bui anh tuan", "ho quang hieu", "nguyen tran trung quan", "pion"
+    private struct Raw {
+        let id: String
+        let title: String
+        let artist: String
+        let ms: Double
+        var cover: URL?
+    }
+
+    private static let publicLists: [(id: String, title: String, tag: String)] = [
+        ("37i9dQZEVXbLdGSmz6xilI", "Top 50 Việt Nam", "vn"),
+        ("37i9dQZF1DX4JAvHpjipBk", "Nhạc mới mỗi thứ Sáu", "new"),
+        ("37i9dQZEVXbMDoHDwVN2tF", "Top 50 Toàn cầu", "global"),
+        ("37i9dQZEVXbLiRSasKsNU9", "Đang viral toàn cầu", "global"),
+        ("37i9dQZF1DXcBWIGoYBM5M", "Hot hôm nay", "global")
     ]
-
-    private static let blockedWords: [String] = [
-        "remix", "lofi", "lo-fi", "lo fi", "cover", "karaoke", "beat", "instrumental", "nightcore", "slowed", "sped up",
-        "speed up", "reverb", "mashup", "live", "acoustic", "version", "ver.", "bolero", "tru tinh", "hat lai",
-        "playlist", "1 hour", "tong hop", "lien khuc", "dj ", " edm", "extended", "vinahouse", "tone nu", "tone nam",
-        "full album", "medley", "off vocal", "piano", "guitar", "sleep", "chill hop", "orinn", "house"
-    ]
-
-    private static let blockedArtists: [String] = [
-        "quang le", "le quyen", "dam vinh hung", "nhu quynh", "tuan vu", "ngoc son", "phi nhung", "truong vu", "che linh",
-        "duy khanh", "huong lan", "thanh tuyen", "elvis phuong", "ngoc ha", "giao tien", "le sang", "thien quang",
-        "quynh trang", "dan nguyen", "lam truong", "bang kieu", "manh quynh", "cam ly", "ho ngoc ha", "tuan ngoc",
-        "khanh ly", "ngoc lan", "dj", "various artists", "topic"
-    ]
-
-    private static func fold(_ text: String) -> String {
-        let t = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "vi_VN"))
-        return t.replacingOccurrences(of: "đ", with: "d").replacingOccurrences(of: "Đ", with: "d").lowercased()
-    }
-
-    /// Khớp nguyên từ (không khớp giữa chữ: "beat" không dính "heartbeat").
-    private static func hasTerm(_ text: String, _ term: String) -> Bool {
-        let t = term.trimmingCharacters(in: .whitespaces)
-        var search = text.startIndex..<text.endIndex
-        while let r = text.range(of: t, range: search) {
-            let before = r.lowerBound == text.startIndex ? " " : String(text[text.index(before: r.lowerBound)])
-            let after = r.upperBound == text.endIndex ? " " : String(text[r.upperBound])
-            let isWord: (String) -> Bool = { $0.rangeOfCharacter(from: CharacterSet.alphanumerics) != nil }
-            if !isWord(before) && (!isWord(after) || t.hasSuffix(".")) { return true }
-            search = r.upperBound..<text.endIndex
-        }
-        return false
-    }
-
-    private static func isOriginalTitle(_ song: Song) -> Bool {
-        let title = fold(song.title)
-        for word in blockedWords where hasTerm(title, word) { return false }
-        let sub = fold(song.subtitle)
-        if hasTerm(sub, "remix") || hasTerm(sub, "karaoke") { return false }
-        return true
-    }
-
-    private static func isBlockedArtist(_ song: Song) -> Bool {
-        let artist = fold(song.artist)
-        return blockedArtists.contains { hasTerm(artist, $0) }
-    }
-
-    private static func isYoungArtist(_ song: Song) -> Bool {
-        let artist = fold(song.artist)
-        return youngArtists.contains { hasTerm(artist, $0) }
-    }
-
-    /// `requireYoung`: chỉ nhận nghệ sĩ nằm trong danh sách trẻ; không bật thì chỉ loại bản remix/cover và nghệ sĩ bolero/trung niên.
-    static func clean(_ songs: [Song], requireYoung: Bool) -> [Song] {
-        var seen = Set<String>()
-        var out: [Song] = []
-        for song in songs {
-            guard isOriginalTitle(song), !isBlockedArtist(song) else { continue }
-            if requireYoung && !isYoungArtist(song) { continue }
-            let key = fold(song.title).trimmingCharacters(in: .whitespaces)
-            if !seen.insert(song.videoId).inserted || !seen.insert(key).inserted { continue }
-            out.append(song)
-        }
-        return out
-    }
 
     func load(force: Bool, completion: @escaping () -> Void) {
         if isLoading { return }
@@ -136,104 +93,230 @@ final class HomeFeed {
         }
         isLoading = true
         lastError = nil
-        let year = Calendar.current.component(.year, from: Date())
-        let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
-        let group = DispatchGroup()
-        let lock = NSLock()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = HomeFeed.fetchAll()
+            DispatchQueue.main.async {
+                self.isLoading = false
+                if result.isEmpty {
+                    self.lastError = L("Không tải được gợi ý từ Spotify. Kéo xuống để thử lại.")
+                } else {
+                    self.shelves = result
+                    let cache = Cache(day: HomeFeed.dayString(), personal: SpotifyCanvas.isConfigured, shelves: result)
+                    if let data = try? JSONEncoder().encode(cache) { try? data.write(to: self.cacheURL, options: .atomic) }
+                }
+                completion()
+            }
+        }
+    }
+
+    /// Chạy ở luồng nền (có chặn chờ mạng).
+    private static func fetchAll() -> [Shelf] {
+        let token = SpotifyCanvas.shared.webToken()
         var personal: [Shelf] = []
-        var charts: [Shelf] = []
-        var tiktok: [Song] = []
-        var fresh: [Song] = []
-        var rising: [Int: [Song]] = [:]
-        var errors: [String] = []
+        var publics: [Int: Shelf] = [:]
+        let lock = NSLock()
+        let group = DispatchGroup()
+        let gate = DispatchSemaphore(value: 4)
 
-        func add(_ error: Error) { lock.lock(); errors.append(error.localizedDescription); lock.unlock() }
-
-        if let artist = Library.shared.topArtists(limit: 1).first {
+        // 1) Playlist công khai (không cần đăng nhập).
+        for (i, list) in publicLists.enumerated() {
             group.enter()
-            InnerTube.shared.search(artist) { result in
-                switch result {
-                case .success(let songs):
-                    let ok = HomeFeed.clean(songs, requireYoung: false)
-                    if ok.count >= 3 { personal = [Shelf(title: Lf("Vì bạn nghe %@", artist), songs: Array(ok.prefix(20)))] }
-                case .failure(let error): add(error)
-                }
-                group.leave()
+            DispatchQueue.global(qos: .userInitiated).async {
+                gate.wait()
+                defer { gate.signal(); group.leave() }
+                var raws = embedTracks(list.id)
+                if raws.count < 3 { return }
+                raws = Array(raws.prefix(16))
+                attachCovers(&raws, token: token)
+                let songs = raws.map { makeSong(id: $0.id, title: $0.title, artist: $0.artist, ms: $0.ms, cover: $0.cover) }
+                lock.lock(); publics[i] = Shelf(title: L(list.title), songs: songs, tag: list.tag); lock.unlock()
             }
         }
 
-        group.enter()
-        InnerTube.shared.browse("FEmusic_charts", formData: ["selectedValues": ["VN"]]) { result in
-            if case .success(let found) = result, let first = found.first {
-                let ok = HomeFeed.clean(first.songs, requireYoung: true)
-                if ok.count >= 3 { charts = [Shelf(title: L("Thịnh hành"), songs: Array(ok.prefix(20)))] }
-            }
-            group.leave()
-        }
-
-        for query in ["nhạc việt hot tiktok \(year)", "bài hát viral tiktok việt nam", "nhạc trẻ trend tiktok gốc"] {
+        // 2) Cá nhân hoá theo gu (cần sp_dc).
+        if let token = token {
             group.enter()
-            InnerTube.shared.search(query) { result in
-                switch result {
-                case .success(let songs):
-                    lock.lock(); tiktok += HomeFeed.clean(songs, requireYoung: false); lock.unlock()
-                case .failure(let error): add(error)
-                }
-                group.leave()
+            DispatchQueue.global(qos: .userInitiated).async {
+                defer { group.leave() }
+                let mine = personalShelves(token: token)
+                lock.lock(); personal = mine; lock.unlock()
             }
         }
+        group.wait()
 
-        for query in ["nhạc trẻ mới \(year)", "vpop hits mới \(year)"] {
-            group.enter()
-            InnerTube.shared.search(query) { result in
-                switch result {
-                case .success(let songs):
-                    lock.lock(); fresh += HomeFeed.clean(songs, requireYoung: false); lock.unlock()
-                case .failure(let error): add(error)
+        var out = personal
+        for i in 0..<publicLists.count { if let s = publics[i] { out.append(s) } }
+        return out
+    }
+
+    // MARK: Trang nhúng của playlist công khai
+
+    private static func embedTracks(_ playlistId: String) -> [Raw] {
+        guard let url = URL(string: "https://open.spotify.com/embed/playlist/\(playlistId)"), let page = Web.string(url) else { return [] }
+        var json: [String: Any]?
+        for block in Web.scripts(page.text) where block.attrs.contains("__NEXT_DATA__") {
+            json = (try? JSONSerialization.jsonObject(with: Data(block.body.utf8), options: [])) as? [String: Any]
+        }
+        guard let entity = InnerTube.dig(json, ["props", "pageProps", "state", "data", "entity"]) as? [String: Any],
+              let list = entity["trackList"] as? [[String: Any]] else { return [] }
+        var out: [Raw] = []
+        for t in list {
+            guard let title = t["title"] as? String, let uri = t["uri"] as? String,
+                  let id = uri.components(separatedBy: ":").last, !id.isEmpty else { continue }
+            let artist = ((t["subtitle"] as? String) ?? "").replacingOccurrences(of: "\u{00a0}", with: " ")
+            let ms = (t["duration"] as? Double) ?? Double((t["duration"] as? Int) ?? 0)
+            out.append(Raw(id: id, title: title, artist: artist, ms: ms, cover: nil))
+        }
+        return out
+    }
+
+    /// Ảnh bìa: có token thì hỏi hàng loạt (50 bài/lần); không thì oembed công khai từng bài.
+    private static func attachCovers(_ raws: inout [Raw], token: String?) {
+        var covers: [String: URL] = [:]
+        if let token = token {
+            let ids = raws.map { $0.id }
+            if let url = LyricsHTTP.url("https://api.spotify.com/v1/tracks", [("ids", ids.joined(separator: ","))]),
+               let json = LyricsHTTP.json(url, headers: ["Authorization": "Bearer " + token]) as? [String: Any],
+               let tracks = json["tracks"] as? [Any] {
+                for case let t as [String: Any] in tracks {
+                    if let id = t["id"] as? String, let u = coverURL(from: t) { covers[id] = u }
                 }
-                group.leave()
             }
         }
-
-        // Mỗi ngày xoay vòng 5 nghệ sĩ trẻ để gợi ý đa dạng.
-        let names = ["Sơn Tùng M-TP", "HIEUTHUHAI", "MCK", "Wren Evans", "Low G", "AMEE", "Grey D", "Hoàng Dũng", "Đức Phúc", "Tăng Duy Tân",
-                     "Dương Domic", "buitruonglinh", "tlinh", "Orange", "Vũ.", "Obito", "HURRYKNG", "Binz", "Hòa Minzy", "Bích Phương",
-                     "Justatee", "Phương Ly", "Rhyder", "Hoàng Duyên", "marzuz"]
-        for k in 0..<5 {
-            let name = names[(day * 5 + k) % names.count]
-            group.enter()
-            InnerTube.shared.search(name + " bài hát") { result in
-                switch result {
-                case .success(let songs):
-                    let ok = HomeFeed.clean(songs, requireYoung: true)
-                    lock.lock(); rising[k] = Array(ok.prefix(4)); lock.unlock()
-                case .failure(let error): add(error)
+        let missing = raws.map { $0.id }.filter { covers[$0] == nil }
+        if !missing.isEmpty {
+            let lock = NSLock()
+            let group = DispatchGroup()
+            let gate = DispatchSemaphore(value: 5)
+            for id in missing {
+                group.enter()
+                DispatchQueue.global(qos: .utility).async {
+                    gate.wait()
+                    defer { gate.signal(); group.leave() }
+                    guard let url = URL(string: "https://open.spotify.com/oembed?url=https://open.spotify.com/track/\(id)"),
+                          let json = LyricsHTTP.json(url) as? [String: Any],
+                          let s = json["thumbnail_url"] as? String, let u = URL(string: s) else { return }
+                    lock.lock(); covers[id] = u; lock.unlock()
                 }
-                group.leave()
             }
+            group.wait()
         }
+        for i in 0..<raws.count { raws[i].cover = covers[raws[i].id] }
+    }
 
-        group.notify(queue: DispatchQueue.main) { [weak self] in
+    private static func coverURL(from track: [String: Any]) -> URL? {
+        guard let images = (track["album"] as? [String: Any])?["images"] as? [[String: Any]], !images.isEmpty else { return nil }
+        let pick = images.count > 1 ? images[1] : images[0]   // thường là ảnh 300 px
+        return (pick["url"] as? String).flatMap { URL(string: $0) }
+    }
+
+    // MARK: Hàng cá nhân hoá (API web của Spotify qua sp_dc)
+
+    private static func api(_ path: String, token: String) -> [String: Any]? {
+        guard let url = URL(string: "https://api.spotify.com/v1" + path) else { return nil }
+        return LyricsHTTP.json(url, headers: ["Authorization": "Bearer " + token]) as? [String: Any]
+    }
+
+    private static func song(from t: [String: Any]) -> Song? {
+        guard let id = t["id"] as? String, let name = t["name"] as? String else { return nil }
+        let artists = ((t["artists"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }.joined(separator: ", ")
+        return makeSong(id: id, title: name, artist: artists, ms: LyricsHTTP.number(t["duration_ms"]), cover: coverURL(from: t))
+    }
+
+    private static func songs(_ items: Any?, key: String? = nil) -> [Song] {
+        var out: [Song] = []
+        var seen = Set<String>()
+        for case let item as [String: Any] in (items as? [Any]) ?? [] {
+            let t = key.flatMap { item[$0] as? [String: Any] } ?? item
+            if let s = song(from: t), seen.insert(s.videoId).inserted { out.append(s) }
+        }
+        return out
+    }
+
+    private static func personalShelves(token: String) -> [Shelf] {
+        var out: [Shelf] = []
+        let topShort = songs(api("/me/top/tracks?limit=20&time_range=short_term", token: token)?["items"])
+        let topLong = songs(api("/me/top/tracks?limit=20&time_range=medium_term", token: token)?["items"])
+        let recent = songs(api("/me/player/recently-played?limit=30", token: token)?["items"], key: "track")
+
+        // Đề xuất theo gu: ưu tiên bài hay nghe gần đây làm hạt giống.
+        let seeds = (topShort.isEmpty ? topLong : topShort).prefix(5).compactMap { spotifyId(of: $0) }
+        if !seeds.isEmpty,
+           let rec = api("/recommendations?limit=20&market=VN&seed_tracks=" + seeds.joined(separator: ","), token: token) {
+            let list = songs(rec["tracks"])
+            if list.count >= 3 { out.append(Shelf(title: L("Dành riêng cho bạn"), songs: list, tag: "personal")) }
+        }
+        if topShort.count >= 3 { out.append(Shelf(title: L("Bạn hay nghe gần đây"), songs: topShort, tag: "personal")) }
+        if recent.count >= 3 { out.append(Shelf(title: L("Nghe gần đây trên Spotify"), songs: recent, tag: "personal")) }
+        if topLong.count >= 3 { out.append(Shelf(title: L("Gu nhạc của bạn"), songs: topLong, tag: "personal")) }
+
+        // "Vì bạn nghe …": nghệ sĩ nghe nhiều nhất trong lịch sử của app.
+        if let artist = Library.shared.topArtists(limit: 1).first,
+           let found = api("/search?type=track&limit=20&market=VN&q=" + (("artist:\"\(artist)\"").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? artist), token: token) {
+            let list = songs((found["tracks"] as? [String: Any])?["items"])
+            if list.count >= 3 { out.append(Shelf(title: Lf("Vì bạn nghe %@", artist), songs: list, tag: "personal")) }
+        }
+        return out
+    }
+
+    // MARK: - Phát bài gợi ý
+
+    private var resolved: [String: Song] = [:]   // spotify id → bài đã ghép với bản âm thanh
+    private let resolveLock = NSLock()
+
+    /// Tìm bản âm thanh khớp cho một bài Spotify; giữ tên/nghệ sĩ/ảnh bìa của Spotify.
+    private func resolve(_ song: Song, completion: @escaping (Song?) -> Void) {
+        guard let sid = HomeFeed.spotifyId(of: song) else { completion(song); return }
+        resolveLock.lock()
+        let hit = resolved[sid]
+        resolveLock.unlock()
+        if let hit = hit { completion(hit); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let secs: Double? = {
+                guard let d = song.duration else { return nil }
+                let p = d.split(separator: ":").compactMap { Double($0) }
+                return p.count == 2 ? p[0] * 60 + p[1] : nil
+            }()
+            let match = PlaylistImporter.shared.bestMatch(for: ImportedTrack(title: song.title, artist: song.artist, duration: secs))
+            var out: Song?
+            if let m = match {
+                out = Song(videoId: m.videoId, title: song.title, artist: song.artist, subtitle: song.subtitle,
+                           duration: song.duration ?? m.duration, thumbnailURL: song.thumbnailURL ?? m.thumbnailURL,
+                           explicit: m.explicit, artistId: m.artistId)
+                self.resolveLock.lock(); self.resolved[sid] = out; self.resolveLock.unlock()
+            }
+            DispatchQueue.main.async { completion(out) }
+        }
+    }
+
+    /// Phát một hàng gợi ý: bài được bấm ghép trước để phát ngay, các bài kế tiếp ghép nền rồi nối vào hàng đợi.
+    func play(queue songs: [Song], index: Int, context: String? = nil) {
+        guard index >= 0 && index < songs.count else { return }
+        if HomeFeed.spotifyId(of: songs[index]) == nil {
+            PlayerEngine.shared.play(queue: songs, index: index, context: context)
+            return
+        }
+        Toast.show(L("Đang tìm bản phát…"))
+        resolve(songs[index]) { [weak self] first in
             guard let self = self else { return }
-            self.isLoading = false
-            var shelves = personal
-            let hot = HomeFeed.clean(tiktok, requireYoung: false)
-            if hot.count >= 3 { shelves.append(Shelf(title: L("Hot TikTok"), songs: Array(hot.prefix(20)))) }
-            let mix = HomeFeed.clean((0..<5).flatMap { rising[$0] ?? [] }, requireYoung: true)
-            if mix.count >= 3 { shelves.append(Shelf(title: L("Nghệ sĩ trẻ đang lên"), songs: Array(mix.prefix(20)))) }
-            let newer = HomeFeed.clean(fresh, requireYoung: false)
-            if newer.count >= 3 { shelves.append(Shelf(title: L("Nhạc trẻ mới"), songs: Array(newer.prefix(20)))) }
-            shelves += charts
-            if shelves.isEmpty {
-                self.lastError = errors.first ?? L("Không tải được gợi ý. Kéo xuống để thử lại.")
-            } else {
-                self.shelves = shelves
-                let cache = Cache(day: HomeFeed.dayString(), shelves: shelves)
-                if let data = try? JSONEncoder().encode(cache) {
-                    try? data.write(to: self.cacheURL, options: .atomic)
-                }
+            guard let first = first else {
+                Toast.show(L("Không tìm thấy bản phát cho bài này."))
+                return
             }
-            completion()
+            PlayerEngine.shared.play(queue: [first], index: 0, context: context)
+            let rest = Array(songs[(index + 1)...].prefix(14))
+            self.resolveNext(rest, anchor: first)
+        }
+    }
+
+    private func resolveNext(_ list: [Song], anchor: Song) {
+        guard let next = list.first else { return }
+        resolve(next) { [weak self] song in
+            guard let self = self else { return }
+            // Người dùng đã đổi sang hàng đợi khác: dừng nối thêm.
+            guard PlayerEngine.shared.queue.contains(anchor) else { return }
+            if let song = song, !PlayerEngine.shared.queue.contains(song) { PlayerEngine.shared.addToQueue(song) }
+            self.resolveNext(Array(list.dropFirst()), anchor: anchor)
         }
     }
 }

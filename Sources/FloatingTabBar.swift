@@ -140,10 +140,16 @@ final class FloatingTabBar: UIView {
     /// Thấu kính Liquid Glass nhấc lên khi giữ/kéo: khúc xạ và phóng đại icon của thanh.
     private func setLensLifted(_ on: Bool) {
         guard let l = liquidLens, !l.isHidden else { return }
+        lensLifted = on
         UIView.animate(withDuration: on ? 0.14 : 0.22, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
             l.alpha = on ? 1 : 0
+            // Thấu kính Metal thay chỗ viên chọn: ẩn phần nền tối của viên UIKit để không lộ "bóng đen" lệch nhịp khi vuốt nhanh.
+            self.lens.backgroundColor = on ? .clear : self.lensFill
         }, completion: nil)
     }
+
+    private var lensLifted = false
+    private var lensFill: UIColor = UIColor(white: 0.02, alpha: 0.42)
 
     @objc private func touchEnded() { if !dragging { setLensLifted(false) } }
 
@@ -307,7 +313,8 @@ final class FloatingTabBar: UIView {
             // Bản tối: xám blur nhẹ (~#262626 trên nền đen), viên chọn tối hơn nền gần đen như thanh tab iOS thật.
             // Bản tối đo từ ảnh thật: nền thanh #1F1F1F phẳng, viên chọn #0A0A0A.
             self.tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
-            self.lens.backgroundColor = light ? UIColor(white: 0, alpha: 0.09) : UIColor(white: 0.02, alpha: 0.42)
+            self.lensFill = light ? UIColor(white: 0, alpha: 0.09) : UIColor(white: 0.02, alpha: 0.42)
+            self.lens.backgroundColor = self.lensLifted ? .clear : self.lensFill
             let top: CGFloat = light ? 0.55 : 0.13, bottom: CGFloat = light ? 0.45 : 0.12
             self.sheen.colors = [UIColor(white: 1, alpha: top).cgColor, UIColor(white: 1, alpha: top * 0.35).cgColor, UIColor(white: 1, alpha: 0).cgColor]
             self.glowBottom.colors = [UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: bottom * 0.35).cgColor, UIColor(white: 1, alpha: bottom).cgColor]
@@ -376,8 +383,10 @@ final class FloatingTabBar: UIView {
             l.layer.removeAllAnimations()
             UIView.performWithoutAnimation { l.alpha = 0 }
         }
+        lensLifted = false
         UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
             self.lens.transform = .identity
+            self.lens.backgroundColor = self.lensFill
         }, completion: nil)
     }
 

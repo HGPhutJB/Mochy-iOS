@@ -519,7 +519,31 @@ enum EnglishStrings {
 "Tải sẵn bài kế tiếp để không bị im giữa hai bài. \"Liền mạch\" nối ngay khi hết bài; số giây là thời gian hai bài hoà vào nhau.": "Preloads the next song so there's no silence between songs. \"Gapless\" joins right when a song ends; the seconds are how long two songs blend together.",
 "Ngôn ngữ": "Language",
 "Tự động (theo hệ thống)": "Automatic (system)",
-"Áp dụng đầy đủ sau khi mở lại app.": "Fully applied after restarting the app."
+"Áp dụng đầy đủ sau khi mở lại app.": "Fully applied after restarting the app.",
+"DÀNH RIÊNG CHO BẠN": "MADE FOR YOU",
+"GỢI Ý HÔM NAY TRÊN SPOTIFY": "TODAY'S PICK ON SPOTIFY",
+"Top 50 Việt Nam": "Top 50 Vietnam",
+"Nhạc mới mỗi thứ Sáu": "New Music Friday",
+"Top 50 Toàn cầu": "Top 50 Global",
+"Đang viral toàn cầu": "Viral worldwide",
+"Hot hôm nay": "Today's hits",
+"Không tải được gợi ý từ Spotify. Kéo xuống để thử lại.": "Couldn't load Spotify suggestions. Pull down to retry.",
+"Dành riêng cho bạn": "Made for you",
+"Bạn hay nghe gần đây": "You've been listening to",
+"Nghe gần đây trên Spotify": "Recently played on Spotify",
+"Gu nhạc của bạn": "Your music taste",
+"Đang tìm bản phát…": "Finding a playable version…",
+"Không tìm thấy bản phát cho bài này.": "No playable version found for this song.",
+"Việt Nam": "Vietnam",
+"Quốc tế": "International",
+"Mới": "New",
+"Kết nối Spotify để nhận gợi ý theo gu nghe của bạn": "Connect Spotify to get suggestions that match your taste",
+"Kết nối": "Connect",
+"Chào buổi sáng": "Good morning",
+"Chào buổi chiều": "Good afternoon",
+"Chào buổi tối": "Good evening",
+"Bài hát đã thích": "Liked Songs",
+"Đang tìm nhạc từ Spotify…": "Finding music on Spotify…"
 }
 """#
 }
