@@ -1,4 +1,4 @@
-Version 0.20.2-4, package version 0.20.2-4.237, build 237, channel dev, commit 0c5e4ac
+Version 0.20.2-5, package version 0.20.2-5.238, build 238, channel dev, commit 0493852
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
@@ -65,7 +65,7 @@ build/pkg/Applications/MochyiOS.app/MochyiOS:
       cmdsize 32
          path /usr/lib/swift (offset 12)
 ==> Assembling bundle
-==> BuildGuard: origin=HGPhutJB/Mochy-iOS version=0.20.2-4 seal=614b7f186833
+==> BuildGuard: origin=HGPhutJB/Mochy-iOS version=0.20.2-5 seal=ae07edbd5a70
 ==> Compiling Metal shader (Liquid Glass)
 LiquidGlass.metallib OK
 ==> Compiling launch screen
@@ -73,12 +73,12 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.2-4.237_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.2-5.238_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
 total 7504
--rw-r--r--  1 runner  staff  1910284 Dec  2 23:19 com.puc.mochyios_0.20.2-4.237_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  1927563 Dec  2 23:19 MochyiOS_0.20.2-4.237.ipa
+-rw-r--r--  1 runner  staff  1910284 Dec  3 03:50 com.puc.mochyios_0.20.2-5.238_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  1927560 Dec  3 03:50 MochyiOS_0.20.2-5.238.ipa
  new Debian package, version 2.0.
  size 1910284 bytes: control archive=617 bytes.
      453 bytes,    10 lines      control
@@ -86,7 +86,7 @@ total 7504
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.puc.mochyios
  Name: Mochy Remake
- Version: 0.20.2-4.237
+ Version: 0.20.2-5.238
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
