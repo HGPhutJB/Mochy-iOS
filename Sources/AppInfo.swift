@@ -86,6 +86,15 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "ui.dynamicAccent") }
     }
 
+    /// Hết hàng đợi thì tự thêm bài của nghệ sĩ bạn hay nghe (theo gu) và phát tiếp.
+    static var tasteAutoplay: Bool {
+        get {
+            if defaults.object(forKey: "player.tasteAutoplay") == nil { return true }
+            return defaults.bool(forKey: "player.tasteAutoplay")
+        }
+        set { defaults.set(newValue, forKey: "player.tasteAutoplay") }
+    }
+
     static var videoBackdrop: Bool {
         get {
             if defaults.object(forKey: "player.video") == nil { return true }

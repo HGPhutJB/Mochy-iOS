@@ -100,7 +100,7 @@ final class PlayerEngine: NSObject {
         var start = index
         if shuffleOn {
             let first = list.remove(at: index)
-            list.shuffle()
+            list = TasteProfile.shared.weightedShuffle(list)
             list.insert(first, at: 0)
             start = 0
         }
@@ -119,8 +119,7 @@ final class PlayerEngine: NSObject {
     func setShuffle(_ on: Bool) {
         shuffleOn = on
         if on && index >= 0 && index < queue.count {
-            var rest = Array(queue[(index + 1)...])
-            rest.shuffle()
+            let rest = TasteProfile.shared.weightedShuffle(Array(queue[(index + 1)...]))
             queue = Array(queue[0...index]) + rest
         }
         postState()
@@ -249,6 +248,7 @@ final class PlayerEngine: NSObject {
 
     private func advance() {
         guard let ni = nextIndexForAdvance() else {
+            if AppSettings.tasteAutoplay, !queue.isEmpty { continueWithTaste(); return }
             pause()
             seek(to: 0)
             return
@@ -257,6 +257,27 @@ final class PlayerEngine: NSObject {
         if switchToPrepared(fade: 0) { return }
         index = ni
         startCurrent()
+    }
+
+    private var tasteBusy = false
+
+    /// Hết hàng đợi: thêm bài của nghệ sĩ hay nghe rồi phát tiếp; chưa có gu hoặc lỗi mạng thì dừng như trước.
+    private func continueWithTaste() {
+        guard !tasteBusy else { return }
+        tasteBusy = true
+        let tail = queue.last
+        TasteProfile.shared.autoplaySongs(excluding: queue) { [weak self] songs in
+            guard let self = self else { return }
+            self.tasteBusy = false
+            guard self.queue.last == tail, !songs.isEmpty else {
+                self.pause()
+                self.seek(to: 0)
+                return
+            }
+            self.queue.append(contentsOf: songs)
+            self.postState()
+            self.advance()
+        }
     }
 
     func previous() {

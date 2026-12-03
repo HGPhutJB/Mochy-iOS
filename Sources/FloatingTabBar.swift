@@ -146,8 +146,29 @@ final class FloatingTabBar: UIView {
     private var liquidObserved = false
 
     /// Thấu kính Liquid Glass nhấc lên khi giữ/kéo: khúc xạ và phóng đại icon của thanh.
+    /// Liquid Glass đang bật thì thấu kính Metal phình/khúc xạ; tắt thì viên chọn chỉ trượt và đậm lên một chút (không phóng to/thu nhỏ).
+    private var liquidActive: Bool { return liquidLens != nil && liquidLens?.isHidden == false }
+    private var lensPressedFill: UIColor = UIColor(white: 0.0, alpha: 0.62)
+    private var releaseWork: DispatchWorkItem?
+
+    /// Thả viên chọn: bản Liquid Glass thả ngay; bản thường giữ đậm thêm một nhịp cho tới khi viên chọn trượt tới nơi.
+    private func releaseLens() {
+        releaseWork?.cancel()
+        if liquidActive { setLensLifted(false); return }
+        let work = DispatchWorkItem { [weak self] in self?.setLensLifted(false) }
+        releaseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
     private func setLensLifted(_ on: Bool) {
-        guard let l = liquidLens, !l.isHidden else { return }
+        releaseWork?.cancel()
+        guard let l = liquidLens, !l.isHidden else {
+            lensLifted = on
+            UIView.animate(withDuration: on ? 0.14 : 0.3, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                self.lens.backgroundColor = on ? self.lensPressedFill : self.lensFill
+            }, completion: nil)
+            return
+        }
         lensLifted = on
         UIView.animate(withDuration: on ? 0.14 : 0.22, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
             l.alpha = on ? 1 : 0
@@ -326,7 +347,8 @@ final class FloatingTabBar: UIView {
             // Bản tối đo từ ảnh thật: nền thanh #1F1F1F phẳng, viên chọn #0A0A0A.
             self.tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
             self.lensFill = light ? UIColor(white: 0, alpha: 0.09) : UIColor(white: 0.02, alpha: 0.42)
-            self.lens.backgroundColor = self.lensLifted ? .clear : self.lensFill
+            self.lensPressedFill = light ? UIColor(white: 0, alpha: 0.17) : UIColor(white: 0.0, alpha: 0.62)
+            self.lens.backgroundColor = self.lensLifted ? (self.liquidActive ? .clear : self.lensPressedFill) : self.lensFill
             let top: CGFloat = light ? 0.55 : 0.13, bottom: CGFloat = light ? 0.45 : 0.12
             self.sheen.colors = [UIColor(white: 1, alpha: top).cgColor, UIColor(white: 1, alpha: top * 0.35).cgColor, UIColor(white: 1, alpha: 0).cgColor]
             self.glowBottom.colors = [UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: bottom * 0.35).cgColor, UIColor(white: 1, alpha: bottom).cgColor]
@@ -395,6 +417,7 @@ final class FloatingTabBar: UIView {
             l.layer.removeAllAnimations()
             UIView.performWithoutAnimation { l.alpha = 0 }
         }
+        releaseWork?.cancel()
         lensLifted = false
         stopPhysics()
         ps = 1; ts = 1; pvs = 0
@@ -456,7 +479,7 @@ final class FloatingTabBar: UIView {
     private func lensPhysics(toX x: CGFloat? = nil, scale: CGFloat? = nil) {
         if physLink == nil { px = lens.center.x; pv = 0; pvs = 0; tx = px }
         if let x = x { tx = x }
-        if let sc = scale { ts = sc }
+        if let sc = scale { ts = liquidActive ? sc : 1 }   // không bật Liquid Glass: viên chọn không phóng to/thu nhỏ
         if physLink == nil {
             let l = CADisplayLink(target: self, selector: #selector(physTick(_:)))
             l.add(to: .main, forMode: .common)
@@ -495,6 +518,11 @@ final class FloatingTabBar: UIView {
     }
 
     private func applyLensShape() {
+        guard liquidActive else {
+            lens.transform = .identity
+            lens.center = CGPoint(x: px, y: bounds.midY)
+            return
+        }
         let speed = abs(pv)
         let sx = 1 + min(0.30, speed / 2600)      // nhanh thì dãn ngang
         let sy = 1 - min(0.13, speed / 5600)      // và dẹt xuống một chút (giữ thể tích)
@@ -515,7 +543,7 @@ final class FloatingTabBar: UIView {
 
     @objc private func tapped(_ sender: UIButton) {
         Haptics.tap()
-        setLensLifted(false)
+        releaseLens()
         if collapsed {
             onTapWhileCollapsed?()
             return
@@ -552,7 +580,7 @@ final class FloatingTabBar: UIView {
             }
         case .ended, .cancelled, .failed:
             dragging = false
-            setLensLifted(false)
+            releaseLens()
             let width = bounds.width / CGFloat(buttons.count)
             let index = min(buttons.count - 1, max(0, Int(x / width)))
             let changed = index != selectedIndex

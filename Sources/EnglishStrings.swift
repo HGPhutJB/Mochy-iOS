@@ -590,7 +590,11 @@ enum EnglishStrings {
 "Cổ điển": "Classical",
 "Gu của bạn": "Your taste",
 "Thể loại đã chọn": "Selected genres",
-"Xóa sở thích đã chọn": "Clear selected preferences"
+"Xóa sở thích đã chọn": "Clear selected preferences",
+"Dành cho bạn": "For you",
+"Lưu thành playlist": "Save as playlist",
+"Đã lưu playlist Dành cho bạn": "Saved the For you playlist",
+"Tự phát tiếp theo gu của bạn": "Keep playing based on your taste"
 }
 """#
 }

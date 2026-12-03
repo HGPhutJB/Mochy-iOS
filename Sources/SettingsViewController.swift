@@ -20,6 +20,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case hidePast
         case language
         case videoBackdrop
+        case tasteAutoplay
         case dynamicAccent
         case liquidGlass
         case downloadsInfo
@@ -113,7 +114,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối. Liquid Glass tự bật trên iOS 17 trở lên (dưới iOS 17 dùng kính mờ cũ) và tắt khi bật lời bài hát hoặc Chế độ nguồn điện thấp."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .liquidGlass, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên Mochy không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp."),
-                    rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop]),
+                    rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop, .tasteAutoplay]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .advanced]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
             Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ Mochy ▸ MochyBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở và trước khi cập nhật."),
@@ -318,6 +319,15 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             let toggle = M3Switch()
             toggle.isOn = AppSettings.videoBackdrop
             toggle.addTarget(self, action: #selector(videoBackdropChanged(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+            cell.selectionStyle = .none
+
+        case .tasteAutoplay:
+            cell = M3Cell(style: .default, reuseIdentifier: nil)
+            cell.textLabel?.text = L("Tự phát tiếp theo gu của bạn")
+            let toggle = M3Switch()
+            toggle.isOn = AppSettings.tasteAutoplay
+            toggle.addTarget(self, action: #selector(tasteAutoplayChanged(_:)), for: .valueChanged)
             cell.accessoryView = toggle
             cell.selectionStyle = .none
 
@@ -541,6 +551,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     @objc private func liquidGlassChanged(_ sender: M3Switch) {
         LiquidGlass.userEnabled = sender.isOn
+    }
+
+    @objc private func tasteAutoplayChanged(_ sender: M3Switch) {
+        AppSettings.tasteAutoplay = sender.isOn
     }
 
     @objc private func videoBackdropChanged(_ sender: M3Switch) {

@@ -459,6 +459,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             self.reload(animated: true)
             NotificationCenter.default.post(name: .homeLoaded, object: nil)
         }
+        TasteProfile.shared.refreshForYou { [weak self] in self?.reload(animated: false) }
     }
 
     @objc private func pulledToRefresh(_ sender: UIRefreshControl) {
@@ -467,7 +468,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     private func reload(animated: Bool) {
         title = greetingText()
-        let all = HomeFeed.shared.shelves
+        let all = (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // "Dành cho bạn" (theo gu) nằm đầu
         shelves = filter.tag == nil ? all : all.filter { $0.tag == filter.tag }
         if let hero = HomeFeed.shared.heroSong(), filter == .all {
             heroSong = hero.song
@@ -527,7 +528,24 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
+        if shelves[section].title == TasteProfile.forYouTitle {
+            label.frame.size.width = tableView.bounds.width - 32 - 150
+            let save = UIButton(type: .system)
+            save.setTitle(L("Lưu thành playlist"), for: .normal)
+            save.titleLabel?.font = Theme.bold(14)
+            save.setTitleColor(Theme.accent, for: .normal)
+            save.contentHorizontalAlignment = .right
+            save.frame = CGRect(x: tableView.bounds.width - 16 - 150, y: 12, width: 150, height: 28)
+            save.autoresizingMask = [.flexibleLeftMargin]
+            save.addTarget(self, action: #selector(saveForYou), for: .touchUpInside)
+            container.addSubview(save)
+        }
         return container
+    }
+
+    @objc private func saveForYou() {
+        guard TasteProfile.shared.saveForYouAsPlaylist() != nil else { return }
+        Toast.show(L("Đã lưu playlist Dành cho bạn"))
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
