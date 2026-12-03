@@ -137,6 +137,16 @@ final class FloatingTabBar: UIView {
     private var liquidLens: LiquidGlassView?
     private var liquidObserved = false
 
+    /// Lớp phủ trên cùng màn hình (không nhận chạm) chứa thấu kính để nó luôn nằm trên mọi thứ, kể cả mini player.
+    weak var lensHost: UIView? { didSet { attachLens() } }
+
+    private func attachLens() {
+        guard let ll = liquidLens else { return }
+        let target: UIView = lensHost ?? self
+        if ll.superview !== target { target.addSubview(ll) }
+        target.bringSubviewToFront(ll)
+    }
+
     /// Thấu kính Liquid Glass nhấc lên khi giữ/kéo: khúc xạ và phóng đại icon của thanh.
     private func setLensLifted(_ on: Bool) {
         guard let l = liquidLens, !l.isHidden else { return }
@@ -174,8 +184,11 @@ final class FloatingTabBar: UIView {
             ll.excludeFromContent = lens
             ll.followView = lens
             ll.alpha = 0
-            addSubview(ll)             // ngoài lớp kính nên không bị cắt khi phồng ra khỏi thanh
+            ll.pad = 16                // lề trong suốt để vẽ bóng đổ mềm quanh rìa
+            ll.accent = Theme.accent
+            ll.isUserInteractionEnabled = false
             liquidLens = ll
+            attachLens()               // ngoài lớp kính nên không bị cắt khi phồng ra khỏi thanh
         }
         liquidLens?.light = lightBackdrop == true
         liquidLens?.isHidden = !on
@@ -218,6 +231,7 @@ final class FloatingTabBar: UIView {
     @objc private func accentChanged() {
         UIView.animate(withDuration: 0.5) {
             self.badge.backgroundColor = Theme.accent
+            self.liquidLens?.accent = Theme.accent
             self.updateTints()
         }
     }
@@ -230,7 +244,7 @@ final class FloatingTabBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if let l = liquidLens { bringSubviewToFront(l) }
+        if let l = liquidLens, l.superview === self { bringSubviewToFront(l) } else if let l = liquidLens { l.superview?.bringSubviewToFront(l) }
         glass.frame = bounds
         liquid?.frame = bounds
         liquid?.cornerRadius = bounds.height / 2
@@ -383,6 +397,7 @@ final class FloatingTabBar: UIView {
     /// Hạ thấu kính ngay (không còn giữ/kéo): tắt lớp Metal, đưa viên chọn về cỡ gốc.
     private func resetLensForCollapse() {
         dragging = false
+        liftHold = false
         if let l = liquidLens {
             l.layer.removeAllAnimations()
             UIView.performWithoutAnimation { l.alpha = 0 }
@@ -435,8 +450,11 @@ final class FloatingTabBar: UIView {
 
     /// Thấu kính trượt bằng lò xo vật lý: kéo dãn theo tốc độ, tới nơi thì nảy qua lại rồi mới đứng yên (kiểu giọt nước của iOS 26).
     private func moveLens(to point: CGPoint, stretch: Bool) {
-        lensPhysics(toX: point.x, scale: 1)
+        lensPhysics(toX: point.x, scale: liftHold ? 1.5 : 1)
     }
+
+    /// Chạm đổi tab: giữ lens phình lên suốt lúc trượt, tới nơi mới thả (lò xo thu về nảy lại).
+    private var liftHold = false
 
     // MARK: - Vật lý thấu kính (lò xo ngang + lò xo phóng to)
 
@@ -480,7 +498,12 @@ final class FloatingTabBar: UIView {
         let minX = itemFrame(0).midX - 10, maxX = itemFrame(buttons.count - 1).midX + 10
         if px < minX { px = minX; if pv < 0 { pv = 0 } }
         if px > maxX { px = maxX; if pv > 0 { pv = 0 } }
-        let settled = abs(tx - px) < 0.12 && abs(pv) < 3 && abs(ts - ps) < 0.002 && abs(pvs) < 0.05
+        if liftHold && abs(tx - px) < 7 && abs(pv) < 300 {
+            liftHold = false
+            ts = 1
+            setLensLifted(false)
+        }
+        let settled = !liftHold && abs(tx - px) < 0.12 && abs(pv) < 3 && abs(ts - ps) < 0.002 && abs(pvs) < 0.05
         if settled { px = tx; ps = ts; pv = 0; pvs = 0 }
         applyLensShape()
         if settled { stopPhysics() }
@@ -507,10 +530,17 @@ final class FloatingTabBar: UIView {
 
     @objc private func tapped(_ sender: UIButton) {
         Haptics.tap()
-        setLensLifted(false)
         if collapsed {
+            setLensLifted(false)
             onTapWhileCollapsed?()
             return
+        }
+        if sender.tag != selectedIndex {
+            liftHold = true            // phình lên, trượt dãn, nảy khi tới nơi rồi mới thu về
+            setLensLifted(true)
+            lensPhysics(scale: 1.5)
+        } else {
+            setLensLifted(false)
         }
         if sender.tag == selectedIndex {
             lensPhysics(scale: 1)
@@ -531,17 +561,11 @@ final class FloatingTabBar: UIView {
         switch g.state {
         case .began:
             dragging = true
+            liftHold = false
             setLensLifted(true)
             lensPhysics(toX: x, scale: 1.6)
         case .changed:
-            lensPhysics(toX: x, scale: 1.6)
-            let width = bounds.width / CGFloat(buttons.count)
-            let hover = min(buttons.count - 1, max(0, Int(x / width)))
-            for (i, b) in buttons.enumerated() {
-                let c = i == hover ? Theme.accent : inkColor.withAlphaComponent(0.78)
-                iconViews[i].tintColor = c
-                labelViews[i].textColor = c
-            }
+            lensPhysics(toX: x, scale: 1.6)   // icon ngoài lens đứng yên; icon dưới lens luôn màu nhấn do shader tô
         case .ended, .cancelled, .failed:
             dragging = false
             setLensLifted(false)

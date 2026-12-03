@@ -31,6 +31,9 @@ struct LGUniforms {
     float lens;               // 1 = thấu kính nhấc lên: khúc xạ cả icon của thanh tab
     float mag;                // độ phóng đại bên trong thấu kính
     float barX, barY, barW, barH;  // khung thanh tab trong cửa sổ (pt) để ánh xạ ảnh icon
+    float pad;                // lề trong suốt quanh kính (pt) để vẽ bóng đổ mềm ra ngoài rìa (thấu kính)
+    float shadow;             // độ đậm bóng đổ quanh kính (0 = không bóng)
+    float accentR, accentG, accentB;   // màu nhấn: icon/chữ nhìn qua thấu kính luôn tô màu này
 };
 
 vertex LGOut lg_vertex(uint vid [[vertex_id]]) {
@@ -67,7 +70,9 @@ static float3 lg_scene(texture2d<float> bg, texture2d<float> content, texture2d<
         float4 bt = barTex.sample(cs, cuv);           // premultiplied
         float4 ic = content.sample(cs, cuv);          // premultiplied
         float3 under = bt.rgb + c * (1.0 - bt.a);
-        c = ic.rgb + under * (1.0 - ic.a);
+        // Icon/chữ nhìn qua thấu kính luôn là màu nhấn (chỉ lấy độ phủ của ảnh icon, bỏ màu gốc đang đổi theo tab).
+        float3 accent = float3(u.accentR, u.accentG, u.accentB);
+        c = accent * ic.a + under * (1.0 - ic.a);
     }
     return c;
 }
@@ -79,7 +84,8 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
                             texture2d<float> barTex [[texture(2)]],
                             sampler s [[sampler(0)]]) {
     float2 size = float2(u.sizeX, u.sizeY);
-    float2 p = in.uv * size;
+    float2 full = size + 2.0 * u.pad;
+    float2 p = in.uv * full - u.pad;     // toạ độ theo kính (có thể âm ở vùng lề để vẽ bóng)
     float2 hs = size * 0.5;
     float2 q = p - hs;
     float r = min(u.radius, min(hs.x, hs.y));
@@ -89,7 +95,16 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     // Khử răng cưa theo đúng cỡ điểm ảnh (fwidth) thay vì dải cố định: mép sắc trên máy 3x, vẫn mịn trên máy 2x.
     float aa = clamp(fwidth(sd) * 0.8, 0.05, 0.6);
     float cover = 1.0 - smoothstep(-aa, aa, sd);
-    if (cover <= 0.0) return float4(0.0);
+    // Bóng đổ mềm quanh rìa thấu kính (nằm trong lề trong suốt, dịch xuống dưới một chút), chỉ khi u.shadow > 0.
+    float shA = 0.0;
+    if (u.shadow > 0.0 && u.pad > 0.0) {
+        float2 qs = q - float2(0.0, u.pad * 0.28);
+        float2 ds = abs(qs) - (hs - r);
+        float sds = length(max(ds, 0.0)) + min(max(ds.x, ds.y), 0.0) - r;
+        float sigma = u.pad * 0.42;
+        shA = u.shadow * exp(-(max(sds, 0.0) * max(sds, 0.0)) / (2.0 * sigma * sigma)) * (1.0 - smoothstep(0.0, u.pad, max(sds, 0.0)));
+    }
+    if (cover <= 0.0) return float4(0.0, 0.0, 0.0, shA);
 
     // Pháp tuyến hướng ra ngoài.
     float2 sg = float2(q.x < 0.0 ? -1.0 : 1.0, q.y < 0.0 ? -1.0 : 1.0);
@@ -152,5 +167,6 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     col *= 1.0 - line * 0.10 * bright;
 
     col = clamp(col, 0.0, 1.0);
-    return float4(col * cover, cover);
+    float outA = cover + (1.0 - cover) * shA;
+    return float4(col * cover, outA);
 }
