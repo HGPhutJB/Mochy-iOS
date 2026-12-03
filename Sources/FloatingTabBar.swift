@@ -487,11 +487,11 @@ final class FloatingTabBar: UIView {
         let steps = max(1, Int(ceil(dt / (1.0 / 240))))
         let h = dt / CGFloat(steps)
         // Đang kéo: bám ngón tay chặt hơn nhưng vẫn nảy; thả ra thì lò xo mềm hơn để lắc rõ.
-        let kx: CGFloat = dragging ? 520 : 380, cx: CGFloat = dragging ? 23 : 17
+        let kx: CGFloat = dragging ? 520 : 380, cx: CGFloat = dragging ? 27 : 22
         for _ in 0..<steps {
             pv += (kx * (tx - px) - cx * pv) * h
             px += pv * h
-            pvs += (300 * (ts - ps) - 15 * pvs) * h
+            pvs += (300 * (ts - ps) - 19 * pvs) * h
             ps += pvs * h
         }
         // Đầu thanh chặn lại: lố quá thì biến thành bóp méo chứ không đẩy thấu kính ra khỏi thanh.
@@ -513,7 +513,7 @@ final class FloatingTabBar: UIView {
         let speed = abs(pv)
         let sx = 1 + min(0.30, speed / 2600)      // nhanh thì dãn ngang
         let sy = 1 - min(0.13, speed / 5600)      // và dẹt xuống một chút (giữ thể tích)
-        let baseX = ps, baseY = 1 + (ps - 1) * 0.55
+        let baseX = ps, baseY = 1 + (ps - 1) * 0.83
         lens.transform = CGAffineTransform(scaleX: baseX * sx, y: baseY * sy)
         lens.center = CGPoint(x: px, y: bounds.midY)
     }
