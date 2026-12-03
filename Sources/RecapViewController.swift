@@ -98,6 +98,7 @@ final class RecapViewController: UIViewController {
         let uniqueArtists = Set(list.map { $0.artist }).filter { !$0.isEmpty }.count
 
         content.addArrangedSubview(heroCard(minutes: minutes(totalSeconds), plays: list.count, songs: uniqueSongs, artists: uniqueArtists))
+        addTasteCard()
 
         var songCounts: [String: (record: PlayRecord, count: Int)] = [:]
         var artistSeconds: [String: Double] = [:]
@@ -139,6 +140,31 @@ final class RecapViewController: UIViewController {
             ("", L("Chuỗi ngày liên tiếp"), Lf("%@ ngày", streak), "", nil),
             ("", L("Số ngày có nghe"), Lf("%@ ngày", days.count), "", nil)
         ]))
+    }
+
+    // MARK: - Gu nghe nhạc
+
+    /// Thẻ "Gu của bạn": thể loại đã chọn lúc thiết lập + nghệ sĩ được yêu thích nhất theo lịch sử nghe (tính trên máy).
+    private func addTasteCard() {
+        var rows: [(String, String, String, String, String?)] = []
+        if !Onboarding.genres.isEmpty { rows.append(("", L("Thể loại đã chọn"), Onboarding.genres.joined(separator: ", "), "", nil)) }
+        for (i, name) in TasteProfile.shared.topArtists(5).enumerated() { rows.append((String(i + 1), name, "", "", nil)) }
+        guard !rows.isEmpty else { return }
+        content.addArrangedSubview(section(L("Gu của bạn"), rows: rows))
+        if !Onboarding.genres.isEmpty || !Onboarding.artists.isEmpty {
+            let b = UIButton(type: .system)
+            b.setTitle(L("Xóa sở thích đã chọn"), for: .normal)
+            b.titleLabel?.font = Theme.bold(14)
+            b.setTitleColor(Theme.secondaryText, for: .normal)
+            b.addTarget(self, action: #selector(clearSeeds), for: .touchUpInside)
+            content.addArrangedSubview(b)
+        }
+    }
+
+    @objc private func clearSeeds() {
+        Onboarding.genres = []
+        Onboarding.artists = []
+        rebuild()
     }
 
     // MARK: - Dựng thẻ

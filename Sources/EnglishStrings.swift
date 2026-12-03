@@ -587,7 +587,10 @@ enum EnglishStrings {
 "Màu nhấn theo bìa bài đang phát": "Accent colour follows the album art",
 "Đăng nhập / Tạo tài khoản": "Sign in / Create account",
 "Đăng nhập để đồng bộ thư viện giữa các máy. Bạn có thể bỏ qua và làm sau.": "Sign in to sync your library across devices. You can skip and do this later.",
-"Cổ điển": "Classical"
+"Cổ điển": "Classical",
+"Gu của bạn": "Your taste",
+"Thể loại đã chọn": "Selected genres",
+"Xóa sở thích đã chọn": "Clear selected preferences"
 }
 """#
 }

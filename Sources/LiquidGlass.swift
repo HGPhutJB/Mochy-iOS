@@ -81,9 +81,6 @@ private struct LGUniforms {
     var lens: Float = 0
     var mag: Float = 1
     var barX: Float = 0, barY: Float = 0, barW: Float = 1, barH: Float = 1
-    var pad: Float = 0
-    var shadow: Float = 0
-    var accentR: Float = 1, accentG: Float = 1, accentB: Float = 1
 }
 
 /// Khối kính lỏng: một CAMetalLayer do `LiquidGlassEngine` vẽ.
@@ -101,12 +98,6 @@ final class LiquidGlassView: UIView {
     weak var excludeFromContent: UIView?
     /// Thấu kính nằm ngoài viên chọn (để không bị cắt) nhưng bám theo vị trí/kích thước/biến dạng của nó.
     weak var followView: UIView?
-    /// Lề trong suốt quanh kính (pt) để vẽ bóng đổ ra ngoài rìa; kích thước kính thật = bounds trừ hai lề.
-    var pad: CGFloat = 0 { didSet { markDirty() } }
-    /// Màu nhấn cho icon nhìn qua thấu kính.
-    var accent: UIColor = .white { didSet { markDirty() } }
-
-    fileprivate var glassSize: CGSize { return CGSize(width: max(bounds.width - 2 * pad, 1), height: max(bounds.height - 2 * pad, 1)) }
 
     /// Bo góc (pt); mặc định viên thuốc (nửa chiều cao).
     var cornerRadius: CGFloat? { didSet { markDirty() } }
@@ -172,24 +163,18 @@ final class LiquidGlassView: UIView {
     fileprivate func follow(_ pl: CALayer) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let padded = CGSize(width: pl.bounds.width + 2 * pad, height: pl.bounds.height + 2 * pad)
-        layer.bounds = CGRect(origin: .zero, size: padded)
-        // Thấu kính có thể nằm ở lớp khác (trên cùng màn hình) với viên chọn mà nó bám theo: đổi toạ độ vị trí cho đúng.
-        if let from = followView?.layer.superlayer, let to = layer.superlayer, from !== to {
-            layer.position = from.convert(pl.position, to: to)
-        } else {
-            layer.position = pl.position
-        }
+        layer.bounds = pl.bounds
+        layer.position = pl.position
         layer.transform = pl.transform
         CATransaction.commit()
-        applyDrawable(padded)
+        applyDrawable(pl.bounds.size)
     }
 
-    fileprivate var effectiveRadius: CGFloat { return cornerRadius ?? glassSize.height / 2 }
+    fileprivate var effectiveRadius: CGFloat { return cornerRadius ?? bounds.height / 2 }
     fileprivate var effectiveBezel: CGFloat {
         if let b = bezel { return b }
-        let m = min(glassSize.width, glassSize.height)
-        return isLens ? min(9, max(6, m * 0.16)) : min(16, max(8, m * 0.24))   // một bộ thông số chung theo thanh dock (mẫu iOS)
+        let m = min(bounds.width, bounds.height)
+        return isLens ? min(16, max(8, m * 0.28)) : min(16, max(8, m * 0.24))   // một bộ thông số chung theo thanh dock (mẫu iOS)
     }
 }
 
@@ -403,7 +388,7 @@ final class LiquidGlassEngine {
         var items: [(LiquidGlassView, CGRect)] = []
         for v in visible {
             let pl = v.followView?.layer.presentation() ?? v.layer.presentation() ?? v.layer
-            items.append((v, pl.convert(pl.bounds.insetBy(dx: -v.pad, dy: -v.pad), to: window.layer)))
+            items.append((v, pl.convert(pl.bounds, to: window.layer)))
         }
         let rects = makeRegions(items.map { $0.1 }, bounds: window.bounds)
         let sig = rects.flatMap { [Int($0.minX), Int($0.minY), Int($0.width), Int($0.height)] }
@@ -511,14 +496,11 @@ final class LiquidGlassEngine {
 
     private func uniforms(for v: LiquidGlassView, rect r: CGRect, maxMip: Float, lens barRect: CGRect?) -> LGUniforms {
         var u = LGUniforms()
-        let b = CGRect(origin: .zero, size: v.glassSize)
-        u.pad = Float(v.pad)
+        let b = v.bounds
         u.sizeX = Float(b.width); u.sizeY = Float(b.height)
-        // r là khung đã gồm lề trong suốt: quy về khung kính thật (bỏ lề theo đúng tỉ lệ phóng hiện tại).
-        let fullW = b.width + 2 * v.pad, fullH = b.height + 2 * v.pad
-        let sx = fullW > 0 ? r.width / fullW : 1, sy = fullH > 0 ? r.height / fullH : 1
-        u.originX = Float(r.minX + v.pad * sx); u.originY = Float(r.minY + v.pad * sy)
-        u.scaleX = Float(sx); u.scaleY = Float(sy)
+        u.originX = Float(r.minX); u.originY = Float(r.minY)
+        u.scaleX = b.width > 0 ? Float(r.width / b.width) : 1
+        u.scaleY = b.height > 0 ? Float(r.height / b.height) : 1
         // Vùng nền chứa khối kính này.
         let c = CGPoint(x: r.midX, y: r.midY)
         if let reg = regions.first(where: { $0.rect.contains(c) }) ?? regions.first {
@@ -530,10 +512,6 @@ final class LiquidGlassEngine {
         u.dark = v.light ? 0 : 1
         var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 0
         if v.isLens {
-            var ar: CGFloat = 1, ag: CGFloat = 1, ab: CGFloat = 1, aa: CGFloat = 1
-            v.accent.getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
-            u.accentR = Float(ar); u.accentG = Float(ag); u.accentB = Float(ab)
-            u.shadow = v.light ? 0.075 : 0.12   // bóng giảm còn 25% so với trước
             u.tintR = 1; u.tintG = 1; u.tintB = 1; u.tintA = 0.05
         } else if let col = v.tintColor2, col.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) {
             u.tintR = Float(tr); u.tintG = Float(tg); u.tintB = Float(tb); u.tintA = Float(min(ta, 0.7))
@@ -554,7 +532,7 @@ final class LiquidGlassEngine {
         u.press = min(max(grow / 0.12, 0), 1)
         if let bar = barRect, v.isLens {
             u.lens = 1
-            u.mag = 1.08
+            u.mag = 1.12
             u.mip = 0
             u.barX = Float(bar.minX); u.barY = Float(bar.minY)
             u.barW = Float(max(bar.width, 1)); u.barH = Float(max(bar.height, 1))
@@ -605,12 +583,6 @@ final class LiquidGlassEngine {
             ctx.scaleBy(x: pxPerPt, y: pxPerPt)
             window.layer.render(in: ctx)
             ctx.restoreGState()
-        }
-        // Thấu kính nằm ở lớp phủ trên cùng (không thuộc hostView): cũng phải ẩn để không lọt vào ảnh nền chụp.
-        for v in visible where v.isLens {
-            guard seen.insert(ObjectIdentifier(v.layer)).inserted else { continue }
-            restore.append((v.layer, v.layer.isHidden))
-            v.layer.isHidden = true
         }
         for (l, was) in restore { l.isHidden = was }
 

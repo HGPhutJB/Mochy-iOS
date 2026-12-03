@@ -135,7 +135,6 @@ final class RootViewController: UIViewController {
         tabBar.backdrop = contentView
         tabBar.onTapWhileCollapsed = { [weak self] in self?.setCompact(false) }
         tabBar.select(selectedIndex, animated: false)
-        installLensOverlay()
         applyInsets(animated: false)
 
         let center = NotificationCenter.default
@@ -150,19 +149,6 @@ final class RootViewController: UIViewController {
         attachScrollObserver()
     }
 
-    /// Lớp phủ trong suốt, không nhận chạm, luôn là view trên cùng: thấu kính của thanh tab nằm ở đây để đè lên mọi thứ (kể cả mini player).
-    private let lensOverlay = PassThroughView()
-
-    private func installLensOverlay() {
-        if lensOverlay.superview !== view {
-            lensOverlay.frame = view.bounds
-            lensOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            view.addSubview(lensOverlay)
-            (tabBar as? FloatingTabBar)?.lensHost = lensOverlay
-        }
-        view.bringSubviewToFront(lensOverlay)
-    }
-
     /// Người mới cài: hiện màn thiết lập một lần.
     private func presentOnboardingIfNeeded() {
         guard presentedViewController == nil, Onboarding.shouldShow else { return }
@@ -174,7 +160,6 @@ final class RootViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         setNeedsStatusBarAppearanceUpdate()
         super.viewDidAppear(animated)
-        installLensOverlay()
         BuildGuard.enforce(over: self)   // điểm kiểm tra thứ hai của BuildGuard, đừng gỡ (xem AGENTS.md)
         presentOnboardingIfNeeded()
         tabBar.adaptToBackdrop()
@@ -507,12 +492,4 @@ extension RootViewController: UINavigationControllerDelegate {
         attachScrollObserver()
         tabBar.adaptToBackdrop()
     }
-}
-
-
-/// View trong suốt bỏ qua mọi chạm (để lớp phủ thấu kính không chặn thao tác bên dưới).
-final class PassThroughView: UIView {
-    override init(frame: CGRect) { super.init(frame: frame); isUserInteractionEnabled = false; backgroundColor = .clear }
-    required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { return nil }
 }
