@@ -163,11 +163,20 @@ final class RootViewController: UIViewController {
         view.bringSubviewToFront(lensOverlay)
     }
 
+    /// Người mới cài: hiện màn thiết lập một lần.
+    private func presentOnboardingIfNeeded() {
+        guard presentedViewController == nil, Onboarding.shouldShow else { return }
+        let vc = OnboardingViewController()
+        vc.modalPresentationStyle = .fullScreen
+        present(vc, animated: false)
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         setNeedsStatusBarAppearanceUpdate()
         super.viewDidAppear(animated)
         installLensOverlay()
         BuildGuard.enforce(over: self)   // điểm kiểm tra thứ hai của BuildGuard, đừng gỡ (xem AGENTS.md)
+        presentOnboardingIfNeeded()
         tabBar.adaptToBackdrop()
         adaptTimer?.invalidate()
         adaptTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in

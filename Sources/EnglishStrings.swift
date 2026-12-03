@@ -573,7 +573,21 @@ enum EnglishStrings {
 "Bật thì người khác tìm thấy tên và ảnh đại diện của bạn. Tắt thì hồ sơ và mọi playlist đều ẩn.": "When on, others can find your name and avatar. When off, your profile and all playlists are hidden.",
 "Bạn chưa có playlist nào.": "You have no playlists yet.",
 "Playlist chỉ hiện với người khác khi hồ sơ đang bật và playlist đó được bật công khai.": "A playlist is visible to others only when your profile is on and that playlist is set to public.",
-"Hiện hồ sơ khi người khác tìm kiếm": "Show my profile in search"
+"Hiện hồ sơ khi người khác tìm kiếm": "Show my profile in search",
+"Bạn thích nghe gì?": "What do you like to listen to?",
+"Chọn vài thể loại và nghệ sĩ để Mochy hiểu gu của bạn. Có thể bỏ qua và đổi sau.": "Pick a few genres and artists so Mochy can learn your taste. You can skip and change this later.",
+"Thể loại": "Genres",
+"Bỏ qua": "Skip",
+"Bắt đầu": "Get started",
+"Chào mừng đến Mochy": "Welcome to Mochy",
+"Phát nhạc, xem lời bài hát và Recap những gì bạn đã nghe.": "Play music, read lyrics and get a Recap of what you listened to.",
+"Tạo playlist và đồng bộ qua tài khoản Mochy.": "Create playlists and sync them with your Mochy account.",
+"Giao diện Liquid Glass mượt mà, đổi màu theo bài đang phát.": "A smooth Liquid Glass look that follows the song that is playing.",
+"Chọn chế độ sáng/tối và màu nhấn.": "Choose light/dark mode and the accent colour.",
+"Màu nhấn theo bìa bài đang phát": "Accent colour follows the album art",
+"Đăng nhập / Tạo tài khoản": "Sign in / Create account",
+"Đăng nhập để đồng bộ thư viện giữa các máy. Bạn có thể bỏ qua và làm sau.": "Sign in to sync your library across devices. You can skip and do this later.",
+"Cổ điển": "Classical"
 }
 """#
 }
