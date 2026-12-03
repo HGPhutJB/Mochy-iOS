@@ -79,7 +79,7 @@ final class PlayerEngine: NSObject {
 
     @objc private func reassertNowPlaying() {
         guard currentSong != nil else { return }
-        if isPlaying { try? AVAudioSession.sharedInstance().setActive(true) }
+        if isPlaying { activateSession() }
         updateNowPlayingInfo()
     }
 
@@ -226,7 +226,7 @@ final class PlayerEngine: NSObject {
 
     func resume() {
         guard let player = player, !isLoading else { return }
-        try? AVAudioSession.sharedInstance().setActive(true)
+        activateSession()
         player.play()
         isPlaying = true
         postState()
@@ -352,7 +352,7 @@ final class PlayerEngine: NSObject {
     private var localRealDuration: Double = 0   // độ dài thật của bài đã tải
 
     private func begin(url: URL, headers: [String: String]?, stream: StreamInfo? = nil) {
-        try? AVAudioSession.sharedInstance().setActive(true)
+        activateSession()
         var options: [String: Any]? = nil
         if let headers = headers {
             options = ["AVURLAssetHTTPHeaderFieldsKey": headers]
@@ -758,7 +758,7 @@ final class PlayerEngine: NSObject {
         loadArtwork(for: pr.song, token: requestToken)
         player = pr.player
         attach(pr.player, item: pr.item)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        activateSession()
         if fade > 0.05 {
             pr.player.volume = 0
             outgoing = old
@@ -798,9 +798,16 @@ final class PlayerEngine: NSObject {
     // MARK: - Hệ thống
 
     private func configureAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [])
-        try? session.setActive(true)
+        // Chỉ đặt loại phiên; kích hoạt khi thật sự phát (mở app không còn giành âm thanh của app khác hay chặn luồng chính lúc khởi động).
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
+    }
+
+    private let audioQueue = DispatchQueue(label: "mochyios.audiosession")
+
+    /// Kích hoạt phiên âm thanh ở luồng nền: setActive có thể chặn luồng chính nhiều giây khi hệ thống đang bận
+    /// (cuộc gọi, Siri, app khác đang phát), làm app đứng ở logo khi mở hoặc nhạc không chạy lại sau khi bị gián đoạn.
+    private func activateSession() {
+        audioQueue.async { try? AVAudioSession.sharedInstance().setActive(true) }
     }
 
     private var remoteTargets: [(MPRemoteCommand, Any)] = []
@@ -856,15 +863,31 @@ final class PlayerEngine: NSObject {
         guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         if type == .began {
+            // App đang bị tạm treo ở nền thì hệ thống báo "gián đoạn" giả: bỏ qua, không đổi trạng thái phát.
+            if #available(iOS 10.3, *), (notification.userInfo?[AVAudioSessionInterruptionWasSuspendedKey] as? Bool) == true { return }
             resumeAfterInterruption = isPlaying
             if isPlaying { pause() }
         } else {
             let optionsRaw = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
+            // Dù có tự phát lại hay không, luôn lấy lại phiên âm thanh và dựng lại thẻ "Đang phát" để Trung tâm điều khiển còn nút Phát.
+            configureRemoteCommands()
+            activateSession()
+            updateNowPlayingInfo()
             if resumeAfterInterruption && options.contains(.shouldResume) {
-                resume()
+                resumeWithRetry(attempts: 3)
             }
             resumeAfterInterruption = false
+        }
+    }
+
+    /// Phát lại sau gián đoạn; hệ thống đôi khi chưa trả phiên âm thanh kịp nên kiểm tra lại và thử tối đa vài lần.
+    private func resumeWithRetry(attempts: Int) {
+        resume()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self = self, attempts > 1, let p = self.player, p.rate == 0, !self.isLoading else { return }
+            self.activateSession()
+            self.resumeWithRetry(attempts: attempts - 1)
         }
     }
 
