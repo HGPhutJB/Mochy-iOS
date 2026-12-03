@@ -254,6 +254,11 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         if fade.fromValue != nil { tintGradient.add(fade, forKey: "tint") }
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        orbit.didAppear()   // bật các ô ngay khi màn trượt vào, không đợi trượt xong
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         orbit.didAppear()
