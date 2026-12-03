@@ -513,7 +513,7 @@ final class FloatingTabBar: UIView {
         let speed = abs(pv)
         let sx = 1 + min(0.30, speed / 2600)      // nhanh thì dãn ngang
         let sy = 1 - min(0.13, speed / 5600)      // và dẹt xuống một chút (giữ thể tích)
-        let baseX = ps, baseY = 1 + (ps - 1) * 0.83
+        let baseX = ps, baseY = 1 + (ps - 1) * 0.55
         lens.transform = CGAffineTransform(scaleX: baseX * sx, y: baseY * sy)
         lens.center = CGPoint(x: px, y: bounds.midY)
     }

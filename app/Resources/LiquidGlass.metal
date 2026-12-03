@@ -166,6 +166,25 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     col = 1.0 - (1.0 - col) * (1.0 - hl);
     col *= 1.0 - line * 0.10 * bright;
 
+    // Thấu kính: nét viền trên/dưới của thanh tab luôn nhìn thấy xuyên qua kính (tính theo hình thanh tại điểm đã phóng đại,
+    // không bị khúc xạ ở rìa đẩy ra ngoài như khi chỉ lấy mẫu ảnh thanh), cùng công thức viền với thân thanh.
+    if (u.lens > 0.5) {
+        float2 w0 = org + base * sc;
+        float2 bhalf = float2(u.barW, u.barH) * 0.5;
+        float2 bq = w0 - (float2(u.barX, u.barY) + bhalf);
+        float br = bhalf.y;
+        float2 bd = abs(bq) - (bhalf - br);
+        float bsd = length(max(bd, 0.0)) + min(max(bd.x, bd.y), 0.0) - br;
+        float2 seg = float2(clamp(bq.x, -(bhalf.x - br), bhalf.x - br), 0.0);
+        float2 bn = normalize(bq - seg + float2(0.0, 1e-4));
+        float bvtb = smoothstep(0.35, 0.95, abs(bn.y));
+        float bdd = -bsd - 0.55;
+        float bline = exp(-(bdd * bdd) / 0.32) * bvtb;
+        bline *= mix(0.7, 1.3, smoothstep(0.3, -0.3, bn.y));
+        float bhl = min(bline * mix(0.30, 0.50, 1.0 - u.dark), 0.6);
+        col = 1.0 - (1.0 - col) * (1.0 - bhl);
+    }
+
     col = clamp(col, 0.0, 1.0);
     float outA = cover + (1.0 - cover) * shA;
     return float4(col * cover, outA);

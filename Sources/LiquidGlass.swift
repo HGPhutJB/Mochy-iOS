@@ -181,7 +181,7 @@ final class LiquidGlassView: UIView {
     fileprivate var effectiveBezel: CGFloat {
         if let b = bezel { return b }
         let m = min(glassSize.width, glassSize.height)
-        return isLens ? min(16, max(8, m * 0.28)) : min(16, max(8, m * 0.24))   // một bộ thông số chung theo thanh dock (mẫu iOS)
+        return isLens ? min(9, max(6, m * 0.16)) : min(16, max(8, m * 0.24))   // một bộ thông số chung theo thanh dock (mẫu iOS)
     }
 }
 
@@ -525,7 +525,7 @@ final class LiquidGlassEngine {
             var ar: CGFloat = 1, ag: CGFloat = 1, ab: CGFloat = 1, aa: CGFloat = 1
             v.accent.getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
             u.accentR = Float(ar); u.accentG = Float(ag); u.accentB = Float(ab)
-            u.shadow = v.light ? 0.30 : 0.48
+            u.shadow = v.light ? 0.075 : 0.12   // bóng giảm còn 25% so với trước
             u.tintR = 1; u.tintG = 1; u.tintB = 1; u.tintA = 0.05
         } else if let col = v.tintColor2, col.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) {
             u.tintR = Float(tr); u.tintG = Float(tg); u.tintB = Float(tb); u.tintA = Float(min(ta, 0.7))
@@ -546,7 +546,7 @@ final class LiquidGlassEngine {
         u.press = min(max(grow / 0.12, 0), 1)
         if let bar = barRect, v.isLens {
             u.lens = 1
-            u.mag = 1.12
+            u.mag = 1.08
             u.mip = 0
             u.barX = Float(bar.minX); u.barY = Float(bar.minY)
             u.barW = Float(max(bar.width, 1)); u.barH = Float(max(bar.height, 1))
