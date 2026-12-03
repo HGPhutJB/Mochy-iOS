@@ -15,6 +15,7 @@ need Sources/CreditsViewController.swift 'pucpucpuc' 'credit tác giả'
 need build.sh 'MochyOrigin' 'dấu nguồn dựng MochyOrigin'
 need build.sh 'MochySeal' 'dấu nguồn dựng MochySeal'
 need NOTICE 'Mochy Music' 'tệp NOTICE'
+[ -f tools/RESTORE.md ] || { echo "THIẾU: tools/RESTORE.md"; fail=1; }
 [ -f AGENTS.md ] || { echo "THIẾU: AGENTS.md"; fail=1; }
 [ $fail -eq 0 ] && echo "Kiểm tra toàn vẹn: đạt" || echo "Kiểm tra toàn vẹn: KHÔNG ĐẠT"
 exit $fail
