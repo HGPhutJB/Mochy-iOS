@@ -602,7 +602,10 @@ enum EnglishStrings {
 "Đưa điện thoại lại gần nguồn nhạc, mình nghe khoảng 12 giây.": "Hold your phone close to the music; listening for about 12 seconds.",
 "Không nhận ra bài này. Thử lại gần nguồn nhạc hơn.": "Could not recognize this song. Try again closer to the music.",
 "Không thu được âm thanh từ micro.": "Could not record audio from the microphone.",
-"Nhận diện: %@": "Recognized: %@"
+"Nhận diện: %@": "Recognized: %@",
+"Karaoke đang tắt": "Karaoke is off",
+"Karaoke: chờ âm thanh…": "Karaoke: waiting for audio…",
+"Karaoke: tín hiệu đang giảm %@ dB": "Karaoke: signal reduced by %@ dB"
 }
 """#
 }

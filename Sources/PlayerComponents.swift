@@ -284,6 +284,10 @@ final class MarqueeLabel: UIView {
     private var runningKey = ""
     private let mask2 = CAGradientLayer()
     private let gap: CGFloat = 40
+    /// Chữ ngắn vừa khung thì canh giữa (mặc định sát trái như trước); chữ dài vẫn chạy ngang.
+    var centersWhenFits = false {
+        didSet { if centersWhenFits != oldValue { runningKey = ""; setNeedsLayout() } }
+    }
 
     var text: String? {
         didSet {
@@ -319,7 +323,8 @@ final class MarqueeLabel: UIView {
         scroller.layer.removeAllAnimations()
         let h = label.bounds.height
         let w = label.bounds.width
-        scroller.frame = CGRect(x: 0, y: (bounds.height - h) / 2, width: w * 2 + gap, height: h)
+        let x0: CGFloat = centersWhenFits && w <= bounds.width ? (bounds.width - w) / 2 : 0
+        scroller.frame = CGRect(x: x0, y: (bounds.height - h) / 2, width: w * 2 + gap, height: h)
         label.frame = CGRect(x: 0, y: 0, width: w, height: h)
         twin.frame = CGRect(x: w + gap, y: 0, width: w, height: h)
         if w - bounds.width > 1 {

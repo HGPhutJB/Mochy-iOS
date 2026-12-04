@@ -103,9 +103,10 @@ final class LandscapeStage: UIView {
         super.layoutSubviews()
         let safe = safeAreaInsets
         let w = bounds.width, h = bounds.height
+        titleLabel.centersWhenFits = true
         if !showsLyrics { layoutPlain(w: w, h: h, safe: safe); return }
-        titleLabel.label.textAlignment = .left
-        artistLabel.textAlignment = .left
+        titleLabel.label.textAlignment = .center
+        artistLabel.textAlignment = .center
         let panel = w * 0.47
         let leftEdge = max(safe.left, 12) + 56                 // chừa cột nút đóng bên trái
         let zoneW = max(160, panel - leftEdge - 12)
@@ -114,33 +115,34 @@ final class LandscapeStage: UIView {
         // Khối dưới bìa: tên/nghệ sĩ 46 + tiến trình 22 + giờ 14 + điều khiển 56 và các khoảng cách.
         let rest: CGFloat = 12 + 46 + 4 + 22 + 14 + 8 + 56
         let s = max(80, min(zoneW, h - topEdge - bottomEdge - rest))
-        // Cả khối (bìa + thông tin + điều khiển) rộng bằng bìa, canh giữa theo cả hai chiều trong vùng bên trái.
-        let tw = s
-        let x = leftEdge + (zoneW - tw) / 2
+        // Bìa vuông canh giữa vùng bên trái; tên bài, tiến trình và nút tua/phát dùng hết bề rộng vùng (rộng hơn bìa) để thoáng.
+        let tw = zoneW
+        let x = leftEdge
+        let coverX = leftEdge + (zoneW - s) / 2
         var y = max(topEdge, (h - (s + rest)) / 2)
         let keepT = cover.transform
         cover.transform = .identity
         coverShadow.transform = .identity
-        cover.frame = CGRect(x: x, y: y, width: s, height: s)
+        cover.frame = CGRect(x: coverX, y: y, width: s, height: s)
         cover.transform = keepT
         cover.layer.cornerRadius = 12
         cover.layer.masksToBounds = true
-        coverShadow.frame = CGRect(x: x, y: y, width: s, height: s)
+        coverShadow.frame = CGRect(x: coverX, y: y, width: s, height: s)
         coverShadow.transform = keepT
         coverShadow.layer.shadowPath = UIBezierPath(roundedRect: coverShadow.bounds, cornerRadius: 12).cgPath
         y += s + 12
         titleLabel.frame = CGRect(x: x, y: y, width: tw, height: 26)
         artistLabel.frame = CGRect(x: x, y: y + 24, width: tw, height: 20)
-        y += 50
+        y += 53
         progress.frame = CGRect(x: x, y: y, width: tw, height: 22)
         y += 22
         elapsed.frame = CGRect(x: x, y: y, width: tw / 2, height: 14)
         remaining.frame = CGRect(x: x + tw / 2, y: y, width: tw / 2, height: 14)
-        y += 22
+        y += 25
         // Hàng điều khiển canh giữa dưới thanh tiến trình: tua lùi – phát/dừng – tua tới.
         let cy = y + 28
         let mid = x + tw / 2
-        let gap = min(78, max(56, tw / 4))
+        let gap = min(86, max(56, tw / 4))
         playBtn.frame = CGRect(x: 0, y: 0, width: 56, height: 56); playBtn.center = CGPoint(x: mid, y: cy)
         prevBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52); prevBtn.center = CGPoint(x: mid - gap, y: cy)
         nextBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52); nextBtn.center = CGPoint(x: mid + gap, y: cy)
