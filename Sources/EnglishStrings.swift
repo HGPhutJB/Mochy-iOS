@@ -607,7 +607,8 @@ enum EnglishStrings {
 "Karaoke: chờ âm thanh…": "Karaoke: waiting for audio…",
 "Karaoke: tín hiệu đang giảm %@ dB": "Karaoke: signal reduced by %@ dB",
 "YouTube đang chặn tải nhạc về (chỉ cho nghe trực tuyến). Hãy thử lại sau.": "YouTube is blocking downloads right now (streaming only). Please try again later.",
-"YouTube đòi đăng nhập hoặc xác minh cho bài này (thường là bài giới hạn độ tuổi, hoặc IP/VPN bị nghi ngờ) và không tìm thấy bản khác của bài để phát.": "YouTube is asking for sign-in or verification for this song (often age-restricted, or a flagged IP/VPN), and no other version could be found to play."
+"YouTube đòi đăng nhập hoặc xác minh cho bài này (thường là bài giới hạn độ tuổi, hoặc IP/VPN bị nghi ngờ) và không tìm thấy bản khác của bài để phát.": "YouTube is asking for sign-in or verification for this song (often age-restricted, or a flagged IP/VPN), and no other version could be found to play.",
+"Đã thử %@ bản khác cùng tên, không bản nào phát được.": "Tried %@ other versions with the same title; none could be played."
 }
 """#
 }

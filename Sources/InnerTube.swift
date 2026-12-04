@@ -70,6 +70,17 @@ struct PlayerClient {
             clientScreen: "WATCH", platform: "MOBILE", apiFormat: "2", ownVisitor: true)
     }
 
+    /// Client web (Safari) chỉ để lấy luồng HLS (không cần PO token): thử cuối cùng khi các client khác bị đòi đăng nhập.
+    static let webSafariHLS: PlayerClient = {
+        var c = PlayerClient(
+            name: "WEB", clientId: "1", version: "2.20260707.01.00",
+            userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15",
+            origin: "https://www.youtube.com",
+            osName: nil, osVersion: nil, deviceMake: nil, deviceModel: nil, androidSdkVersion: nil)
+        c.wantsHLS = true
+        return c
+    }()
+
     static let ios = PlayerClient(
         name: "IOS", clientId: "5", version: "21.03.1",
         userAgent: "com.google.ios.youtube/21.03.1 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)",
@@ -254,7 +265,7 @@ final class InnerTube {
         // khi đó chuyển sang client kế tiếp. Nếu không client nào qua kiểm tra, dùng link đầu tiên lấy được.
         var clients: [PlayerClient] = [PlayerClient.visionOS(origin: "https://www.youtube.com"),
                                        PlayerClient.androidVR161, PlayerClient.androidVR143,
-                                       PlayerClient.ios]
+                                       PlayerClient.ios, PlayerClient.webSafariHLS]
         // Link bị 403 thì lần thử sau đổi sang client khác (đưa client đã bị chặn xuống cuối).
         if rotate > 0 { let r = rotate % clients.count; clients = Array(clients[r...] + clients[..<r]) }
         if forceHLS { clients = clients.map { (original: PlayerClient) -> PlayerClient in var c = original; c.wantsHLS = true; return c } }
@@ -285,12 +296,18 @@ final class InnerTube {
         let title = InnerTube.fold(song.title), artist = InnerTube.fold(song.artist)
         search(song.title + " " + song.artist) { [weak self] result in
             guard let self = self, case .success(let found) = result else { completion(.failure(original)); return }
+            var tried = 0
             let candidates = found.filter { c in
                 let t = InnerTube.fold(c.title), a = InnerTube.fold(c.artist)
                 return c.videoId != song.videoId && !title.isEmpty && t == title && (artist.isEmpty || a.contains(artist) || artist.contains(a))
             }.prefix(3)
             func next(_ rest: ArraySlice<Song>) {
-                guard let first = rest.first else { completion(.failure(original)); return }
+                guard let first = rest.first else {
+                    let detail = Lf("Đã thử %@ bản khác cùng tên, không bản nào phát được.", tried)
+                    completion(.failure(MochyError.noStream(original.localizedDescription + "\n" + detail)))
+                    return
+                }
+                tried += 1
                 self.resolveStream(videoId: first.videoId) { result in
                     if case .success = result { completion(result) } else { next(rest.dropFirst()) }
                 }
