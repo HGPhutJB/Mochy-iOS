@@ -62,10 +62,28 @@ enum ReverbSettings {
 
     /// Đẩy giá trị sang vùng nhớ mà luồng âm thanh đọc.
     static func sync() {
-        ReverbParams.shared.wet = amount
+        ReverbParams.shared.wet = enabled ? amount : 0
+        ReverbParams.shared.karaoke = KaraokeSettings.level
         ReverbParams.shared.room = preset.room
         ReverbParams.shared.damping = preset.damping
     }
+}
+
+/// Cài đặt karaoke: giảm giọng hát bằng cách triệt âm nằm giữa hai kênh trong dải giọng người (bass/trống ngoài dải được giữ).
+enum KaraokeSettings {
+    private static let defaults = UserDefaults.standard
+
+    static var enabled: Bool {
+        get { return defaults.bool(forKey: "karaoke.enabled") }
+        set { defaults.set(newValue, forKey: "karaoke.enabled"); ReverbSettings.sync(); NotificationCenter.default.post(name: .reverbChanged, object: nil) }
+    }
+    /// Mức giảm giọng 0...1.
+    static var amount: Float {
+        get { return defaults.object(forKey: "karaoke.amount") == nil ? 0.85 : defaults.float(forKey: "karaoke.amount") }
+        set { defaults.set(min(1, max(0, newValue)), forKey: "karaoke.amount"); ReverbSettings.sync() }
+    }
+    /// Mức đang áp dụng (0 khi tắt).
+    static var level: Float { return enabled ? amount : 0 }
 }
 
 /// Tham số dùng chung giữa giao diện và luồng âm thanh (đọc/ghi số đơn giản, lệch một nhịp cũng không sao).
@@ -74,9 +92,31 @@ final class ReverbParams {
     var wet: Float = 0.35
     var room: Float = 0.75
     var damping: Float = 0.4
+    var karaoke: Float = 0
     /// Trạng thái hiển thị cho người dùng (để biết reverb có đang chạy trên bài này không).
     var status: String = L("Chưa gắn vào bài nào")
     var frames: Int = 0
+}
+
+/// Bộ lọc biquad bậc 2 (RBJ cookbook, dạng transposed direct form II).
+private struct Biquad {
+    var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
+    var z1: Float = 0, z2: Float = 0
+
+    init() {}
+    init(highpass: Bool, freq: Double, rate: Double) {
+        let w = 2 * Double.pi * freq / rate, c = cos(w), alpha = sin(w) / (2 * 0.7071)
+        let a0 = 1 + alpha
+        let s = highpass ? 1 + c : 1 - c
+        b0 = Float(s / 2 / a0); b1 = Float((highpass ? -s : s) / a0); b2 = b0
+        a1 = Float(-2 * c / a0); a2 = Float((1 - alpha) / a0)
+    }
+    @inline(__always) mutating func tick(_ x: Float) -> Float {
+        let y = b0 * x + z1
+        z1 = b1 * x - a1 * y + z2
+        z2 = b2 * x - a2 * y
+        return y
+    }
 }
 
 /// Reverb kiểu Freeverb (Schroeder/Moorer): 8 bộ lọc lược song song + 4 bộ lọc thông-tất qua mỗi kênh.
@@ -99,6 +139,7 @@ final class ReverbDSP {
     private(set) var ready = false
     private var interleaved = false
     private var channels = 2
+    private var vocalHigh = Biquad(), vocalLow = Biquad()
 
     private func makeBank(_ tunings: [Int], extra: Int, scale: Double) -> UnsafeMutablePointer<FilterState> {
         let bank = UnsafeMutablePointer<FilterState>.allocate(capacity: tunings.count)
@@ -136,6 +177,8 @@ final class ReverbDSP {
             return
         }
         let scale = asbd.mSampleRate / 44100.0
+        vocalHigh = Biquad(highpass: true, freq: 120, rate: asbd.mSampleRate)
+        vocalLow = Biquad(highpass: false, freq: 5000, rate: asbd.mSampleRate)
         combsL = makeBank(combTunings, extra: 0, scale: scale)
         combsR = makeBank(combTunings, extra: stereoSpread, scale: scale)
         allpassL = makeBank(allpassTunings, extra: 0, scale: scale)
@@ -169,17 +212,38 @@ final class ReverbDSP {
         return out
     }
 
+    /// Trừ phần âm giữa (trong dải 120 Hz–5 kHz) khỏi cả hai kênh; bài mono thì bỏ qua.
+    private func reduceVocals(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int, amount: Float) {
+        @inline(__always) func center(_ l: Float, _ r: Float) -> Float { return vocalLow.tick(vocalHigh.tick((l + r) * 0.5)) * amount }
+        if interleaved {
+            guard let first = buffers.first, first.mNumberChannels >= 2, let d = first.mData?.assumingMemoryBound(to: Float.self) else { return }
+            let step = Int(first.mNumberChannels)
+            for i in 0..<frames {
+                let c = center(d[i * step], d[i * step + 1])
+                d[i * step] -= c; d[i * step + 1] -= c
+            }
+        } else {
+            guard buffers.count >= 2, let l = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+                  let r = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return }
+            for i in 0..<frames {
+                let c = center(l[i], r[i])
+                l[i] -= c; r[i] -= c
+            }
+        }
+    }
+
     func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
         guard ready, frames > 0, let cL = combsL, let cR = combsR, let aL = allpassL, let aR = allpassR else { return }
         let params = ReverbParams.shared
         params.frames += frames
+        let buffers = UnsafeMutableAudioBufferListPointer(list)
+        if params.karaoke > 0.005 { reduceVocals(buffers, frames: frames, amount: params.karaoke) }
         let wet = params.wet
         if wet < 0.005 { return }
         let feedback = params.room * 0.28 + 0.7
         let damp = params.damping * 0.4
         let dryGain: Float = 1 - 0.45 * wet
         let wetGain: Float = wet * 2.6
-        let buffers = UnsafeMutableAudioBufferListPointer(list)
 
         if interleaved {
             guard let first = buffers.first, let data = first.mData?.assumingMemoryBound(to: Float.self) else { return }
@@ -278,6 +342,9 @@ final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDele
     private let toggle = M3Switch()
     private let slider = UISlider()
     private let valueLabel = UILabel()
+    private let karaokeToggle = M3Switch()
+    private let karaokeSlider = UISlider()
+    private let karaokeValue = UILabel()
     private let presetControl = M3Segmented(items: ReverbPreset.allCases.map { $0.title }, selected: ReverbSettings.preset.rawValue)
 
     static func present(from presenter: UIViewController) {
@@ -347,7 +414,35 @@ final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDele
         statusLabel.font = Theme.regular(12)
         statusLabel.textColor = Theme.secondaryText
         statusLabel.numberOfLines = 0
-        let stack = UIStackView(arrangedSubviews: [titleRow, amountRow, slider, roomTitle, presetHolder, statusLabel, note])
+
+        let karaokeTitle = UILabel()
+        karaokeTitle.text = "Karaoke"
+        karaokeTitle.font = Theme.heavy(22)
+        karaokeTitle.textColor = Theme.primaryText
+        karaokeToggle.isOn = KaraokeSettings.enabled
+        karaokeToggle.addTarget(self, action: #selector(karaokeToggled), for: .valueChanged)
+        let karaokeTitleRow = UIStackView(arrangedSubviews: [karaokeTitle, UIView(), karaokeToggle])
+        karaokeTitleRow.alignment = .center
+        let karaokeLevel = UILabel()
+        karaokeLevel.text = L("Giảm giọng hát")
+        karaokeLevel.font = Theme.bold(15)
+        karaokeLevel.textColor = Theme.primaryText
+        karaokeValue.font = Theme.regular(15)
+        karaokeValue.textColor = Theme.secondaryText
+        let karaokeRow = UIStackView(arrangedSubviews: [karaokeLevel, UIView(), karaokeValue])
+        karaokeSlider.minimumValue = 0
+        karaokeSlider.maximumValue = 1
+        karaokeSlider.value = KaraokeSettings.amount
+        karaokeSlider.minimumTrackTintColor = Theme.accent
+        karaokeSlider.addTarget(self, action: #selector(karaokeMoved), for: .valueChanged)
+        let karaokeNote = UILabel()
+        karaokeNote.text = L("Karaoke triệt âm nằm giữa hai kênh (giữ bass và trống). Kết quả tùy bài: bài mono hoặc giọng lệch tâm sẽ kém.")
+        karaokeNote.font = Theme.regular(12)
+        karaokeNote.textColor = Theme.secondaryText
+        karaokeNote.numberOfLines = 0
+
+        let stack = UIStackView(arrangedSubviews: [titleRow, amountRow, slider, roomTitle, presetHolder, statusLabel, note,
+                                                   karaokeTitleRow, karaokeRow, karaokeSlider, karaokeNote])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -364,6 +459,8 @@ final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDele
         updateValueLabel()
         updateEnabledLook()
         updateStatus()
+        karaokeValue.text = "\(Int(round(karaokeSlider.value * 100)))%"
+        karaokeSlider.alpha = KaraokeSettings.enabled ? 1 : 0.4
         statusTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.updateStatus() }
     }
 
@@ -394,6 +491,16 @@ final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDele
         ReverbSettings.enabled = toggle.isOn
         updateEnabledLook()
         updateStatus()
+    }
+
+    @objc private func karaokeToggled() {
+        KaraokeSettings.enabled = karaokeToggle.isOn
+        karaokeSlider.alpha = karaokeToggle.isOn ? 1 : 0.4
+    }
+
+    @objc private func karaokeMoved() {
+        KaraokeSettings.amount = karaokeSlider.value
+        karaokeValue.text = "\(Int(round(karaokeSlider.value * 100)))%"
     }
 
     @objc private func sliderMoved() {

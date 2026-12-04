@@ -594,7 +594,9 @@ enum EnglishStrings {
 "Dành cho bạn": "For you",
 "Lưu thành playlist": "Save as playlist",
 "Đã lưu playlist Dành cho bạn": "Saved the For you playlist",
-"Tự phát tiếp theo gu của bạn": "Keep playing based on your taste"
+"Tự phát tiếp theo gu của bạn": "Keep playing based on your taste",
+"Giảm giọng hát": "Vocal reduction",
+"Karaoke triệt âm nằm giữa hai kênh (giữ bass và trống). Kết quả tùy bài: bài mono hoặc giọng lệch tâm sẽ kém.": "Karaoke cancels sound centered between the two channels (bass and drums are kept). Results vary by song: mono tracks or off-center vocals work poorly."
 }
 """#
 }
