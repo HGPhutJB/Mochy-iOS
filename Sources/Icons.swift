@@ -318,6 +318,16 @@ enum Icons {
     static func device(_ size: CGFloat) -> UIImage { return png(IconData.laptop, size) }
 
     /// Reverb tối giản: một chấm ở giữa và hai vòng sóng toả ra (vòng ngoài mờ hơn như tiếng vang dần).
+    static func mic(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            UIBezierPath(roundedRect: CGRect(x: s * 0.36, y: s * 0.1, width: s * 0.28, height: s * 0.48), cornerRadius: s * 0.14).fill()
+            line(UIBezierPath(arcCenter: CGPoint(x: s / 2, y: s * 0.46), radius: s * 0.24, startAngle: 0, endAngle: .pi, clockwise: true), s)
+            let stem = UIBezierPath()
+            stem.move(to: CGPoint(x: s / 2, y: s * 0.7)); stem.addLine(to: CGPoint(x: s / 2, y: s * 0.88))
+            line(stem, s)
+        }
+    }
+
     static func reverb(_ size: CGFloat) -> UIImage {
         return make(size) { s in
             let c = CGPoint(x: s / 2, y: s / 2)

@@ -596,7 +596,13 @@ enum EnglishStrings {
 "Đã lưu playlist Dành cho bạn": "Saved the For you playlist",
 "Tự phát tiếp theo gu của bạn": "Keep playing based on your taste",
 "Giảm giọng hát": "Vocal reduction",
-"Karaoke triệt âm nằm giữa hai kênh (giữ bass và trống). Kết quả tùy bài: bài mono hoặc giọng lệch tâm sẽ kém.": "Karaoke cancels sound centered between the two channels (bass and drums are kept). Results vary by song: mono tracks or off-center vocals work poorly."
+"Karaoke triệt âm nằm giữa hai kênh (giữ bass và trống). Kết quả tùy bài: bài mono hoặc giọng lệch tâm sẽ kém.": "Karaoke cancels sound centered between the two channels (bass and drums are kept). Results vary by song: mono tracks or off-center vocals work poorly.",
+"Chưa cấp quyền micro. Vào Cài đặt > Mochy Remake để bật.": "Microphone permission is off. Turn it on in Settings > Mochy Remake.",
+"Đang nghe…": "Listening…",
+"Đưa điện thoại lại gần nguồn nhạc, mình nghe khoảng 12 giây.": "Hold your phone close to the music; listening for about 12 seconds.",
+"Không nhận ra bài này. Thử lại gần nguồn nhạc hơn.": "Could not recognize this song. Try again closer to the music.",
+"Không thu được âm thanh từ micro.": "Could not record audio from the microphone.",
+"Nhận diện: %@": "Recognized: %@"
 }
 """#
 }

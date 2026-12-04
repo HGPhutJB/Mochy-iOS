@@ -184,6 +184,23 @@ export class MochyDO extends DurableObject {
 
     if (path === '/' && request.method === 'GET') return reply({ ok: true, service: 'mochy-cloud', storage: 'sqlite' });
 
+    // Nhận diện nhạc (AudD): app gửi ~12 giây âm thanh WAV; khóa AUDD_TOKEN chỉ nằm ở máy chủ (wrangler secret put AUDD_TOKEN).
+    if (path === '/recognize' && request.method === 'POST') {
+      if (!this.env.AUDD_TOKEN) return fail(501, 'Máy chủ chưa cấu hình nhận diện nhạc');
+      if (!this.allow(`rec:${ip}`, 30, 3600)) return fail(429, 'Nhận diện quá nhiều lần, thử lại sau');
+      const audio = await request.arrayBuffer();
+      if (audio.byteLength < 2000 || audio.byteLength > 2 * 1024 * 1024) return fail(400, 'Âm thanh không hợp lệ');
+      const form = new FormData();
+      form.append('api_token', this.env.AUDD_TOKEN);
+      form.append('file', new Blob([audio], { type: 'audio/wav' }), 'clip.wav');
+      let data = null;
+      try { data = await (await fetch('https://api.audd.io/', { method: 'POST', body: form })).json(); } catch (e) { return fail(502, 'Không gọi được dịch vụ nhận diện'); }
+      if (!data || data.status !== 'success') return fail(502, 'Dịch vụ nhận diện báo lỗi');
+      const r = data.result;
+      if (!r || !r.title) return reply({ found: false });
+      return reply({ found: true, title: str(r.title, 160), artist: str(r.artist, 160) });
+    }
+
     if (path === '/register' && request.method === 'POST') {
       const body = await readJSON(request);
       if (!body) return fail(400, 'Dữ liệu không hợp lệ');
