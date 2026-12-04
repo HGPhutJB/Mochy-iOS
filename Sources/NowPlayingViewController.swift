@@ -315,10 +315,13 @@ final class NowPlayingViewController: UIViewController {
         mediaView.frame = view.bounds
         backFill.frame = mediaView.bounds
         // Bìa vuông rộng hết chiều ngang, phần đáy mờ dần vào nền; xoay ngang không dùng.
-        artView.frame = CGRect(x: 0, y: 0, width: w, height: min(w, h))
+        // Màn cao (iPhone X trở lên): kéo bìa xuống sát tên bài cho đỡ trống (cắt bớt hai bên, tối đa cao 1,35 lần ngang).
+        var artH = min(w, h)
+        if w < h && h / w > 2 { artH = min(max(artH, infoA.frame.minY - 8), w * 1.35) }
+        artView.frame = CGRect(x: 0, y: 0, width: w, height: artH)
         artFade.frame = artView.bounds
         video.layer.frame = mediaView.bounds
-        let bandTop = h * 0.42
+        let bandTop = h * 0.42 + (artH - min(w, h))
         bandBlur.frame = CGRect(x: 0, y: bandTop, width: w, height: h - bandTop)
         bandShade.frame = bandBlur.frame
         topShade.frame = CGRect(x: 0, y: 0, width: w, height: 170)
