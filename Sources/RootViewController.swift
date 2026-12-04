@@ -12,6 +12,9 @@ final class RootViewController: UIViewController {
     static weak var shared: RootViewController?
 
     private let contentView = UIView()
+    /// Gradient động mờ phủ nhẹ lên các tab: màu theo bài đang phát, chưa có bài thì theo màu nhấn mặc định.
+    private let ambient = WarpBackgroundView()
+    private var ambientToken = 0
     private let tabBar: UIView & TabBarControl = {
         if Mat.active {
             return MaterialNavBar(icons: [Icons.home(24), Icons.library(24), Icons.sliders(24), Icons.search(24)],
@@ -76,6 +79,10 @@ final class RootViewController: UIViewController {
         contentView.frame = view.bounds
         contentView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(contentView)
+        ambient.frame = view.bounds
+        ambient.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        ambient.isCovered = { [weak self] in self?.presentedViewController != nil }
+        view.insertSubview(ambient, aboveSubview: contentView)
         embed(controllers[selectedIndex])
 
         tabBar.translatesAutoresizingMaskIntoConstraints = false
@@ -144,6 +151,7 @@ final class RootViewController: UIViewController {
         center.addObserver(self, selector: #selector(downloadFailed(_:)), name: .downloadFailed, object: nil)
         center.addObserver(self, selector: #selector(handleUpdateState), name: .updateStateChanged, object: nil)
         playerChanged()
+        refreshAmbient()
         handleUpdateState()
         controllers.forEach { $0.delegate = self }
         attachScrollObserver()
@@ -372,7 +380,24 @@ final class RootViewController: UIViewController {
 
     private weak var accentArtwork: UIImage?
 
+    /// Nền động cùng nguồn với màu nhấn: ảnh bìa khi đang theo bài hát, ngược lại là gradient sinh từ màu đã chọn.
+    private func refreshAmbient() {
+        ambientToken += 1
+        let mine = ambientToken
+        let art: UIImage? = AppSettings.dynamicAccent && PlayerEngine.shared.currentSong != nil ? accentArtwork : nil
+        let tint = Theme.defaultAccent
+        ambient.alpha = Theme.isDark ? 0.30 : 0.2
+        DispatchQueue.global(qos: .userInitiated).async {
+            let image = art.flatMap { FluidBackgroundView.makeAmbient($0) } ?? WarpBackgroundView.defaultImage(accent: tint)
+            DispatchQueue.main.async {
+                guard mine == self.ambientToken, let image = image else { return }
+                self.ambient.setImage(image)
+            }
+        }
+    }
+
     @objc private func accentChanged() {
+        refreshAmbient()
         let accent = Theme.accent
         UIView.animate(withDuration: Theme.accentFade) {
             self.view.window?.tintColor = accent

@@ -22,6 +22,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case videoBackdrop
         case tasteAutoplay
         case dynamicAccent
+        case baseAccent
         case liquidGlass
         case downloadsInfo
         case clearDownloads
@@ -112,7 +113,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         }
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối. Liquid Glass tự bật trên iOS 17 trở lên (dưới iOS 17 dùng kính mờ cũ) và tắt khi bật lời bài hát hoặc Chế độ nguồn điện thấp."),
-                    rows: [.theme, .uiStyle, .dynamicAccent, .liquidGlass, .language]),
+                    rows: [.theme, .uiStyle, .dynamicAccent, .baseAccent, .liquidGlass, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên Mochy không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp."),
                     rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop, .tasteAutoplay]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .advanced]),
@@ -304,6 +305,15 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.accessoryView = toggle
             cell.selectionStyle = .none
 
+        case .baseAccent:
+            cell = M3Cell(style: .default, reuseIdentifier: nil)
+            cell.textLabel?.text = L("Màu nhấn mặc định")
+            let dot = UIView(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
+            dot.backgroundColor = Theme.defaultAccent
+            dot.layer.cornerRadius = 13
+            cell.accessoryView = dot
+            cell.accessoryType = .none
+
         case .liquidGlass:
             cell = M3Cell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = L("Liquid Glass (kính khúc xạ)")
@@ -423,6 +433,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             navigationController?.pushViewController(LastFMViewController(), animated: true)
         case .credits:
             navigationController?.pushViewController(CreditsViewController(), animated: true)
+        case .baseAccent:
+            navigationController?.pushViewController(AccentPickerViewController(), animated: true)
         case .clearDownloads:
             confirm(L("Xoá tất cả bài đã tải xuống?"), button: L("Xoá")) { Library.shared.removeAllDownloads() }
         case .clearHistory:

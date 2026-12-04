@@ -30,7 +30,9 @@ extension Notification.Name {
 
 /// Màu sắc và kiểu chữ. Màu đổi theo chế độ sáng/tối; khi đổi chế độ cả app được dựng lại (xem AppDelegate).
 enum Theme {
-    static let defaultAccent = UIColor(red: 250.0 / 255.0, green: 45.0 / 255.0, blue: 72.0 / 255.0, alpha: 1)
+    static let factoryAccent = UIColor(red: 250.0 / 255.0, green: 45.0 / 255.0, blue: 72.0 / 255.0, alpha: 1)
+    /// Màu nhấn khi chưa có bài hát (hoặc tắt "theo bài hát"): màu người dùng chọn, mặc định đỏ của Mochy.
+    static var defaultAccent: UIColor { return AppSettings.baseAccent ?? factoryAccent }
     private(set) static var songAccent: UIColor?
     /// Thời gian đổi màu nhấn khi chuyển bài: bằng thời gian hòa trộn của nền động.
     static let accentFade: TimeInterval = 1.2

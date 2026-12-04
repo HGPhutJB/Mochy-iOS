@@ -86,6 +86,22 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "ui.dynamicAccent") }
     }
 
+    /// Màu nhấn do người dùng chọn cho lúc chưa có bài hát; nil = đỏ mặc định.
+    static var baseAccent: UIColor? {
+        get {
+            guard let s = defaults.string(forKey: "ui.baseAccent") else { return nil }
+            let p = s.split(separator: ",").compactMap { Double($0) }
+            guard p.count == 3 else { return nil }
+            return UIColor(red: CGFloat(p[0]), green: CGFloat(p[1]), blue: CGFloat(p[2]), alpha: 1)
+        }
+        set {
+            guard let c = newValue else { defaults.removeObject(forKey: "ui.baseAccent"); return }
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            c.getRed(&r, green: &g, blue: &b, alpha: &a)
+            defaults.set("\(r),\(g),\(b)", forKey: "ui.baseAccent")
+        }
+    }
+
     /// Hết hàng đợi thì tự thêm bài của nghệ sĩ bạn hay nghe (theo gu) và phát tiếp.
     static var tasteAutoplay: Bool {
         get {

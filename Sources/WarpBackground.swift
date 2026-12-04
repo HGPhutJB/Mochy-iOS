@@ -65,6 +65,32 @@ final class WarpBackgroundView: UIView {
     private var clock: Double = 0
     private var lastTick: CFTimeInterval = 0
     private(set) var isAvailable = false
+    /// Trả về true khi có màn hình khác phủ kín bên trên: bỏ qua việc vẽ (vòng lặp vẫn chạy nhẹ để tự vẽ lại khi hết bị che).
+    var isCovered: (() -> Bool)?
+
+    /// Ảnh gradient 48×48 sinh từ một màu: bốn tông lân cận (xoay hue nhẹ), dùng khi chưa có ảnh bìa.
+    static func defaultImage(accent: UIColor) -> CGImage? {
+        let n = 48
+        guard let ctx = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        accent.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        func tone(_ dh: CGFloat, _ ds: CGFloat, _ db: CGFloat) -> UIColor {
+            let hue = (h + dh + 1).truncatingRemainder(dividingBy: 1)
+            return UIColor(hue: hue, saturation: min(1, s * ds), brightness: db, alpha: 1)
+        }
+        ctx.setFillColor(tone(0, 0.9, 0.38).cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: n, height: n))
+        let spots: [(CGFloat, CGFloat, UIColor)] = [(0.2, 0.8, tone(0, 1, 0.95)), (0.8, 0.75, tone(0.06, 0.9, 0.8)),
+                                                    (0.25, 0.2, tone(-0.07, 0.95, 0.85)), (0.78, 0.25, tone(0.11, 0.85, 0.6))]
+        for (x, y, c) in spots {
+            let colors = [c.cgColor, c.withAlphaComponent(0).cgColor] as CFArray
+            guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { continue }
+            let p = CGPoint(x: CGFloat(n) * x, y: CGFloat(n) * y)
+            ctx.drawRadialGradient(g, startCenter: p, startRadius: 0, endCenter: p, endRadius: CGFloat(n) * 0.75, options: [])
+        }
+        return ctx.makeImage()
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -176,6 +202,7 @@ final class WarpBackgroundView: UIView {
         let dt = min(0.1, now - lastTick)
         lastTick = now
         guard onScreen else { l.isPaused = true; return }
+        if isCovered?() == true { return }
         let fading = fadeProgress < 1
         if motionAllowed || fading { clock += dt * (motionAllowed ? 1 : 0.4) }
         render()
