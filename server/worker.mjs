@@ -195,7 +195,10 @@ export class MochyDO extends DurableObject {
       form.append('file', new Blob([audio], { type: 'audio/wav' }), 'clip.wav');
       let data = null;
       try { data = await (await fetch('https://api.audd.io/', { method: 'POST', body: form })).json(); } catch (e) { return fail(502, 'Không gọi được dịch vụ nhận diện'); }
-      if (!data || data.status !== 'success') return fail(502, 'Dịch vụ nhận diện báo lỗi');
+      if (!data || data.status !== 'success') {
+        const e = (data && data.error) || {};
+        return fail(502, `Dịch vụ nhận diện báo lỗi${e.error_code ? ' ' + e.error_code : ''}${e.error_message ? ': ' + str(e.error_message, 160) : ''}`);
+      }
       const r = data.result;
       if (!r || !r.title) return reply({ found: false });
       return reply({ found: true, title: str(r.title, 160), artist: str(r.artist, 160) });
