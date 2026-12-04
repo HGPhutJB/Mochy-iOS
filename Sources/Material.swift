@@ -482,7 +482,7 @@ final class MaterialNavBar: UIView, TabBarControl {
     deinit { NotificationCenter.default.removeObserver(self) }
 
     @objc private func accentChanged() {
-        UIView.animate(withDuration: 0.5) {
+        UIView.animate(withDuration: Theme.accentFade) {
             for pill in self.indicators { pill.backgroundColor = Theme.accent.withAlphaComponent(Theme.isDark ? 0.30 : 0.20) }
             self.badge.backgroundColor = Theme.accent
         }

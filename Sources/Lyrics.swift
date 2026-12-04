@@ -1218,6 +1218,8 @@ final class FluidBackgroundView: UIView {
     private let ambient: [CALayer] = [CALayer(), CALayer()]
     private static let ciContext = CIContext(options: nil)
     private let shade = CAGradientLayer()
+    /// Nền móp méo bằng Metal; nếu máy không dựng được shader thì dùng hai lớp ảnh xoay ở trên.
+    private let warp = WarpBackgroundView()
     private var palette: [UIColor] = []
     private var token = 0
     private let reveal = CAGradientLayer()
@@ -1250,6 +1252,8 @@ final class FluidBackgroundView: UIView {
             a.opacity = 0
             layer.addSublayer(a)
         }
+        addSubview(warp)
+        warp.alpha = 0
         shade.colors = [UIColor(white: 0, alpha: 0.2).cgColor, UIColor(white: 0, alpha: 0.1).cgColor, UIColor(white: 0, alpha: 0.5).cgColor]
         shade.locations = [0, 0.4, 1]
         layer.addSublayer(shade)
@@ -1290,6 +1294,7 @@ final class FluidBackgroundView: UIView {
         revealToken += 1
         let mine = revealToken
         isHidden = false
+        warp.wake()
         if state != .full { layer.mask = reveal }
         let settle = animated ? (state == .hidden ? 0.5 : 1.0) : 0
         let finish = {
@@ -1349,6 +1354,7 @@ final class FluidBackgroundView: UIView {
             a.position = CGPoint(x: bounds.midX, y: bounds.midY)
         }
         shade.frame = bounds
+        warp.frame = bounds
         reveal.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height + 2 * FluidBackgroundView.maskExtra)
         reveal.position = CGPoint(x: bounds.midX, y: bounds.midY)
         if reveal.animation(forKey: "reveal") == nil { applyRevealModel(revealState) }
@@ -1364,7 +1370,7 @@ final class FluidBackgroundView: UIView {
     /// Cho từng đốm màu quay quanh một quỹ đạo elip rộng, vừa quay vừa phồng/xẹp (lặp vô hạn).
     private func startDrifting() {
         guard bounds.width > 0 else { return }
-        startAmbient()
+        if !warp.isAvailable { startAmbient() }
         for (i, g) in blobs.enumerated() where g.animation(forKey: "drift") == nil && g.opacity > 0 {
             let s = spots[i]
             let cx = bounds.width * s.x, cy = bounds.height * s.y
@@ -1467,8 +1473,13 @@ final class FluidBackgroundView: UIView {
             DispatchQueue.main.async {
                 guard mine == self.token else { return }
                 self.apply(colors)
+                if self.warp.isAvailable, let soft = soft {
+                    self.warp.setImage(soft)
+                    UIView.animate(withDuration: Theme.accentFade) { self.warp.alpha = 1 }
+                    return
+                }
                 CATransaction.begin()
-                CATransaction.setAnimationDuration(1.2)
+                CATransaction.setAnimationDuration(Theme.accentFade)
                 for (i, a) in self.ambient.enumerated() {
                     a.contents = soft
                     a.opacity = soft == nil ? 0 : (i == 0 ? 1 : 0.6)

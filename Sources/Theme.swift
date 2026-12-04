@@ -32,6 +32,8 @@ extension Notification.Name {
 enum Theme {
     static let defaultAccent = UIColor(red: 250.0 / 255.0, green: 45.0 / 255.0, blue: 72.0 / 255.0, alpha: 1)
     private(set) static var songAccent: UIColor?
+    /// Thời gian đổi màu nhấn khi chuyển bài: bằng thời gian hòa trộn của nền động.
+    static let accentFade: TimeInterval = 1.2
 
     /// Màu nhấn: theo ảnh bìa bài đang phát (nếu bật trong Cài đặt), không thì đỏ mặc định.
     static var accent: UIColor {
@@ -42,14 +44,13 @@ enum Theme {
     /// Lấy tông màu của bìa nhưng giữ đủ đậm và sáng để không bị chìm (bìa xám/đen trắng thì dùng màu mặc định).
     static func updateSongAccent(from image: UIImage?) {
         var color: UIColor?
-        if let image = image, let avg = image.averageColor() {
+        if let image = image, let base = ArtPalette.accentBase(from: image) {
+            // Cùng bảng màu với nền động của màn Đang phát nên màu nhấn luôn khớp nền.
             var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            avg.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-            if s >= 0.14 {
-                let sat = max(0.62, min(1, s * 1.15))
-                let bright: CGFloat = isDark ? 0.96 : 0.78
-                color = UIColor(hue: h, saturation: sat, brightness: bright, alpha: 1)
-            }
+            base.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+            let sat = max(0.62, min(1, s * 1.15))
+            let bright: CGFloat = isDark ? 0.96 : 0.78
+            color = UIColor(hue: h, saturation: sat, brightness: bright, alpha: 1)
         }
         songAccent = color
         NotificationCenter.default.post(name: .accentChanged, object: nil)

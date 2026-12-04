@@ -245,7 +245,7 @@ final class FloatingTabBar: UIView {
     }
 
     @objc private func accentChanged() {
-        UIView.animate(withDuration: 0.5) {
+        UIView.animate(withDuration: Theme.accentFade) {
             self.badge.backgroundColor = Theme.accent
             self.updateTints()
         }

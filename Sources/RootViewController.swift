@@ -374,7 +374,7 @@ final class RootViewController: UIViewController {
 
     @objc private func accentChanged() {
         let accent = Theme.accent
-        UIView.animate(withDuration: 0.5) {
+        UIView.animate(withDuration: Theme.accentFade) {
             self.view.window?.tintColor = accent
             self.controllers.forEach { $0.navigationBar.tintColor = accent }
         }

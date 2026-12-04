@@ -167,7 +167,7 @@ final class MiniPlayerView: UIView {
     }
 
     @objc private func accentChanged() {
-        UIView.animate(withDuration: 0.5) {
+        UIView.animate(withDuration: Theme.accentFade) {
             self.progressFill.backgroundColor = Theme.accent
             if Mat.active { self.blur.backgroundColor = self.tonalColor() }
         }
