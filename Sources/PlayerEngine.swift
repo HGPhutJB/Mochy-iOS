@@ -335,7 +335,18 @@ final class PlayerEngine: NSObject {
                 self.streamInfo = info
                 self.begin(url: info.url, headers: ["User-Agent": info.userAgent])
             case .failure(let error):
-                self.fail(error)
+                guard InnerTube.isBotCheck(error.localizedDescription) else { self.fail(error); return }
+                // Bản video này bị đòi đăng nhập (thường giới hạn độ tuổi): thử bản khác của cùng bài.
+                InnerTube.shared.resolveAlternate(for: song, original: error) { [weak self] alt in
+                    guard let self = self, token == self.requestToken else { return }
+                    switch alt {
+                    case .success(let info):
+                        self.streamInfo = info
+                        self.begin(url: info.url, headers: ["User-Agent": info.userAgent])
+                    case .failure(let original):
+                        self.fail(original)
+                    }
+                }
             }
         }
     }

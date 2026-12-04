@@ -267,10 +267,35 @@ final class InnerTube {
                     self.resolveStream(videoId: videoId, retried: true, rotate: rotate, forceHLS: forceHLS, completion: completion)
                     return
                 }
-                completion(.failure(MochyError.noStream(L("YouTube đang yêu cầu xác minh \"không phải robot\" (thường do IP của VPN bị nghi ngờ). Hãy đổi máy chủ VPN khác hoặc tắt VPN rồi thử lại.") + "\n\n" + error.localizedDescription)))
+                completion(.failure(MochyError.noStream(L("YouTube đòi đăng nhập hoặc xác minh cho bài này (thường là bài giới hạn độ tuổi, hoặc IP/VPN bị nghi ngờ) và không tìm thấy bản khác của bài để phát.") + "\n\n" + error.localizedDescription)))
                 return
             }
             completion(result)
+        }
+    }
+
+    private static func fold(_ text: String) -> String {
+        let plain = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US"))
+        return String(plain.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+    }
+
+    /// Bài bị YouTube đòi đăng nhập (thường giới hạn độ tuổi) ở bản video này: tìm bản khác của đúng bài (cùng tên, cùng nghệ sĩ)
+    /// rồi lấy link của bản đó. Thử tối đa 3 bản; không được thì báo lỗi gốc.
+    func resolveAlternate(for song: Song, original: Error, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        let title = InnerTube.fold(song.title), artist = InnerTube.fold(song.artist)
+        search(song.title + " " + song.artist) { [weak self] result in
+            guard let self = self, case .success(let found) = result else { completion(.failure(original)); return }
+            let candidates = found.filter { c in
+                let t = InnerTube.fold(c.title), a = InnerTube.fold(c.artist)
+                return c.videoId != song.videoId && !title.isEmpty && t == title && (artist.isEmpty || a.contains(artist) || artist.contains(a))
+            }.prefix(3)
+            func next(_ rest: ArraySlice<Song>) {
+                guard let first = rest.first else { completion(.failure(original)); return }
+                self.resolveStream(videoId: first.videoId) { result in
+                    if case .success = result { completion(result) } else { next(rest.dropFirst()) }
+                }
+            }
+            next(candidates[...])
         }
     }
 
