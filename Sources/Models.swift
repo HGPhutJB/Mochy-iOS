@@ -92,6 +92,7 @@ struct StreamInfo {
     var videoURL: URL? = nil    // luồng video (không tiếng) của MV, nếu có
     var unverified = false      // không client nào qua kiểm tra byte cuối
     var contentLength: Int64 = 0  // byte, 0 nếu không rõ
+    var hlsURL: URL? = nil      // playlist HLS chỉ có tiếng (không cần token); dùng khi link trực tiếp bị YouTube cắt ở ~1 MiB (nhạc dừng ở ~59 giây)
 
     var codecLabel: String {
         return mimeType.hasPrefix("audio/mp4") ? "AAC" : "MP4"

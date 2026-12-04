@@ -44,6 +44,7 @@ final class DownloadManager {
             case .failure(let error):
                 self.finish(song, error: error.localizedDescription)
             case .success(let info):
+                if info.hlsURL != nil { self.finish(song, error: L("YouTube đang chặn tải nhạc về (chỉ cho nghe trực tuyến). Hãy thử lại sau.")); return }
                 self.begin(song, info: info)
             }
         }
@@ -188,7 +189,7 @@ final class DownloadManager {
                     InnerTube.shared.resolveStream(videoId: song.videoId, rotate: retries + 1) { [weak self] result in
                         guard let self = self else { return }
                         DispatchQueue.main.async {
-                            if case .success(let fresh) = result {
+                            if case .success(let fresh) = result, fresh.hlsURL == nil {
                                 // Client khác có thể cho định dạng khác (dung lượng khác): ghép dở sẽ hỏng tệp nên tải lại từ đầu.
                                 if offset > 0 && fresh.contentLength != info.contentLength {
                                     handle.truncateFile(atOffset: 0)

@@ -425,7 +425,8 @@ final class PlayerEngine: NSObject {
             begin(url: local, headers: nil)
             return true
         }
-        InnerTube.shared.resolveStream(videoId: song.videoId, rotate: recoveries) { [weak self] result in
+        // Link bị kẹt giữa chừng (thường do YouTube cắt link trực tiếp ở ~1 MiB): lần phát lại dùng HLS nếu có.
+        InnerTube.shared.resolveStream(videoId: song.videoId, rotate: recoveries, forceHLS: true) { [weak self] result in
             guard let self = self, token == self.requestToken else { return }
             switch result {
             case .success(let info):

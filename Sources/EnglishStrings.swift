@@ -605,7 +605,8 @@ enum EnglishStrings {
 "Nhận diện: %@": "Recognized: %@",
 "Karaoke đang tắt": "Karaoke is off",
 "Karaoke: chờ âm thanh…": "Karaoke: waiting for audio…",
-"Karaoke: tín hiệu đang giảm %@ dB": "Karaoke: signal reduced by %@ dB"
+"Karaoke: tín hiệu đang giảm %@ dB": "Karaoke: signal reduced by %@ dB",
+"YouTube đang chặn tải nhạc về (chỉ cho nghe trực tuyến). Hãy thử lại sau.": "YouTube is blocking downloads right now (streaming only). Please try again later."
 }
 """#
 }

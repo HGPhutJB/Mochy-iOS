@@ -26,6 +26,7 @@ struct PlayerClient {
     var platform: String? = nil
     var apiFormat: String = "1"
     var ownVisitor: Bool = false
+    var wantsHLS = false   // phát lại sau khi bị kẹt: dùng HLS nếu phản hồi có sẵn, bỏ qua link trực tiếp
 
     var contextClient: [String: Any] {
         var c: [String: Any] = [
@@ -248,7 +249,7 @@ final class InnerTube {
 
     // MARK: - Lấy link phát
 
-    func resolveStream(videoId: String, retried: Bool = false, rotate: Int = 0, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+    func resolveStream(videoId: String, retried: Bool = false, rotate: Int = 0, forceHLS: Bool = false, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
         // Mỗi link được kiểm tra bằng cách xin byte cuối tệp (giống Mochy Music): link bị cắt sẽ bị từ chối ở đó,
         // khi đó chuyển sang client kế tiếp. Nếu không client nào qua kiểm tra, dùng link đầu tiên lấy được.
         var clients: [PlayerClient] = [PlayerClient.visionOS(origin: "https://www.youtube.com"),
@@ -256,13 +257,14 @@ final class InnerTube {
                                        PlayerClient.ios]
         // Link bị 403 thì lần thử sau đổi sang client khác (đưa client đã bị chặn xuống cuối).
         if rotate > 0 { let r = rotate % clients.count; clients = Array(clients[r...] + clients[..<r]) }
+        if forceHLS { clients = clients.map { (original: PlayerClient) -> PlayerClient in var c = original; c.wantsHLS = true; return c } }
         attempt(videoId: videoId, clients: clients, index: 0, notes: [], fallback: nil) { [weak self] result in
             guard let self = self else { return }
             if case .failure(let error) = result, InnerTube.isBotCheck(error.localizedDescription) {
                 if !retried {
                     // YouTube đang hỏi xác minh (thường do IP của VPN): xin visitor id mới rồi thử lại một lần.
                     self.visitorLock.lock(); self.visitorCache.removeAll(); self.visitorLock.unlock()
-                    self.resolveStream(videoId: videoId, retried: true, rotate: rotate, completion: completion)
+                    self.resolveStream(videoId: videoId, retried: true, rotate: rotate, forceHLS: forceHLS, completion: completion)
                     return
                 }
                 completion(.failure(MochyError.noStream(L("YouTube đang yêu cầu xác minh \"không phải robot\" (thường do IP của VPN bị nghi ngờ). Hãy đổi máy chủ VPN khác hoặc tắt VPN rồi thử lại.") + "\n\n" + error.localizedDescription)))
@@ -284,6 +286,12 @@ final class InnerTube {
                          fallback: StreamInfo?,
                          completion: @escaping (Result<StreamInfo, Error>) -> Void) {
         if index >= clients.count {
+            if let hls = fallback?.hlsURL, let fb = fallback {
+                // Mọi link trực tiếp đều bị cắt (YouTube đòi PO token sau ~1 MiB): phát bằng HLS, AVPlayer phát được sẵn.
+                let s = InnerTube.hlsInfo(hls, userAgent: fb.userAgent, client: fb.clientName, duration: fb.durationSeconds)
+                DispatchQueue.main.async { completion(.success(s)) }
+                return
+            }
             if var fb = fallback {
                 fb.unverified = true
                 DispatchQueue.main.async { completion(.success(fb)) }
@@ -354,20 +362,72 @@ final class InnerTube {
             case .failure(let error):
                 next.append("• \(client.name): \(error.localizedDescription)")
             case .success(let json):
+                if client.wantsHLS, let master = InnerTube.hlsMaster(json) {
+                    let playlist = self.hlsAudioPlaylist(master: master, userAgent: client.userAgent)
+                    let length = Double((InnerTube.dig(json, ["videoDetails", "lengthSeconds"]) as? String) ?? "") ?? 0
+                    let s = InnerTube.hlsInfo(playlist, userAgent: client.userAgent, client: client.name, duration: length)
+                    DispatchQueue.main.async { completion(.success(s)) }
+                    return
+                }
                 if let info = InnerTube.pickStream(json, client: client) {
                     if self.verifyFullLength(info) {
                         DispatchQueue.main.async { completion(.success(info)) }
                         return
                     }
                     next.append(Lf("• %@: link bị cắt giữa chừng", client.name))
+                    var cut = info
+                    if let master = InnerTube.hlsMaster(json) {
+                        cut.hlsURL = self.hlsAudioPlaylist(master: master, userAgent: client.userAgent)
+                    }
+                    let keep = fallback?.hlsURL != nil ? fallback : (cut.hlsURL != nil ? cut : (fallback ?? cut))
                     self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next,
-                                 fallback: fallback ?? info, completion: completion)
+                                 fallback: keep, completion: completion)
                     return
                 }
                 next.append("• \(client.name): \(InnerTube.describePlayability(json))")
             }
             self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next, fallback: fallback, completion: completion)
         }
+    }
+
+    static func hlsMaster(_ json: [String: Any]) -> URL? {
+        return (dig(json, ["streamingData", "hlsManifestUrl"]) as? String).flatMap { URL(string: $0) }
+    }
+
+    static func hlsInfo(_ playlist: URL, userAgent: String, client: String, duration: Double) -> StreamInfo {
+        var s = StreamInfo(url: playlist, userAgent: userAgent, mimeType: "audio/mp4", clientName: client + " HLS",
+                           bitrate: 128_000, sampleRate: 44_100)
+        s.durationSeconds = duration
+        s.hlsURL = playlist
+        return s
+    }
+
+    /// Từ master HLS của YouTube lấy playlist chỉ có tiếng (itag 234 AAC 128 kbps, tiết kiệm thì 233); không có thì dùng chính master.
+    private func hlsAudioPlaylist(master: URL, userAgent: String) -> URL {
+        var req = URLRequest(url: master)
+        req.timeoutInterval = 8
+        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        let sem = DispatchSemaphore(value: 0)
+        var text = ""
+        URLSession.shared.dataTask(with: req) { data, response, _ in
+            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), let data = data {
+                text = String(data: data, encoding: .utf8) ?? ""
+            }
+            sem.signal()
+        }.resume()
+        sem.wait()
+        var audio: [String] = []
+        for line in text.components(separatedBy: "\n") where line.hasPrefix("#EXT-X-MEDIA:") && line.contains("TYPE=AUDIO") {
+            guard let start = line.range(of: "URI=\"") else { continue }
+            let rest = line[start.upperBound...]
+            if let end = rest.firstIndex(of: "\"") { audio.append(String(rest[..<end])) }
+        }
+        let prefer = AppSettings.audioQuality == .saver ? ["itag/233", "itag/234"] : ["itag/234", "itag/233"]
+        for key in prefer {
+            if let u = audio.first(where: { $0.contains(key) }), let url = URL(string: u, relativeTo: master)?.absoluteURL { return url }
+        }
+        if let u = audio.first, let url = URL(string: u, relativeTo: master)?.absoluteURL { return url }
+        return master
     }
 
     /// Xin đúng byte cuối của tệp: link đầy đủ trả 206/200, link bị cắt trả 403. Không biết dung lượng thì coi như đạt.
