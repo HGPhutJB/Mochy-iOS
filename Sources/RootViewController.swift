@@ -390,9 +390,9 @@ final class RootViewController: UIViewController {
         let tint = Theme.defaultAccent
         var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 0
         Theme.background.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
-        ambient.fadeToBase = (Float(br), Float(bg), Float(bb), Theme.isDark ? 0 : 0.5)
+        ambient.fadeToBase = (Float(br), Float(bg), Float(bb), Theme.isDark ? 0.35 : 0.55)
         DispatchQueue.global(qos: .userInitiated).async {
-            let image = art.flatMap { FluidBackgroundView.makeAmbient($0) } ?? WarpBackgroundView.defaultImage(accent: tint)
+            let image = art.flatMap { WarpBackgroundView.blobImage(ArtPalette.swatches(from: $0)) } ?? WarpBackgroundView.defaultImage(accent: tint)
             DispatchQueue.main.async {
                 guard mine == self.ambientToken, let image = image else { return }
                 self.ambient.setImage(image)

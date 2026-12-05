@@ -40,6 +40,32 @@ final class WarpBackgroundView: UIView {
     /// Trả về true khi có màn hình khác phủ kín bên trên: bỏ qua việc vẽ (vòng lặp vẫn chạy nhẹ để tự vẽ lại khi hết bị che).
     var isCovered: (() -> Bool)?
 
+    /// Ảnh các mảng màu từ bảng màu chủ đạo của bìa (mỗi màu một mảng tròn mềm, mảng to theo tỉ lệ màu): shader uốn cong các mảng này.
+    static func blobImage(_ swatches: [ArtPalette.Swatch]) -> CGImage? {
+        guard !swatches.isEmpty else { return nil }
+        let n = 64
+        guard let ctx = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        func vivid(_ c: UIColor, dark: CGFloat = 1) -> UIColor {
+            var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+            return UIColor(hue: h, saturation: min(1, s * 1.25 + 0.04), brightness: max(0.4, min(0.95, b * 1.1)) * dark, alpha: 1)
+        }
+        ctx.setFillColor(vivid(swatches[0].color, dark: 0.55).cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: n, height: n))
+        for (i, sw) in swatches.enumerated() {
+            let c = vivid(sw.color)
+            let angle = CGFloat(i) * 2.399963 + 0.6
+            let ring: CGFloat = i == 0 ? 0 : 0.3
+            let p = CGPoint(x: CGFloat(n) * (0.5 + ring * cos(angle)), y: CGFloat(n) * (0.5 + ring * sin(angle)))
+            let radius = CGFloat(n) * (0.34 + 0.5 * sw.weight)
+            let colors = [c.cgColor, c.withAlphaComponent(0).cgColor] as CFArray
+            guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { continue }
+            ctx.drawRadialGradient(g, startCenter: p, startRadius: 0, endCenter: p, endRadius: radius, options: [])
+        }
+        return ctx.makeImage()
+    }
+
     /// Ảnh gradient 48×48 sinh từ một màu: bốn tông lân cận (xoay hue nhẹ), dùng khi chưa có ảnh bìa.
     static func defaultImage(accent: UIColor) -> CGImage? {
         let n = 48

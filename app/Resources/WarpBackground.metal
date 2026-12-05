@@ -21,8 +21,8 @@ vertex WOut warp_vertex(uint vid [[vertex_id]]) {
 fragment float4 warp_fragment(WOut in [[stage_in]], texture2d<float> prevTex [[texture(0)]], texture2d<float> nowTex [[texture(1)]],
                               sampler s [[sampler(0)]], constant WU &u [[buffer(0)]]) {
     float2 p = (in.uv - 0.5) * float2(u.aspect, 1.0);
-    float t = u.time;
-    float amp = 0.2 + 0.12 * u.surge;
+    float t = u.time * 1.3;
+    float amp = 0.34 + 0.15 * u.surge;
     for (int i = 0; i < 4; i++) {
         float fi = float(i);
         p += amp * float2(sin(p.y * (2.1 + fi * 0.6) + t * (0.31 + fi * 0.07) + fi * 1.9),
@@ -30,16 +30,16 @@ fragment float4 warp_fragment(WOut in [[stage_in]], texture2d<float> prevTex [[t
         amp *= 0.78;
     }
     float r = length(p);
-    float ang = 0.9 * sin(t * 0.17) * exp(-r * 1.2);
+    float ang = 1.4 * sin(t * 0.17) * exp(-r * 1.0);
     float c = cos(ang);
     float sn = sin(ang);
     p = float2(c * p.x - sn * p.y, sn * p.x + c * p.y);
-    float2 uv = p / float2(u.aspect, 1.0) * 0.8 + 0.5;
+    float2 uv = p / float2(u.aspect, 1.0) * 0.7 + 0.5;
     float e = u.mixT * u.mixT * (3.0 - 2.0 * u.mixT);
     float3 col = mix(prevTex.sample(s, uv).rgb, nowTex.sample(s, uv).rgb, e);
     float3 base = float3(u.baseR, u.baseG, u.baseB);
-    // Dùng làm nền các tab: sáng ở đỉnh rồi tan dần về màu nền ở phía dưới (fade = 0 thì giữ nguyên).
-    float f = smoothstep(0.0, 0.92, in.uv.y) * u.fade;
+    // Dùng làm nền các tab (fade > 0): pha bớt về màu nền cho dễ đọc chữ, tối nhẹ ở đáy; không làm thành dải thẳng.
+    float f = smoothstep(0.55, 1.0, in.uv.y) * 0.3 * u.fade;
     col = mix(mix(col, base, u.lift), base, f);
     col += (fract(sin(dot(in.position.xy, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     return float4(col, 1.0);

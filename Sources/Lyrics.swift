@@ -1501,10 +1501,11 @@ final class FluidBackgroundView: UIView {
         DispatchQueue.global(qos: .userInitiated).async {
             let colors = FluidBackgroundView.makePalette(image)
             let soft = FluidBackgroundView.makeAmbient(image)
+            let blobs = WarpBackgroundView.blobImage(ArtPalette.swatches(from: image))
             DispatchQueue.main.async {
                 guard mine == self.token else { return }
                 self.apply(colors)
-                if self.warp.isAvailable, let soft = soft {
+                if self.warp.isAvailable, let soft = blobs ?? soft {
                     self.warp.setImage(soft)
                     UIView.animate(withDuration: Theme.accentFade) { self.warp.alpha = 1 }
                     return
