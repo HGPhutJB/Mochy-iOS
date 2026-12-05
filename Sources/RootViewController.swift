@@ -380,7 +380,7 @@ final class RootViewController: UIViewController {
     private func refreshAmbient() {
         ambientToken += 1
         let mine = ambientToken
-        let art: UIImage? = AppSettings.dynamicAccent && PlayerEngine.shared.currentSong != nil ? accentArtwork : nil
+        let art: UIImage? = !Theme.previewBase && AppSettings.dynamicAccent && PlayerEngine.shared.currentSong != nil ? accentArtwork : nil
         let tint = Theme.defaultAccent
         var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 0
         Theme.background.getRed(&br, green: &bg, blue: &bb, alpha: &ba)

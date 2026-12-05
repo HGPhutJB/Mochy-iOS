@@ -38,8 +38,11 @@ enum Theme {
     static let accentFade: TimeInterval = 1.2
 
     /// Màu nhấn: theo ảnh bìa bài đang phát (nếu bật trong Cài đặt), không thì đỏ mặc định.
+    /// Đang xem màn chọn màu nhấn mặc định: hiện màu đang chọn (nền + nút) dù có bài đang phát, để thấy ngay kết quả.
+    static var previewBase = false
+
     static var accent: UIColor {
-        if AppSettings.dynamicAccent, let c = songAccent { return c }
+        if !previewBase, AppSettings.dynamicAccent, let c = songAccent { return c }
         return defaultAccent
     }
 

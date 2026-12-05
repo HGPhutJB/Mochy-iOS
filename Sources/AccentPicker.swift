@@ -25,7 +25,7 @@ final class AccentPickerViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = L("Màu nhấn mặc định")
-        view.backgroundColor = Theme.groupedBackground
+        view.backgroundColor = .clear   // để thấy nền gradient đổi ngay phía sau
         let rows = UIStackView()
         rows.axis = .vertical
         rows.spacing = 18
@@ -69,6 +69,19 @@ final class AccentPickerViewController: UIViewController {
             note.trailingAnchor.constraint(equalTo: rows.trailingAnchor)
         ])
         refreshRings()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        Theme.previewBase = true
+        NotificationCenter.default.post(name: .accentChanged, object: nil)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        guard isMovingFromParent else { return }
+        Theme.previewBase = false
+        NotificationCenter.default.post(name: .accentChanged, object: nil)
     }
 
     private func same(_ a: UIColor, _ b: UIColor) -> Bool {
