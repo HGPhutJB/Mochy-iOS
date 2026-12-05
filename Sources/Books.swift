@@ -441,7 +441,7 @@ enum TextLoader {
             try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: nil)
             let paragraphs = text.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             // Tệp ngắt dòng cứng (~70 ký tự mỗi dòng, kiểu Gutenberg): nối dòng thành đoạn; còn lại giữ xuống dòng.
-            let lines = text.split(separator: "\n").map { $0.count }
+            let lines = text.components(separatedBy: "\n").filter { !$0.isEmpty }.map { $0.count }
             let hardWrapped = !lines.isEmpty && Double(lines.filter { $0 >= 40 && $0 <= 90 }.count) / Double(lines.count) > 0.6
             var chunks: [String] = []
             var current = ""
