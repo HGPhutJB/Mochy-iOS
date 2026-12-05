@@ -65,6 +65,8 @@ final class WarpBackgroundView: UIView {
     private var clock: Double = 0
     private var lastTick: CFTimeInterval = 0
     private(set) var isAvailable = false
+    /// Số khung đã gửi GPU mà chưa xong: tối đa 2 để không bao giờ chặn luồng chính chờ khung vẽ.
+    private var inFlight = 0
     /// Trả về true khi có màn hình khác phủ kín bên trên: bỏ qua việc vẽ (vòng lặp vẫn chạy nhẹ để tự vẽ lại khi hết bị che).
     var isCovered: (() -> Bool)?
 
@@ -116,6 +118,7 @@ final class WarpBackgroundView: UIView {
         metalLayer.pixelFormat = .bgra8Unorm
         metalLayer.framebufferOnly = true
         metalLayer.isOpaque = true
+        if #available(iOS 11.2, *) { metalLayer.maximumDrawableCount = 3 }
         isAvailable = true
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(wake), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -210,7 +213,7 @@ final class WarpBackgroundView: UIView {
     }
 
     private func render() {
-        guard let queue = queue, let pipeline = pipeline, let sampler = sampler, let now = texNow, let prev = texPrev ?? texNow,
+        guard inFlight < 2, let queue = queue, let pipeline = pipeline, let sampler = sampler, let now = texNow, let prev = texPrev ?? texNow,
               bounds.width > 0, bounds.height > 0,
               let drawable = metalLayer.nextDrawable(), let cmd = queue.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
@@ -227,6 +230,10 @@ final class WarpBackgroundView: UIView {
         enc.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.size, index: 0)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
+        inFlight += 1
+        cmd.addCompletedHandler { [weak self] _ in
+            DispatchQueue.main.async { self?.inFlight = max(0, (self?.inFlight ?? 1) - 1) }
+        }
         cmd.present(drawable)
         cmd.commit()
     }

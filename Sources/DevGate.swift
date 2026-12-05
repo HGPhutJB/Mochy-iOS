@@ -124,8 +124,26 @@ enum DevGate {
     // MARK: - Hộp thoại nhập mật khẩu
 
     static func prompt(completion: @escaping (String?) -> Void) {
-        guard var top = UIApplication.shared.keyWindow?.rootViewController else { completion(nil); return }
-        while let next = top.presentedViewController { top = next }
+        DispatchQueue.main.async { present(attempt: 0, completion: completion) }
+    }
+
+    /// Màn hình trên cùng đang hiện (kể cả hộp thoại khác); nil nếu chưa có cửa sổ.
+    private static func topController() -> UIViewController? {
+        let app = UIApplication.shared
+        let window = app.keyWindow ?? app.windows.last(where: { !$0.isHidden && $0.windowLevel == .normal })
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        return top
+    }
+
+    /// Hiện hộp thoại; nếu màn hình đang chuyển cảnh/chưa sẵn sàng thì thử lại, quá số lần thì báo huỷ để vòng xoay không treo mãi.
+    private static func present(attempt: Int, completion: @escaping (String?) -> Void) {
+        guard let top = topController(), top.view.window != nil, !top.isBeingPresented, !top.isBeingDismissed,
+              !(top is UIAlertController) else {
+            if attempt >= 12 { completion(nil); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { present(attempt: attempt + 1, completion: completion) }
+            return
+        }
         let alert = UIAlertController(title: L("Kênh Nhà phát triển"),
                                       message: L("Nhập mật khẩu để kiểm tra bản thử nghiệm."), preferredStyle: .alert)
         alert.addTextField { tf in
