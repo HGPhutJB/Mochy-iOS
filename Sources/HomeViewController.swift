@@ -99,10 +99,10 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
         layout.sectionInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        backgroundColor = Theme.background
+        backgroundColor = .clear
         selectionStyle = .none
         collectionView.translatesAutoresizingMaskIntoConstraints = false
-        collectionView.backgroundColor = Theme.background
+        collectionView.backgroundColor = .clear
         collectionView.showsHorizontalScrollIndicator = false
         collectionView.dataSource = self
         collectionView.delegate = self
@@ -292,10 +292,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         logo.alpha = SplashView.landing ? 0 : 1
         SplashView.targetView = logo
         navigationItem.leftBarButtonItem = UIBarButtonItem(customView: logo)
-        view.backgroundColor = Theme.background
+        view.backgroundColor = .clear   // gradient động của RootViewController nằm phía sau
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.backgroundColor = Theme.background
+        tableView.backgroundColor = .clear
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(ShelfCell.self, forCellReuseIdentifier: ShelfCell.reuseId)
@@ -520,7 +520,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         let container = UIView()
-        container.backgroundColor = Theme.background
+        container.backgroundColor = .clear
         let label = UILabel()
         label.font = Theme.heavy(22)
         label.textColor = Theme.primaryText

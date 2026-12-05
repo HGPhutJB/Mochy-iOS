@@ -59,10 +59,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         super.viewDidLoad()
         title = L("Cài đặt")
         navigationItem.largeTitleDisplayMode = .never
-        view.backgroundColor = Theme.groupedBackground
+        view.backgroundColor = .clear
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.backgroundColor = Theme.groupedBackground
+        tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
         tableView.dataSource = self
         tableView.delegate = self

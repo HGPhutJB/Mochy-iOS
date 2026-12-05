@@ -73,6 +73,7 @@ final class RootViewController: UIViewController {
             let nav = GlassNavigationController(rootViewController: vc)
             Theme.style(navigationBar: nav.navigationBar)
             nav.navigationBar.prefersLargeTitles = true
+            nav.view.backgroundColor = .clear
             return nav
         }
 
@@ -82,7 +83,8 @@ final class RootViewController: UIViewController {
         ambient.frame = view.bounds
         ambient.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         ambient.isCovered = { [weak self] in self?.presentedViewController != nil }
-        view.insertSubview(ambient, aboveSubview: contentView)
+        ambient.alpha = 0
+        view.insertSubview(ambient, belowSubview: contentView)   // các tab trong suốt nên gradient nằm phía sau, tan dần xuống nền
         embed(controllers[selectedIndex])
 
         tabBar.translatesAutoresizingMaskIntoConstraints = false
@@ -386,12 +388,15 @@ final class RootViewController: UIViewController {
         let mine = ambientToken
         let art: UIImage? = AppSettings.dynamicAccent && PlayerEngine.shared.currentSong != nil ? accentArtwork : nil
         let tint = Theme.defaultAccent
-        ambient.alpha = Theme.isDark ? 0.30 : 0.2
+        var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 0
+        Theme.background.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
+        ambient.fadeToBase = (Float(br), Float(bg), Float(bb), Theme.isDark ? 0 : 0.5)
         DispatchQueue.global(qos: .userInitiated).async {
             let image = art.flatMap { FluidBackgroundView.makeAmbient($0) } ?? WarpBackgroundView.defaultImage(accent: tint)
             DispatchQueue.main.async {
                 guard mine == self.ambientToken, let image = image else { return }
                 self.ambient.setImage(image)
+                UIView.animate(withDuration: Theme.accentFade) { self.ambient.alpha = 1 }
             }
         }
     }

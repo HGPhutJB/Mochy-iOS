@@ -15,43 +15,11 @@ import QuartzCore
 /// Khi đổi bài, nền cũ tan sang nền mới trong `Theme.accentFade` giây (cùng nhịp với màu nhấn).
 /// Vẽ ở độ phân giải thấp rồi phóng lên (gradient mượt nên không mất nét), 30 khung/giây, tự dừng khi không hiện.
 final class WarpBackgroundView: UIView {
-    private struct Uniforms { var time: Float; var mix: Float; var aspect: Float; var surge: Float }
+    private struct Uniforms {
+        var time: Float; var mix: Float; var aspect: Float; var surge: Float
+        var baseR: Float; var baseG: Float; var baseB: Float; var fade: Float; var lift: Float
+    }
 
-    private static let source = """
-    #include <metal_stdlib>
-    using namespace metal;
-    struct WOut { float4 position [[position]]; float2 uv; };
-    struct WU { float time; float mixT; float aspect; float surge; };
-    vertex WOut warp_vertex(uint vid [[vertex_id]]) {
-        float2 p = float2(float((vid << 1) & 2), float(vid & 2));
-        WOut o;
-        o.position = float4(p * 2.0 - 1.0, 0.0, 1.0);
-        o.uv = float2(p.x, 1.0 - p.y);
-        return o;
-    }
-    fragment float4 warp_fragment(WOut in [[stage_in]], texture2d<float> prevTex [[texture(0)]], texture2d<float> nowTex [[texture(1)]],
-                                  sampler s [[sampler(0)]], constant WU &u [[buffer(0)]]) {
-        float2 p = (in.uv - 0.5) * float2(u.aspect, 1.0);
-        float t = u.time;
-        float amp = 0.2 + 0.12 * u.surge;
-        for (int i = 0; i < 4; i++) {
-            float fi = float(i);
-            p += amp * float2(sin(p.y * (2.1 + fi * 0.6) + t * (0.31 + fi * 0.07) + fi * 1.9),
-                              cos(p.x * (1.9 + fi * 0.5) - t * (0.27 + fi * 0.05) + fi * 2.7));
-            amp *= 0.78;
-        }
-        float r = length(p);
-        float ang = 0.9 * sin(t * 0.17) * exp(-r * 1.2);
-        float c = cos(ang);
-        float sn = sin(ang);
-        p = float2(c * p.x - sn * p.y, sn * p.x + c * p.y);
-        float2 uv = p / float2(u.aspect, 1.0) * 0.8 + 0.5;
-        float e = u.mix * u.mix * (3.0 - 2.0 * u.mix);
-        float3 col = mix(prevTex.sample(s, uv).rgb, nowTex.sample(s, uv).rgb, e);
-        col += (fract(sin(dot(in.position.xy, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
-        return float4(col, 1.0);
-    }
-    """
 
     override class var layerClass: AnyClass { return CAMetalLayer.self }
     private var metalLayer: CAMetalLayer { return layer as! CAMetalLayer }
@@ -65,6 +33,8 @@ final class WarpBackgroundView: UIView {
     private var clock: Double = 0
     private var lastTick: CFTimeInterval = 0
     private(set) var isAvailable = false
+    /// Nền các tab: tan về màu nền (r, g, b) khi đi xuống; `lift` pha thêm màu nền cho giao diện sáng. 0 = tắt.
+    var fadeToBase: (r: Float, g: Float, b: Float, lift: Float)?
     /// Số khung đã gửi GPU mà chưa xong: tối đa 2 để không bao giờ chặn luồng chính chờ khung vẽ.
     private var inFlight = 0
     /// Trả về true khi có màn hình khác phủ kín bên trên: bỏ qua việc vẽ (vòng lặp vẫn chạy nhẹ để tự vẽ lại khi hết bị che).
@@ -94,11 +64,21 @@ final class WarpBackgroundView: UIView {
         return ctx.makeImage()
     }
 
+    private static func compile(_ device: MTLDevice) -> MTLLibrary? {
+        if let path = Bundle.main.path(forResource: "WarpBackground", ofType: "metallib"), let lib = try? device.makeLibrary(filepath: path) { return lib }
+        guard let path = Bundle.main.path(forResource: "WarpBackground", ofType: "metal"),
+              let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        do { return try device.makeLibrary(source: text, options: nil) } catch {
+            NSLog("Mochy: shader nền động biên dịch lỗi: %@", "\(error)")
+            return nil
+        }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         guard let device = MTLCreateSystemDefaultDevice(),
-              let library = try? device.makeLibrary(source: WarpBackgroundView.source, options: nil),
+              let library = WarpBackgroundView.compile(device),
               let vf = library.makeFunction(name: "warp_vertex"), let ff = library.makeFunction(name: "warp_fragment") else { return }
         let desc = MTLRenderPipelineDescriptor()
         desc.vertexFunction = vf
@@ -222,7 +202,9 @@ final class WarpBackgroundView: UIView {
         pass.colorAttachments[0].storeAction = .store
         guard let enc = cmd.makeRenderCommandEncoder(descriptor: pass) else { return }
         let p = fadeProgress
-        var u = Uniforms(time: Float(clock), mix: p, aspect: Float(bounds.width / bounds.height), surge: sin(p * Float.pi))
+        let fb = fadeToBase
+        var u = Uniforms(time: Float(clock), mix: p, aspect: Float(bounds.width / bounds.height), surge: sin(p * Float.pi),
+                         baseR: fb?.r ?? 0, baseG: fb?.g ?? 0, baseB: fb?.b ?? 0, fade: fb == nil ? 0 : 1, lift: fb?.lift ?? 0)
         enc.setRenderPipelineState(pipeline)
         enc.setFragmentTexture(prev, index: 0)
         enc.setFragmentTexture(now, index: 1)

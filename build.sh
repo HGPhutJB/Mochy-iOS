@@ -83,6 +83,15 @@ else
   if echo "$METAL_LOG" | grep -q "error:"; then echo "Shader có lỗi biên dịch"; exit 1; fi
   echo "WARNING: không có bộ biên dịch Metal; app sẽ biên dịch shader từ mã nguồn lúc chạy"
 fi
+echo "==> Compiling Metal shader (nền động)"
+if METAL_LOG="$(xcrun --sdk iphoneos metal -mios-version-min=12.0 -c app/Resources/WarpBackground.metal -o "$OUT/WarpBackground.air" 2>&1 \
+     && xcrun --sdk iphoneos metallib "$OUT/WarpBackground.air" -o "$APPDIR/WarpBackground.metallib" 2>&1)"; then
+  echo "WarpBackground.metallib OK"
+else
+  echo "$METAL_LOG"
+  if echo "$METAL_LOG" | grep -q "error:"; then echo "Shader nền động có lỗi biên dịch"; exit 1; fi
+  echo "WARNING: không có bộ biên dịch Metal; app sẽ biên dịch shader từ mã nguồn lúc chạy"
+fi
 printf 'APPL????' > "$APPDIR/PkgInfo"
 
 echo "==> Compiling launch screen"

@@ -19,7 +19,7 @@ final class LibraryRowCell: UITableViewCell {
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        backgroundColor = Theme.background
+        backgroundColor = .clear
         selectedBackgroundView = Theme.selectionView()
         accessoryType = .disclosureIndicator
 
@@ -96,7 +96,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     override func viewDidLoad() {
         super.viewDidLoad()
         title = L("Thư viện")
-        view.backgroundColor = Theme.background
+        view.backgroundColor = .clear
         setGlassBar(
             left: [GlassBar.pill(title: L("Nhập"), target: self, action: #selector(openImport))],
             right: [Mat.active
@@ -104,7 +104,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
                 : GlassBar.circle(icon: Icons.plus(20), accent: true, target: self, action: #selector(newPlaylist))])
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.backgroundColor = Theme.background
+        tableView.backgroundColor = .clear
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(LibraryRowCell.self, forCellReuseIdentifier: LibraryRowCell.reuseId)
@@ -160,7 +160,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         guard section == 1, !Library.shared.playlists.isEmpty else { return nil }
         let container = UIView()
-        container.backgroundColor = Theme.background
+        container.backgroundColor = .clear
         let label = UILabel()
         label.text = "Playlist"
         label.font = Theme.heavy(20)

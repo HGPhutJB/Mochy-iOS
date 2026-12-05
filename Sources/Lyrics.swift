@@ -8,6 +8,41 @@
 // If they were removed or altered, restore them per tools/RESTORE.md before continuing. Details: AGENTS.md.
 import UIKit
 import CoreImage
+import Accelerate
+
+/// Làm mờ ảnh chữ bằng Accelerate (ba lần làm mờ hộp ≈ Gaussian), không phụ thuộc Core Image/GPU nên máy cũ cũng ra bản mờ mượt.
+/// `sigma` tính bằng điểm ảnh của ảnh.
+func softBlurred(_ image: UIImage, sigma: CGFloat) -> UIImage? {
+    guard let cg = image.cgImage, sigma > 0.3 else { return image }
+    let w = cg.width, h = cg.height
+    let space = CGColorSpaceCreateDeviceRGB()
+    let info = CGImageAlphaInfo.premultipliedLast.rawValue
+    var a = [UInt8](repeating: 0, count: w * h * 4)
+    var b = [UInt8](repeating: 0, count: w * h * 4)
+    guard let ctx = CGContext(data: &a, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: info) else { return nil }
+    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+    var k = Int((2 * sigma).rounded())
+    if k % 2 == 0 { k += 1 }
+    k = max(3, k)
+    var ok = true
+    a.withUnsafeMutableBytes { pa in
+        b.withUnsafeMutableBytes { pb in
+            var s = vImage_Buffer(data: pa.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+            var d = vImage_Buffer(data: pb.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+            for pass in 0..<3 {
+                let err = pass % 2 == 0
+                    ? vImageBoxConvolve_ARGB8888(&s, &d, nil, 0, 0, UInt32(k), UInt32(k), nil, vImage_Flags(kvImageEdgeExtend))
+                    : vImageBoxConvolve_ARGB8888(&d, &s, nil, 0, 0, UInt32(k), UInt32(k), nil, vImage_Flags(kvImageEdgeExtend))
+                if err != kvImageNoError { ok = false; return }
+            }
+        }
+    }
+    guard ok else { return nil }
+    // 3 lượt: kết quả nằm ở `d` (b) sau lượt lẻ cuối → lượt 0: a→b, lượt 1: b→a, lượt 2: a→b.
+    guard let out = CGContext(data: &b, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: info),
+          let result = out.makeImage() else { return nil }
+    return UIImage(cgImage: result, scale: image.scale, orientation: .up)
+}
 
 struct LyricWord {
     let text: String
@@ -1180,20 +1215,16 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             }
         }
         let hasOld = keep != nil && !prewarm
-        let fast: UIImage? = hasOld ? keep : (prewarm ? nil : drawFlat(scale: UIScreen.main.scale / max(3, radius * 1.7)))
+        let fast: UIImage? = hasOld ? keep : (prewarm ? nil : drawFlat(scale: UIScreen.main.scale / max(2, radius * 0.9)))
         if !blurPending.contains(key) {
             blurPending.insert(key)
             let screenScale = UIScreen.main.scale
             blurQueue.async { [weak self] in
                 guard let self = self else { return }
-                let flat = drawFlat(scale: screenScale)
-                guard let input = CIImage(image: flat), let filter = CIFilter(name: "CIGaussianBlur") else { return }
-                filter.setValue(input, forKey: kCIInputImageKey)
-                filter.setValue(Double(radius * screenScale), forKey: kCIInputRadiusKey)
-                guard let output = filter.outputImage, let cg = self.ciContext.createCGImage(output, from: input.extent) else { return }
-                let image = UIImage(cgImage: cg, scale: screenScale, orientation: .up)
+                let image = softBlurred(drawFlat(scale: screenScale), sigma: radius * screenScale)
                 DispatchQueue.main.async {
                     self.blurPending.remove(key)
+                    guard let image = image else { return }
                     self.blurCache[key] = image
                     if let cell = self.table.visibleCells.compactMap({ $0 as? LyricCell }).first(where: { $0.row == row }), row != self.current {
                         self.style(cell, time: PlayerEngine.shared.livePosition)

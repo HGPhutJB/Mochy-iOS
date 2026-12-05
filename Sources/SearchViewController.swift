@@ -35,7 +35,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     override func viewDidLoad() {
         super.viewDidLoad()
         title = L("Tìm kiếm")
-        view.backgroundColor = Theme.background
+        view.backgroundColor = .clear
 
         searchBar.placeholder = L("Bài hát, nghệ sĩ")
         searchBar.searchBarStyle = .minimal
@@ -57,7 +57,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         headerBox.addSubview(scope)
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.backgroundColor = Theme.background
+        tableView.backgroundColor = .clear
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(SongCell.self, forCellReuseIdentifier: SongCell.reuseId)
@@ -276,6 +276,10 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         return mode == .results ? 66 : (mode == .accounts ? 60 : 48)
     }
 
+    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        cell.backgroundColor = .clear   // để gradient phía sau lộ ra
+    }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if mode == .accounts {
             let cell = tableView.dequeueReusableCell(withIdentifier: AccountResultCell.reuseId, for: indexPath) as! AccountResultCell
@@ -323,7 +327,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         guard mode == .recents, !AppSettings.recentSearches.isEmpty else { return nil }
         let container = UIView()
-        container.backgroundColor = Theme.background
+        container.backgroundColor = .clear
         let label = UILabel()
         label.text = L("Tìm gần đây")
         label.font = Theme.heavy(20)
