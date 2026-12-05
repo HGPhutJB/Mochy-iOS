@@ -149,6 +149,22 @@ final class GlassPillButton: UIButton {
     private let backdrop = GlassBackdrop()
     private var startPoint = CGPoint.zero
 
+    /// Nút dùng màu nhấn: tự đổi màu khi màu nhấn (theo bài hát/nền) đổi.
+    var followsAccent = false {
+        didSet {
+            guard followsAccent != oldValue else { return }
+            if followsAccent { NotificationCenter.default.addObserver(self, selector: #selector(refollowAccent), name: .accentChanged, object: nil) }
+            else { NotificationCenter.default.removeObserver(self, name: .accentChanged, object: nil) }
+        }
+    }
+
+    @objc private func refollowAccent() {
+        setTitleColor(Theme.accent, for: .normal)
+        tintColor = Theme.accent
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
     /// Đặt màu để nút thành kính nhuộm màu nhấn.
     var accentTint: UIColor? {
         get { return backdrop.accent }

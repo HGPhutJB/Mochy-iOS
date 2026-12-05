@@ -41,6 +41,7 @@ enum GlassBar {
         b.setTitle(title, for: .normal)
         b.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
         b.setTitleColor(accent ? Theme.accent : Theme.primaryText, for: .normal)
+        b.followsAccent = accent
         b.addTarget(target, action: action, for: .touchUpInside)
         let w = ceil((title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]).width) + 32
         return item(b, width: max(54, w), height: height)
@@ -52,6 +53,7 @@ enum GlassBar {
         let b = GlassPillButton(frame: .zero)
         b.setImage(icon.withRenderingMode(.alwaysTemplate), for: .normal)
         b.tintColor = accent ? Theme.accent : Theme.primaryText
+        b.followsAccent = accent
         b.addTarget(target, action: action, for: .touchUpInside)
         return item(b, width: height + 4, height: height + 4)
     }

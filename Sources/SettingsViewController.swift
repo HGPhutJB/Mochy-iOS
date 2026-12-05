@@ -55,8 +55,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     private var sections: [Section] = []
     private var documentController: UIDocumentInteractionController?
 
+    @objc private func accentRefresh() { tableView.reloadData() }
+
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         title = L("Cài đặt")
         navigationItem.largeTitleDisplayMode = .never
         view.backgroundColor = .clear

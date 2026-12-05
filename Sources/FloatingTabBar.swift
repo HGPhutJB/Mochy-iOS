@@ -247,6 +247,7 @@ final class FloatingTabBar: UIView {
     @objc private func accentChanged() {
         UIView.animate(withDuration: Theme.accentFade) {
             self.badge.backgroundColor = Theme.accent
+            self.tint.backgroundColor = self.glassTint(light: self.lightBackdrop ?? !Theme.isDark)
             self.updateTints()
         }
     }
@@ -345,9 +346,10 @@ final class FloatingTabBar: UIView {
             GlassRim.apply(rim: self.lensRim, edge: self.lensEdge, light: light)
             // Bản tối: xám blur nhẹ (~#262626 trên nền đen), viên chọn tối hơn nền gần đen như thanh tab iOS thật.
             // Bản tối đo từ ảnh thật: nền thanh #1F1F1F phẳng, viên chọn #0A0A0A.
-            self.tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
-            self.lensFill = light ? UIColor(white: 0, alpha: 0.09) : UIColor(white: 0.02, alpha: 0.42)
-            self.lensPressedFill = light ? UIColor(white: 0, alpha: 0.17) : UIColor(white: 0.0, alpha: 0.62)
+            self.tint.backgroundColor = self.glassTint(light: light)
+            // Viên chọn ở giao diện tối: xám nhẹ để dễ thấy trên nền gradient.
+            self.lensFill = light ? UIColor(white: 0, alpha: 0.09) : UIColor(white: 1, alpha: 0.20)
+            self.lensPressedFill = light ? UIColor(white: 0, alpha: 0.17) : UIColor(white: 1, alpha: 0.30)
             self.lens.backgroundColor = self.lensLifted ? (self.liquidActive ? .clear : self.lensPressedFill) : self.lensFill
             let top: CGFloat = light ? 0.55 : 0.13, bottom: CGFloat = light ? 0.45 : 0.12
             self.sheen.colors = [UIColor(white: 1, alpha: top).cgColor, UIColor(white: 1, alpha: top * 0.35).cgColor, UIColor(white: 1, alpha: 0).cgColor]
@@ -358,6 +360,11 @@ final class FloatingTabBar: UIView {
         layer.shadowOpacity = light ? 0.16 : 0.38
         liquid?.light = light
         liquidLens?.light = light
+    }
+
+    /// Kính thanh tab nhuộm nhẹ màu nhấn (cùng bảng màu với nền gradient) để màu nền lộ ra qua kính.
+    private func glassTint(light: Bool) -> UIColor {
+        return Theme.accent.withAlphaComponent(light ? 0.18 : 0.30)
     }
 
     private func updateTints() {

@@ -32,8 +32,14 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var accountToken = 0
     private var accountsScope: Bool { return scope.selectedSegmentIndex == 1 }
 
+    @objc private func accentRefresh() {
+        scope.tintColor = Theme.accent
+        tableView.reloadData()
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         title = L("Tìm kiếm")
         view.backgroundColor = .clear
 

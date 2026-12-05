@@ -93,8 +93,11 @@ final class LibraryRowCell: UITableViewCell {
 final class LibraryViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let tableView = UITableView(frame: .zero, style: .grouped)
 
+    @objc private func accentRefresh() { tableView.reloadData() }
+
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         title = L("Thư viện")
         view.backgroundColor = .clear
         setGlassBar(

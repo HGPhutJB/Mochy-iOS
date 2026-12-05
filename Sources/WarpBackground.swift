@@ -66,28 +66,17 @@ final class WarpBackgroundView: UIView {
         return ctx.makeImage()
     }
 
-    /// Ảnh gradient 48×48 sinh từ một màu: bốn tông lân cận (xoay hue nhẹ), dùng khi chưa có ảnh bìa.
+    /// Chưa có bài hát: dùng đúng kiểu nền của lúc có bài, với bảng màu sinh từ màu nhấn (5 tông lân cận, xoay hue nhẹ).
     static func defaultImage(accent: UIColor) -> CGImage? {
-        let n = 48
-        guard let ctx = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
-                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         accent.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         func tone(_ dh: CGFloat, _ ds: CGFloat, _ db: CGFloat) -> UIColor {
-            let hue = (h + dh + 1).truncatingRemainder(dividingBy: 1)
-            return UIColor(hue: hue, saturation: min(1, s * ds), brightness: db, alpha: 1)
+            return UIColor(hue: (h + dh + 1).truncatingRemainder(dividingBy: 1), saturation: min(1, s * ds), brightness: db, alpha: 1)
         }
-        ctx.setFillColor(tone(0, 0.9, 0.38).cgColor)
-        ctx.fill(CGRect(x: 0, y: 0, width: n, height: n))
-        let spots: [(CGFloat, CGFloat, UIColor)] = [(0.2, 0.8, tone(0, 1, 0.95)), (0.8, 0.75, tone(0.06, 0.9, 0.8)),
-                                                    (0.25, 0.2, tone(-0.07, 0.95, 0.85)), (0.78, 0.25, tone(0.11, 0.85, 0.6))]
-        for (x, y, c) in spots {
-            let colors = [c.cgColor, c.withAlphaComponent(0).cgColor] as CFArray
-            guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { continue }
-            let p = CGPoint(x: CGFloat(n) * x, y: CGFloat(n) * y)
-            ctx.drawRadialGradient(g, startCenter: p, startRadius: 0, endCenter: p, endRadius: CGFloat(n) * 0.75, options: [])
-        }
-        return ctx.makeImage()
+        let swatches = [ArtPalette.Swatch(color: tone(0, 1, 0.85), weight: 0.34), ArtPalette.Swatch(color: tone(0.06, 0.9, 0.7), weight: 0.24),
+                        ArtPalette.Swatch(color: tone(-0.07, 0.95, 0.8), weight: 0.18), ArtPalette.Swatch(color: tone(0.11, 0.85, 0.55), weight: 0.14),
+                        ArtPalette.Swatch(color: tone(-0.13, 0.8, 0.6), weight: 0.10)]
+        return blobImage(swatches)
     }
 
     private static func compile(_ device: MTLDevice) -> MTLLibrary? {

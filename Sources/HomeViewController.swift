@@ -276,8 +276,11 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         dismiss(animated: true)
     }
 
+    @objc private func accentRefresh() { applyChipStyle() }
+
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         title = greetingText()
         let avatar = AccountAvatarButton()
         avatar.addTarget(self, action: #selector(openAccount), for: .touchUpInside)

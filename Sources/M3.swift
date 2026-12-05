@@ -337,7 +337,7 @@ final class GlassBackdropView: UIView {
         isUserInteractionEnabled = false
         if #available(iOS 13.0, *) {} else {
             useFade = true
-            fade.colors = [Theme.background.withAlphaComponent(0.92).cgColor, Theme.background.withAlphaComponent(0.55).cgColor,
+            fade.colors = [Theme.background.withAlphaComponent(0.7).cgColor, Theme.background.withAlphaComponent(0.35).cgColor,
                            Theme.background.withAlphaComponent(0).cgColor]
             fade.locations = [0, 0.6, 1]
             layer.addSublayer(fade)
@@ -378,6 +378,27 @@ final class GlassBackdropView: UIView {
 final class GlassNavigationController: UINavigationController, UINavigationControllerDelegate {
     private let backdrop = GlassBackdropView()
     private let buttonLayer = PassthroughView()
+    private var backdropScroll: NSKeyValueObservation?
+    private weak var trackedVC: UIViewController?
+
+    private static func firstScroll(in v: UIView) -> UIScrollView? {
+        if let s = v as? UIScrollView { return s }
+        for sub in v.subviews { if let s = firstScroll(in: sub) { return s } }
+        return nil
+    }
+
+    /// Dải mờ sau thanh tiêu đề chỉ hiện khi nội dung đã cuộn lên dưới thanh (đứng yên ở đầu trang thì không có dải nào).
+    private func trackBackdrop(for vc: UIViewController?) {
+        backdropScroll = nil
+        trackedVC = vc
+        guard let vc = vc, vc.isViewLoaded, let scroll = GlassNavigationController.firstScroll(in: vc.view) else { backdrop.alpha = 1; return }
+        let update: (UIScrollView) -> Void = { [weak self] s in
+            let y = s.contentOffset.y + s.adjustedContentInset.top
+            self?.backdrop.alpha = min(1, max(0, y / 24))
+        }
+        update(scroll)
+        backdropScroll = scroll.observe(\.contentOffset, options: [.new]) { s, _ in update(s) }
+    }
 
     /// Bên ngoài (RootViewController…) cũng muốn làm delegate của thanh điều hướng; nếu để họ chiếm chỗ thì
     /// lớp nút kính không bao giờ được báo chuyển màn (nút quay lại không hiện, nút màn cũ ở lại). Nên controller
@@ -468,6 +489,7 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
         }
         syncGlassButtons(for: vc)
         showButtons(of: topViewController, cleanup: true)
+        trackBackdrop(for: topViewController)
         view.bringSubviewToFront(buttonLayer)
         view.setNeedsLayout()
     }
@@ -493,6 +515,7 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         backdrop.isHidden = navigationBar.isHidden
+        if trackedVC !== topViewController { trackBackdrop(for: topViewController) }
         backdrop.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top + 44 + 26)
         buttonLayer.isHidden = navigationBar.isHidden
         // Căn dọc nút kính theo đúng tiêu đề của thanh (màn trình bày dạng thẻ có thanh nằm thấp hơn, nút bị lệch so với tiêu đề).
