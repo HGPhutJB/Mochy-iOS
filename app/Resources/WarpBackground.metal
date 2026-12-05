@@ -36,7 +36,13 @@ fragment float4 warp_fragment(WOut in [[stage_in]], texture2d<float> prevTex [[t
     p = float2(c * p.x - sn * p.y, sn * p.x + c * p.y);
     float2 uv = p / float2(u.aspect, 1.0) * 0.7 + 0.5;
     float e = u.mixT * u.mixT * (3.0 - 2.0 * u.mixT);
-    float3 col = mix(prevTex.sample(s, uv).rgb, nowTex.sample(s, uv).rgb, e);
+    // Lấy mẫu 5 điểm quanh uv rồi lấy trung bình: làm mờ thêm để các mảng màu hòa vào nhau, không lộ ranh giới.
+    float2 o = float2(0.05, 0.05);
+    float3 a = prevTex.sample(s, uv).rgb + prevTex.sample(s, uv + o).rgb + prevTex.sample(s, uv - o).rgb
+             + prevTex.sample(s, uv + float2(o.x, -o.y)).rgb + prevTex.sample(s, uv + float2(-o.x, o.y)).rgb;
+    float3 b = nowTex.sample(s, uv).rgb + nowTex.sample(s, uv + o).rgb + nowTex.sample(s, uv - o).rgb
+             + nowTex.sample(s, uv + float2(o.x, -o.y)).rgb + nowTex.sample(s, uv + float2(-o.x, o.y)).rgb;
+    float3 col = mix(a, b, e) * 0.2;
     float3 base = float3(u.baseR, u.baseG, u.baseB);
     // Dùng làm nền các tab (fade > 0): pha bớt về màu nền cho dễ đọc chữ, tối nhẹ ở đáy; không làm thành dải thẳng.
     float f = smoothstep(0.55, 1.0, in.uv.y) * 0.3 * u.fade;

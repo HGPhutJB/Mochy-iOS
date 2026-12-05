@@ -51,14 +51,14 @@ final class WarpBackgroundView: UIView {
             c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
             return UIColor(hue: h, saturation: min(1, s * 1.25 + 0.04), brightness: max(0.4, min(0.95, b * 1.1)) * dark, alpha: 1)
         }
-        ctx.setFillColor(vivid(swatches[0].color, dark: 0.55).cgColor)
+        ctx.setFillColor(vivid(swatches[0].color, dark: 0.6).cgColor)
         ctx.fill(CGRect(x: 0, y: 0, width: n, height: n))
         for (i, sw) in swatches.enumerated() {
             let c = vivid(sw.color)
             let angle = CGFloat(i) * 2.399963 + 0.6
-            let ring: CGFloat = i == 0 ? 0 : 0.3
+            let ring: CGFloat = i == 0 ? 0 : 0.22
             let p = CGPoint(x: CGFloat(n) * (0.5 + ring * cos(angle)), y: CGFloat(n) * (0.5 + ring * sin(angle)))
-            let radius = CGFloat(n) * (0.34 + 0.5 * sw.weight)
+            let radius = CGFloat(n) * (0.6 + 0.55 * sw.weight)
             let colors = [c.cgColor, c.withAlphaComponent(0).cgColor] as CFArray
             guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { continue }
             ctx.drawRadialGradient(g, startCenter: p, startRadius: 0, endCenter: p, endRadius: radius, options: [])
