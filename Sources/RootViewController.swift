@@ -232,6 +232,13 @@ final class RootViewController: UIViewController {
         }, completion: nil)
     }
 
+    /// Chuyển sang tab Tìm kiếm ở phạm vi "Sách" (nút "Tìm sách" ở tab Sách).
+    func openBookSearch() {
+        setCompact(false)
+        select(RootViewController.searchIndex, animated: true)
+        (controllers[RootViewController.searchIndex].viewControllers.first as? SearchViewController)?.activateBooksScope()
+    }
+
     @objc private func searchCircleTapped() {
         Haptics.tap()
         setCompact(false)

@@ -265,16 +265,25 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         orbit.didAppear()   // bật các ô ngay khi màn trượt vào, không đợi trượt xong
+        setBackdropOpaque(true, animated: false)   // lúc trượt vào/ra phải đặc, không thì thấy màn bên dưới xuyên qua
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         orbit.didAppear()
+        setBackdropOpaque(false, animated: true)   // trượt xong thì để lộ nền gradient của app phía sau
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         orbit.stopFloating()
+        setBackdropOpaque(true, animated: false)
+    }
+
+    private func setBackdropOpaque(_ opaque: Bool, animated: Bool) {
+        let color: UIColor = opaque ? Theme.background : .clear
+        let apply = { self.view.backgroundColor = color; self.tableView.backgroundColor = color }
+        if animated { UIView.animate(withDuration: 0.3, animations: apply) } else { apply() }
     }
 
     @objc private func downloadProgressChanged() {

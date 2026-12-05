@@ -23,7 +23,7 @@ final class SongCell: UITableViewCell {
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .default
-        backgroundColor = Theme.background
+        backgroundColor = .clear   // để lộ nền gradient phía sau (các bảng đặc vẫn tự có màu nền)
         selectedBackgroundView = Theme.selectionView()
 
         thumb.translatesAutoresizingMaskIntoConstraints = false

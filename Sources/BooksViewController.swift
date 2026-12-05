@@ -70,7 +70,10 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
         super.viewDidLoad()
         title = L("Sách")
         view.backgroundColor = .clear
-        setGlassBar(right: [Mat.active
+        setGlassBar(left: [Mat.active
+            ? UIBarButtonItem(title: L("Tìm sách"), style: .plain, target: self, action: #selector(findBooks))
+            : GlassBar.pill(title: L("Tìm sách"), target: self, action: #selector(findBooks))],
+        right: [Mat.active
             ? UIBarButtonItem(title: L("Thêm sách"), style: .plain, target: self, action: #selector(pickBook))
             : GlassBar.circle(icon: Icons.plus(20), accent: true, target: self, action: #selector(pickBook))])
 
@@ -85,7 +88,7 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
         tableView.tableFooterView = UIView()
         view.addSubview(tableView)
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-        emptyLabel.text = L("Chưa có sách nào.\nBấm + để thêm tệp EPUB, TXT hoặc PDF.")
+        emptyLabel.text = L("Chưa có sách nào.\nBấm + để thêm tệp EPUB, TXT hoặc PDF, hoặc bấm \"Tìm sách\" để tải sách miễn phí.")
         emptyLabel.numberOfLines = 0
         emptyLabel.textAlignment = .center
         emptyLabel.font = Theme.regular(16)
@@ -113,6 +116,10 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
     @objc private func reload() {
         emptyLabel.isHidden = !BookStore.shared.books.isEmpty
         tableView.reloadData()
+    }
+
+    @objc private func findBooks() {
+        RootViewController.shared?.openBookSearch()
     }
 
     @objc private func pickBook() {
