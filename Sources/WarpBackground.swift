@@ -49,7 +49,7 @@ final class WarpBackgroundView: UIView {
         func vivid(_ c: UIColor, dark: CGFloat = 1) -> UIColor {
             var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-            return UIColor(hue: h, saturation: min(1, s * 1.25 + 0.04), brightness: max(0.4, min(0.95, b * 1.1)) * dark, alpha: 1)
+            return UIColor(hue: h, saturation: min(1, s * 1.25 + 0.04), brightness: max(0.08, min(0.8, b * 1.05)) * dark, alpha: 1)   // giữ đúng độ sáng của bìa: bìa tối thì nền tối, bìa sáng thì nền sáng
         }
         ctx.setFillColor(vivid(swatches[0].color, dark: 0.6).cgColor)
         ctx.fill(CGRect(x: 0, y: 0, width: n, height: n))

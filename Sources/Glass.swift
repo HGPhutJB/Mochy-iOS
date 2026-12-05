@@ -290,6 +290,11 @@ enum GlassRim {
         edge.mask = m
     }
 
+    /// Màu nhuộm kính theo màu nhấn (cùng bảng màu với nền gradient) để nền lộ ra qua kính.
+    static func tint(light: Bool) -> UIColor {
+        return Theme.accent.withAlphaComponent(light ? 0.18 : 0.30)
+    }
+
     static func layoutEdge(_ edge: CAShapeLayer, bounds: CGRect, radius: CGFloat) {
         edge.frame = bounds
         edge.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.3, dy: 0.3), cornerRadius: radius).cgPath
@@ -338,12 +343,15 @@ final class GlassCircleButton: UIControl {
         addSubview(iconView)
         setLook(light: !Theme.isDark)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshLiquid), name: .liquidGlassChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         refreshLiquid()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
     deinit { NotificationCenter.default.removeObserver(self) }
+
+    @objc private func accentRefresh() { setLook(light: currentLight) }
 
     private var liquid: LiquidGlassView?
     private var currentLight = !Theme.isDark
@@ -384,12 +392,13 @@ final class GlassCircleButton: UIControl {
     func setLook(light: Bool) {
         currentLight = light
         liquid?.light = light
+        liquid?.tintColor2 = GlassRim.tint(light: light)
         blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         for b in [preBlur, preBlur2, blur] { b.stripTint() }
         GlassRim.apply(rim: rim, edge: edge, light: light)
-        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
+        tint.backgroundColor = GlassRim.tint(light: light)
         iconView.tintColor = light ? UIColor(white: 0.08, alpha: 1) : .white
         layer.shadowOpacity = light ? 0.16 : 0.32
     }

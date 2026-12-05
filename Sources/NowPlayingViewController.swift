@@ -136,7 +136,7 @@ final class NowPlayingViewController: UIViewController {
 
     private enum Mode { case cover, lyrics, immersive }
     private var mode: Mode = .cover
-    private static let green = Theme.accent   // màu nhấn của Mochy
+    private static var green: UIColor { return Theme.accent }   // màu nhấn hiện tại (đổi theo bài/nền), không được chốt một lần
     private var tone = UIColor.white           // màu nhấn lấy từ ảnh bìa
     private var toneLight: UIColor { return tone.mixed(with: .white, amount: 0.3) }   // bản sáng hơn cho nút
     private var weightPanel: WeightPanel?
@@ -254,6 +254,7 @@ final class NowPlayingViewController: UIViewController {
         center.addObserver(self, selector: #selector(updateReverbIndicator), name: .reverbChanged, object: nil)
         updateReverbIndicator()
         center.addObserver(self, selector: #selector(stateChanged), name: .playerStateChanged, object: nil)
+        center.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         center.addObserver(self, selector: #selector(timeChanged), name: .playerTimeChanged, object: nil)
         center.addObserver(self, selector: #selector(libraryChanged), name: .libraryChanged, object: nil)
         center.addObserver(self, selector: #selector(libraryChanged), name: .downloadChanged, object: nil)
@@ -1045,6 +1046,13 @@ final class NowPlayingViewController: UIViewController {
     }
 
     /// Nút reverb được tô màu xanh khi đang bật (không còn gạch dưới).
+    @objc private func accentRefresh() {
+        shuffleDot.backgroundColor = NowPlayingViewController.green
+        applyIconTints()
+        stateChanged()
+        updateReverbIndicator()
+    }
+
     @objc private func updateReverbIndicator() {
         stage.reverb.tintColor = ReverbSettings.enabled ? NowPlayingViewController.green : .white
         applyIconTints()

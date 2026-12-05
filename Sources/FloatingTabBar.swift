@@ -248,6 +248,7 @@ final class FloatingTabBar: UIView {
         UIView.animate(withDuration: Theme.accentFade) {
             self.badge.backgroundColor = Theme.accent
             self.tint.backgroundColor = self.glassTint(light: self.lightBackdrop ?? !Theme.isDark)
+            self.liquid?.tintColor2 = self.glassTint(light: self.lightBackdrop ?? !Theme.isDark)
             self.updateTints()
         }
     }
@@ -265,7 +266,11 @@ final class FloatingTabBar: UIView {
         liquid?.frame = bounds
         liquid?.cornerRadius = bounds.height / 2
         glass.layer.cornerRadius = bounds.height / 2
-        for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = bounds.height / 2 }
+        glass.layer.masksToBounds = true
+        // Lớp ánh sáng/viên chọn nằm trong contentView là hình chữ nhật: cắt cùng bán kính để góc không bị lòi ra (lệch ở góc trên trái).
+        glass.contentView.layer.cornerRadius = bounds.height / 2
+        glass.contentView.layer.masksToBounds = true
+        for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = bounds.height / 2; b.layer.masksToBounds = true }
         for b in [preBlur, preBlur2, glass] { b.stripTint() }
         tint.frame = glass.bounds
         // Đo từ ảnh iOS thật: ánh sáng chỉ nằm ở mép trên (~13% chiều cao) và mép dưới (~11%), hai bên không có viền.
@@ -273,7 +278,7 @@ final class FloatingTabBar: UIView {
         glowBottom.frame = CGRect(x: 0, y: bounds.height * 0.89, width: bounds.width, height: bounds.height * 0.11)
         GlassRim.layoutEdge(edge, bounds: bounds, radius: bounds.height / 2)
         rim.frame = bounds
-        rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: bounds.height / 2).cgPath
+        rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.3, dy: 0.3), cornerRadius: bounds.height / 2 - 0.3).cgPath
         let path = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2)
         layer.shadowPath = path.cgPath
         layoutItems()
@@ -359,12 +364,13 @@ final class FloatingTabBar: UIView {
         if animated { UIView.animate(withDuration: 0.35, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: changes, completion: nil) } else { changes() }
         layer.shadowOpacity = light ? 0.16 : 0.38
         liquid?.light = light
+        liquid?.tintColor2 = glassTint(light: light)
         liquidLens?.light = light
     }
 
     /// Kính thanh tab nhuộm nhẹ màu nhấn (cùng bảng màu với nền gradient) để màu nền lộ ra qua kính.
     private func glassTint(light: Bool) -> UIColor {
-        return Theme.accent.withAlphaComponent(light ? 0.18 : 0.30)
+        return GlassRim.tint(light: light)
     }
 
     private func updateTints() {

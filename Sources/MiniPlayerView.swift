@@ -170,6 +170,10 @@ final class MiniPlayerView: UIView {
         UIView.animate(withDuration: Theme.accentFade) {
             self.progressFill.backgroundColor = Theme.accent
             if Mat.active { self.blur.backgroundColor = self.tonalColor() }
+            else {
+                self.glassTint.backgroundColor = GlassRim.tint(light: self.lookLight)
+                self.liquid?.tintColor2 = GlassRim.tint(light: self.lookLight)
+            }
         }
     }
 
@@ -252,8 +256,12 @@ final class MiniPlayerView: UIView {
         preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
         for b in [preBlur, preBlur2, blur] { b.stripTint() }
         GlassRim.apply(rim: rim, edge: edge, light: light)
-        glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
+        lookLight = light
+        glassTint.backgroundColor = GlassRim.tint(light: light)
+        liquid?.tintColor2 = GlassRim.tint(light: light)
     }
+
+    private var lookLight = !Theme.isDark
 
     @objc private func prevTapped() {
         Haptics.tap()

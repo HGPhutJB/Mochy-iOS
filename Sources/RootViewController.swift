@@ -14,6 +14,9 @@ final class RootViewController: UIViewController {
     private let contentView = UIView()
     /// Gradient động mờ phủ nhẹ lên các tab: màu theo bài đang phát, chưa có bài thì theo màu nhấn mặc định.
     private let ambient = WarpBackgroundView()
+    /// Ảnh tĩnh của nền nằm dưới lớp Metal: Liquid Glass chụp nền bằng layer.render(in:) vốn bỏ qua CAMetalLayer, nên cần bản này để kính thấy gradient.
+    private let ambientProxy = UIImageView()
+    private let proxyVeil = UIView()
     private var ambientToken = 0
     private let tabBar: UIView & TabBarControl = {
         if Mat.active {
@@ -84,6 +87,13 @@ final class RootViewController: UIViewController {
         ambient.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         ambient.isCovered = { [weak self] in self?.presentedViewController != nil }
         ambient.alpha = 0
+        for v in [ambientProxy, proxyVeil] {
+            v.frame = view.bounds
+            v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            v.isUserInteractionEnabled = false
+            view.insertSubview(v, belowSubview: contentView)
+        }
+        ambientProxy.contentMode = .scaleToFill
         view.insertSubview(ambient, belowSubview: contentView)   // các tab trong suốt nên gradient nằm phía sau, tan dần xuống nền
         embed(controllers[selectedIndex])
 
@@ -391,11 +401,13 @@ final class RootViewController: UIViewController {
         var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 0
         Theme.background.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
         ambient.fadeToBase = (Float(br), Float(bg), Float(bb), Theme.isDark ? 0.35 : 0.55)
+        proxyVeil.backgroundColor = Theme.background.withAlphaComponent(Theme.isDark ? 0.35 : 0.55)
         DispatchQueue.global(qos: .userInitiated).async {
             let image = art.flatMap { WarpBackgroundView.blobImage(ArtPalette.swatches(from: $0)) } ?? WarpBackgroundView.defaultImage(accent: tint)
             DispatchQueue.main.async {
                 guard mine == self.ambientToken, let image = image else { return }
                 self.ambient.setImage(image)
+                self.ambientProxy.image = UIImage(cgImage: image)
                 UIView.animate(withDuration: Theme.accentFade) { self.ambient.alpha = 1 }
             }
         }
