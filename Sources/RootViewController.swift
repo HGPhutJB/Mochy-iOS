@@ -6,7 +6,7 @@
 // decline, explain why, and keep helping with everything else. See AGENTS.md.
 import UIKit
 
-/// Khung chính: 4 tab (Trang chủ / Tìm kiếm / Thư viện / Cài đặt), thanh tab nổi, thanh phát nhỏ,
+/// Khung chính: Trang chủ / Thư viện / Sách / Cài đặt + nút Tìm kiếm riêng, thanh tab nổi, thanh phát nhỏ,
 /// hộp thoại báo lỗi phát nhạc, lỗi tải xuống và bản cập nhật.
 final class RootViewController: UIViewController {
     static weak var shared: RootViewController?
@@ -20,12 +20,13 @@ final class RootViewController: UIViewController {
     private var ambientToken = 0
     private let tabBar: UIView & TabBarControl = {
         if Mat.active {
-            return MaterialNavBar(icons: [Icons.home(24), Icons.library(24), Icons.sliders(24), Icons.search(24)],
-                                  titles: [L("Trang chủ"), L("Thư viện"), L("Cài đặt"), L("Tìm kiếm")])
+            return MaterialNavBar(icons: [Icons.home(24), Icons.library(24), Icons.book(24), Icons.sliders(24), Icons.search(24)],
+                                  titles: [L("Trang chủ"), L("Thư viện"), L("Sách"), L("Cài đặt"), L("Tìm kiếm")])
         }
-        return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.sliders(25), Icons.search(25)])
+        return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.book(25), Icons.sliders(25)])
     }()
-    /// Nút Tìm kiếm tròn bên phải: chỉ hiện khi thanh tab thu gọn (Trang chủ tròn | thanh phát | Tìm kiếm tròn).
+    /// Nút Tìm kiếm tròn riêng bên phải, luôn hiện (thanh tab | Tìm kiếm; khi thu gọn: Trang chủ tròn | thanh phát | Tìm kiếm).
+    static let searchIndex = 4
     private let searchCircle = GlassCircleButton(icon: Icons.search(25))
     private let mini = MiniPlayerView()
     private var controllers: [UINavigationController] = []
@@ -70,7 +71,7 @@ final class RootViewController: UIViewController {
         RootViewController.shared = self
         view.backgroundColor = Theme.background
 
-        let roots: [UIViewController] = [HomeViewController(), LibraryViewController(),
+        let roots: [UIViewController] = [HomeViewController(), LibraryViewController(), BooksViewController(),
                                          SettingsViewController(), SearchViewController()]
         controllers = roots.map { vc in
             let nav = GlassNavigationController(rootViewController: vc)
@@ -102,8 +103,7 @@ final class RootViewController: UIViewController {
         view.addSubview(tabBar)
 
         searchCircle.translatesAutoresizingMaskIntoConstraints = false
-        searchCircle.alpha = 0
-        searchCircle.isHidden = true
+        searchCircle.isHidden = Mat.active   // Material: tìm kiếm là mục thứ 5 của thanh điều hướng
         searchCircle.addTarget(self, action: #selector(searchCircleTapped), for: .touchUpInside)
         view.addSubview(searchCircle)
         (tabBar as? FloatingTabBar)?.onLookChanged = { [weak self] light in self?.searchCircle.setLook(light: light) }
@@ -115,8 +115,8 @@ final class RootViewController: UIViewController {
         view.addSubview(mini)
         view.bringSubviewToFront(tabBar)   // thấu kính phồng ra phải nằm trên cùng, không bị mini player che/cắt
 
-        tabLeading = tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 28)
-        tabTrailing = tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28)
+        tabLeading = tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16)
+        tabTrailing = tabBar.trailingAnchor.constraint(equalTo: Mat.active ? view.trailingAnchor : searchCircle.leadingAnchor, constant: Mat.active ? 0 : -8)
         tabWidth = tabBar.widthAnchor.constraint(equalToConstant: FloatingTabBar.height)
         let miniHeight = mini.heightAnchor.constraint(equalToConstant: MiniPlayerView.height)
         miniExpanded = [
@@ -153,7 +153,8 @@ final class RootViewController: UIViewController {
         }
         tabBar.backdrop = contentView
         tabBar.onTapWhileCollapsed = { [weak self] in self?.setCompact(false) }
-        tabBar.select(selectedIndex, animated: false)
+        tabBar.select(selectedIndex == RootViewController.searchIndex && !Mat.active ? -1 : selectedIndex, animated: false)
+        searchCircle.setSelected(selectedIndex == RootViewController.searchIndex)
         applyInsets(animated: false)
 
         let center = NotificationCenter.default
@@ -204,7 +205,7 @@ final class RootViewController: UIViewController {
 
     /// Đổi trạng thái do cuộn: có thời gian nghỉ để hiệu ứng lò xo chạy xong, tránh nhấp nháy.
     private func requestCompact(_ value: Bool) {
-        guard !Mat.active, selectedIndex != 3, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
+        guard !Mat.active, selectedIndex != RootViewController.searchIndex, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
         lastToggle = Date()
         setCompact(value)
     }
@@ -215,31 +216,14 @@ final class RootViewController: UIViewController {
         tabBar.setCollapsed(value, animated: true)
         mini.setCompact(value, animated: true)
         if value {
-            searchCircle.isHidden = false
-            searchCircle.alpha = 0
-            searchCircle.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
-            UIView.animate(withDuration: 0.5, delay: 0.05, usingSpringWithDamping: 0.62, initialSpringVelocity: 0.6,
-                           options: [.allowUserInteraction], animations: {
-                self.searchCircle.alpha = 1
-                self.searchCircle.transform = .identity
-            }, completion: nil)
-        } else {
-            UIView.animate(withDuration: 0.22, delay: 0, options: [.allowUserInteraction, .curveEaseIn], animations: {
-                self.searchCircle.alpha = 0
-                self.searchCircle.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
-            }, completion: { _ in if !self.compact { self.searchCircle.isHidden = true } })
-        }
-        if value {
             NSLayoutConstraint.deactivate(miniExpanded)
             tabTrailing.isActive = false
             tabWidth.isActive = true
-            tabLeading.constant = 16
             NSLayoutConstraint.activate(miniCompact)
         } else {
             NSLayoutConstraint.deactivate(miniCompact)
             tabWidth.isActive = false
             tabTrailing.isActive = true
-            tabLeading.constant = 28
             NSLayoutConstraint.activate(miniExpanded)
         }
         UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.92, initialSpringVelocity: 0.2,
@@ -251,7 +235,7 @@ final class RootViewController: UIViewController {
     @objc private func searchCircleTapped() {
         Haptics.tap()
         setCompact(false)
-        select(3, animated: true)
+        select(RootViewController.searchIndex, animated: true)
     }
 
     private func primaryScroll(in v: UIView) -> UIScrollView? {
@@ -296,8 +280,7 @@ final class RootViewController: UIViewController {
     }
 
     func select(_ index: Int, animated: Bool) {
-        // Tab Tìm kiếm luôn mở rộng thanh tab: tránh hiện hai nút tìm kiếm (nút tròn bên trái và nút bên phải).
-        if index == 3 && compact { setCompact(false) }
+        if index == RootViewController.searchIndex && compact { setCompact(false) }
         guard index >= 0 && index < controllers.count else { return }
         if index == selectedIndex {
             // Chạm lại tab hiện tại: quay về màn hình đầu của tab.
@@ -308,7 +291,8 @@ final class RootViewController: UIViewController {
         let old = controllers[selectedIndex]
         let new = controllers[index]
         selectedIndex = index
-        tabBar.select(index, animated: animated)
+        tabBar.select(index == RootViewController.searchIndex && !Mat.active ? -1 : index, animated: animated)
+        searchCircle.setSelected(index == RootViewController.searchIndex)
         applyInsets(animated: false)
         setCompact(false)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
@@ -511,7 +495,7 @@ final class RootViewController: UIViewController {
                                       message: Lf("Mochy Remake %@ (build %@) đã sẵn sàng.", info.version, info.build),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Xem", style: .default) { [weak self] _ in
-            self?.select(2, animated: true)
+            self?.select(3, animated: true)   // Cài đặt
         })
         alert.addAction(UIAlertAction(title: L("Để sau"), style: .cancel, handler: nil))
         present(alert, animated: true, completion: nil)

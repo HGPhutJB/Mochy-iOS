@@ -522,7 +522,8 @@ final class MaterialNavBar: UIView, TabBarControl {
             labels[i].frame = CGRect(x: r.minX, y: 48, width: r.width, height: 16)
             buttons[i].frame = r
         }
-        if let last = icons.last {
+        if icons.count > 3 {
+            let last = icons[3]   // huy hiệu cập nhật nằm trên biểu tượng Cài đặt
             badge.frame = CGRect(x: last.frame.midX + 8, y: last.frame.minY + 2, width: 9, height: 9)
         }
     }

@@ -399,8 +399,16 @@ final class GlassCircleButton: UIControl {
         for b in [preBlur, preBlur2, blur] { b.stripTint() }
         GlassRim.apply(rim: rim, edge: edge, light: light)
         tint.backgroundColor = GlassRim.tint(light: light)
-        iconView.tintColor = light ? UIColor(white: 0.08, alpha: 1) : .white
+        iconView.tintColor = isMarked ? Theme.accent : (light ? UIColor(white: 0.08, alpha: 1) : .white)
         layer.shadowOpacity = light ? 0.16 : 0.32
+    }
+
+    /// Đánh dấu nút là mục đang chọn (biểu tượng đổi sang màu nhấn).
+    private var isMarked = false
+    func setSelected(_ value: Bool) {
+        guard value != isMarked else { return }
+        isMarked = value
+        setLook(light: currentLight)
     }
 
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {

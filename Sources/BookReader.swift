@@ -1,0 +1,618 @@
+import UIKit
+import WebKit
+import PDFKit
+
+// MARK: - Tùy chọn đọc
+
+enum ReaderPrefs {
+    private static let d = UserDefaults.standard
+    static var size: Int {
+        get { let v = d.integer(forKey: "reader.size"); return v == 0 ? 100 : min(220, max(70, v)) }
+        set { d.set(min(220, max(70, newValue)), forKey: "reader.size") }
+    }
+    static var family: Int {
+        get { return min(families.count - 1, max(0, d.integer(forKey: "reader.family"))) }
+        set { d.set(newValue, forKey: "reader.family") }
+    }
+    /// 0 tự động theo giao diện, 1 sáng, 2 sepia, 3 tối.
+    static var theme: Int {
+        get { return min(3, max(0, d.integer(forKey: "reader.theme"))) }
+        set { d.set(newValue, forKey: "reader.theme") }
+    }
+    static let families: [(name: String, css: String)] = [
+        ("Hệ thống", "-apple-system, Helvetica, sans-serif"),
+        ("Georgia", "Georgia, 'Times New Roman', serif"),
+        ("Palatino", "Palatino, 'Palatino Linotype', serif"),
+        ("Courier", "Courier, monospace")
+    ]
+    static let themeNames = ["Tự động", "Sáng", "Sepia", "Tối"]
+
+    struct Palette { let bg: String; let fg: String; let link: String; let dark: Bool }
+    static var palette: Palette {
+        switch theme {
+        case 1: return Palette(bg: "#ffffff", fg: "#111111", link: "#0a60d0", dark: false)
+        case 2: return Palette(bg: "#f4ecd8", fg: "#5b4636", link: "#8a4b12", dark: false)
+        case 3: return Palette(bg: "#121212", fg: "#d0d0d0", link: "#6aa9ff", dark: true)
+        default: return Theme.isDark ? Palette(bg: "#121212", fg: "#d0d0d0", link: "#6aa9ff", dark: true)
+                                     : Palette(bg: "#ffffff", fg: "#111111", link: "#0a60d0", dark: false)
+        }
+    }
+
+    static func color(_ hex: String) -> UIColor {
+        let v = UInt32(hex.dropFirst(), radix: 16) ?? 0
+        return UIColor(red: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+    }
+
+    static var css: String {
+        let p = palette
+        let fam = families[family].css
+        return """
+        html{-webkit-text-size-adjust:\(size)% !important;background:\(p.bg) !important;}
+        body{background:\(p.bg) !important;color:\(p.fg) !important;font-family:\(fam) !important;line-height:1.65 !important;\
+        padding:12px 18px 40px 18px !important;margin:0 auto !important;max-width:42em !important;word-wrap:break-word;}
+        body *{color:inherit !important;background-color:transparent !important;font-family:inherit !important;}
+        a,a *{color:\(p.link) !important;}
+        img,svg,video{max-width:100% !important;height:auto !important;}
+        """
+    }
+}
+
+private func jsString(_ s: String) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: [s], options: []),
+          let text = String(data: data, encoding: .utf8) else { return "\"\"" }
+    return String(text.dropFirst().dropLast())
+}
+
+private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(c, didReceive: message)
+    }
+}
+
+// MARK: - Mở sách
+
+/// Khung chứa trình đọc: thanh điều hướng thường (không phải kính) để màu theo nền sách.
+final class ReaderNavigationController: UINavigationController {
+    override var childForStatusBarStyle: UIViewController? { return topViewController }
+}
+
+enum BookReader {
+    private static var opening = false
+
+    static func open(_ record: BookRecord, from presenter: UIViewController) {
+        guard !opening else { return }
+        let store = BookStore.shared
+        switch record.format {
+        case .pdf:
+            guard let doc = PDFDocument(url: store.fileURL(record)), !doc.isLocked else {
+                Toast.show(L("Không mở được sách này")); return
+            }
+            show(PDFReaderViewController(record: record, document: doc), from: presenter, id: record.id)
+        case .epub, .txt:
+            opening = true
+            Toast.show(L("Đang mở sách…"))
+            DispatchQueue.global(qos: .userInitiated).async {
+                let book = record.format == .epub ? EPUBLoader.load(record: record, store: store)
+                                                  : TextLoader.load(record: record, store: store)
+                DispatchQueue.main.async {
+                    opening = false
+                    guard let book = book else { Toast.show(L("Không mở được sách này")); return }
+                    store.setChapters(id: record.id, count: book.spine.count)
+                    let fresh = store.book(id: record.id) ?? record
+                    show(WebReaderViewController(record: fresh, book: book), from: presenter, id: record.id)
+                }
+            }
+        }
+    }
+
+    private static func show(_ vc: UIViewController, from presenter: UIViewController, id: String) {
+        BookStore.shared.touch(id: id)
+        let nav = ReaderNavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .fullScreen
+        presenter.present(nav, animated: true, completion: nil)
+    }
+
+    static func styleBars(of nav: UINavigationController?, bg: UIColor, fg: UIColor, dark: Bool) {
+        guard let nav = nav else { return }
+        nav.navigationBar.isTranslucent = false
+        nav.navigationBar.barTintColor = bg
+        nav.navigationBar.tintColor = Theme.accent
+        nav.navigationBar.titleTextAttributes = [.foregroundColor: fg]
+        nav.navigationBar.barStyle = dark ? .black : .default
+        nav.toolbar.isTranslucent = false
+        nav.toolbar.barTintColor = bg
+        nav.toolbar.tintColor = Theme.accent
+        nav.toolbar.barStyle = dark ? .black : .default
+    }
+}
+
+// MARK: - Mục lục + đánh dấu trang
+
+final class ReaderListViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private let toc: [TOCItem]
+    private var marks: [BookBookmark]
+    private let onToc: (TOCItem) -> Void
+    private let onMark: (BookBookmark) -> Void
+    private let onDeleteMark: (Int) -> Void
+    private let segment = UISegmentedControl(items: [L("Mục lục"), L("Đánh dấu")])
+    private let table = UITableView(frame: .zero, style: .plain)
+    private let empty = UILabel()
+
+    init(toc: [TOCItem], marks: [BookBookmark], onToc: @escaping (TOCItem) -> Void,
+         onMark: @escaping (BookBookmark) -> Void, onDeleteMark: @escaping (Int) -> Void) {
+        self.toc = toc; self.marks = marks
+        self.onToc = onToc; self.onMark = onMark; self.onDeleteMark = onDeleteMark
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Theme.background
+        segment.selectedSegmentIndex = 0
+        segment.tintColor = Theme.accent
+        segment.addTarget(self, action: #selector(reload), for: .valueChanged)
+        navigationItem.titleView = segment
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Đóng"), style: .done, target: self, action: #selector(close))
+        table.frame = view.bounds
+        table.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        table.backgroundColor = .clear
+        table.separatorColor = Theme.separator
+        table.dataSource = self
+        table.delegate = self
+        table.tableFooterView = UIView()
+        view.addSubview(table)
+        empty.frame = view.bounds.insetBy(dx: 30, dy: 0)
+        empty.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        empty.textAlignment = .center
+        empty.numberOfLines = 0
+        empty.font = Theme.regular(15)
+        empty.textColor = Theme.secondaryText
+        view.addSubview(empty)
+        reload()
+    }
+
+    @objc private func close() { dismiss(animated: true, completion: nil) }
+
+    @objc private func reload() {
+        let showingToc = segment.selectedSegmentIndex == 0
+        let count = showingToc ? toc.count : marks.count
+        empty.text = showingToc ? L("Sách này không có mục lục") : L("Chưa có đánh dấu trang. Bấm \"Đánh dấu\" ở thanh dưới khi đang đọc.")
+        empty.isHidden = count > 0
+        table.reloadData()
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return segment.selectedSegmentIndex == 0 ? toc.count : marks.count
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "c") ?? UITableViewCell(style: .subtitle, reuseIdentifier: "c")
+        Theme.style(cell: cell, grouped: false)
+        cell.backgroundColor = .clear
+        cell.textLabel?.numberOfLines = 2
+        if segment.selectedSegmentIndex == 0 {
+            cell.textLabel?.text = toc[indexPath.row].title
+            cell.detailTextLabel?.text = nil
+        } else {
+            let m = marks[indexPath.row]
+            cell.textLabel?.text = m.label
+            let f = DateFormatter()
+            f.dateStyle = .medium
+            f.timeStyle = .short
+            cell.detailTextLabel?.text = f.string(from: m.date)
+        }
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        if segment.selectedSegmentIndex == 0 {
+            let item = toc[indexPath.row]
+            dismiss(animated: true) { self.onToc(item) }
+        } else {
+            let m = marks[indexPath.row]
+            dismiss(animated: true) { self.onMark(m) }
+        }
+    }
+
+    func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+        return segment.selectedSegmentIndex == 1
+    }
+
+    func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
+        guard editingStyle == .delete, segment.selectedSegmentIndex == 1 else { return }
+        marks.remove(at: indexPath.row)
+        onDeleteMark(indexPath.row)
+        tableView.deleteRows(at: [indexPath], with: .automatic)
+        empty.isHidden = !marks.isEmpty
+    }
+}
+
+// MARK: - Cỡ chữ, phông, nền
+
+final class ReaderSettingsViewController: UIViewController {
+    var onChange: (() -> Void)?
+    private let sizeLabel = UILabel()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Theme.cellBackground
+        preferredContentSize = CGSize(width: 300, height: 210)
+
+        let theme = UISegmentedControl(items: ReaderPrefs.themeNames.map { L($0) })
+        theme.selectedSegmentIndex = ReaderPrefs.theme
+        theme.tintColor = Theme.accent
+        theme.addTarget(self, action: #selector(themeChanged(_:)), for: .valueChanged)
+
+        let family = UISegmentedControl(items: ReaderPrefs.families.map { L($0.name) })
+        family.selectedSegmentIndex = ReaderPrefs.family
+        family.tintColor = Theme.accent
+        family.addTarget(self, action: #selector(familyChanged(_:)), for: .valueChanged)
+
+        let smaller = UIButton(type: .system)
+        smaller.setTitle("A−", for: .normal)
+        smaller.titleLabel?.font = Theme.bold(18)
+        smaller.tintColor = Theme.accent
+        smaller.addTarget(self, action: #selector(smallerTapped), for: .touchUpInside)
+        let bigger = UIButton(type: .system)
+        bigger.setTitle("A+", for: .normal)
+        bigger.titleLabel?.font = Theme.bold(24)
+        bigger.tintColor = Theme.accent
+        bigger.addTarget(self, action: #selector(biggerTapped), for: .touchUpInside)
+        sizeLabel.textAlignment = .center
+        sizeLabel.font = Theme.regular(16)
+        sizeLabel.textColor = Theme.primaryText
+        updateSize()
+        let sizeRow = UIStackView(arrangedSubviews: [smaller, sizeLabel, bigger])
+        sizeRow.distribution = .fillEqually
+
+        let stack = UIStackView(arrangedSubviews: [theme, family, sizeRow])
+        stack.axis = .vertical
+        stack.spacing = 18
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+        ])
+    }
+
+    private func updateSize() { sizeLabel.text = "\(ReaderPrefs.size)%" }
+
+    @objc private func themeChanged(_ s: UISegmentedControl) { ReaderPrefs.theme = s.selectedSegmentIndex; onChange?() }
+    @objc private func familyChanged(_ s: UISegmentedControl) { ReaderPrefs.family = s.selectedSegmentIndex; onChange?() }
+    @objc private func smallerTapped() { ReaderPrefs.size -= 10; updateSize(); onChange?() }
+    @objc private func biggerTapped() { ReaderPrefs.size += 10; updateSize(); onChange?() }
+}
+
+// MARK: - Trình đọc EPUB / TXT
+
+final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler, UIPopoverPresentationControllerDelegate {
+    private let recordID: String
+    private let book: WebBook
+    private var chapter: Int
+    private var fraction: Double
+    private var pendingFraction: Double?
+    private var pendingAnchor: String?
+    private var webView: WKWebView!
+    private var settingsButton: UIBarButtonItem!
+
+    init(record: BookRecord, book: WebBook) {
+        recordID = record.id
+        self.book = book
+        chapter = min(max(0, record.chapter), book.spine.count - 1)
+        fraction = record.fraction
+        pendingFraction = record.fraction
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle { return ReaderPrefs.palette.dark ? .lightContent : .default }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(WeakScriptHandler(self), name: "prog")
+        webView = WKWebView(frame: view.bounds, configuration: config)
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.navigationDelegate = self
+        webView.isOpaque = false
+        view.addSubview(webView)
+
+        navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Đóng"), style: .plain, target: self, action: #selector(close))
+        settingsButton = UIBarButtonItem(title: "Aa", style: .plain, target: self, action: #selector(showSettings))
+        navigationItem.rightBarButtonItems = [UIBarButtonItem(title: L("Mục lục"), style: .plain, target: self, action: #selector(showList)), settingsButton]
+        let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
+        toolbarItems = [UIBarButtonItem(title: L("‹ Trước"), style: .plain, target: self, action: #selector(prevChapter)), flex,
+                        UIBarButtonItem(title: L("Đánh dấu"), style: .plain, target: self, action: #selector(addMark)), flex,
+                        UIBarButtonItem(title: L("Sau ›"), style: .plain, target: self, action: #selector(nextChapter))]
+        applyTheme()
+        installScripts()
+        loadChapter()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setToolbarHidden(false, animated: false)
+        applyTheme()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isBeingDismissed || navigationController?.isBeingDismissed == true { BookStore.shared.saveNow() }
+    }
+
+    deinit { webView?.configuration.userContentController.removeScriptMessageHandler(forName: "prog") }
+
+    // MARK: Giao diện
+
+    private func applyTheme() {
+        let p = ReaderPrefs.palette
+        let bg = ReaderPrefs.color(p.bg), fg = ReaderPrefs.color(p.fg)
+        view.backgroundColor = bg
+        webView?.backgroundColor = bg
+        webView?.scrollView.backgroundColor = bg
+        BookReader.styleBars(of: navigationController, bg: bg, fg: fg, dark: p.dark)
+        setNeedsStatusBarAppearanceUpdate()
+        updateTitle()
+    }
+
+    private func installScripts() {
+        let ucc = webView.configuration.userContentController
+        ucc.removeAllUserScripts()
+        let start = """
+        (function(){
+          window.mochyApply=function(css){var s=document.getElementById('mochy-style');
+            if(!s){s=document.createElement('style');s.id='mochy-style';(document.head||document.documentElement).appendChild(s);}
+            s.textContent=css;};
+          window.mochyApply(\(jsString(ReaderPrefs.css)));
+          var t=null;
+          function rep(){var h=document.documentElement.scrollHeight-window.innerHeight;
+            window.webkit.messageHandlers.prog.postMessage(h>0?Math.min(1,Math.max(0,window.scrollY/h)):0);}
+          window.addEventListener('scroll',function(){if(t)return;t=setTimeout(function(){t=null;rep();},250);},{passive:true});
+        })();
+        """
+        let end = """
+        (function(){if(!document.querySelector('meta[name=viewport]')){var m=document.createElement('meta');
+          m.name='viewport';m.content='width=device-width, initial-scale=1';
+          (document.head||document.documentElement).appendChild(m);}})();
+        """
+        ucc.addUserScript(WKUserScript(source: start, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.addUserScript(WKUserScript(source: end, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+    }
+
+    private func settingsChanged() {
+        installScripts()
+        applyTheme()
+        webView.evaluateJavaScript("window.mochyApply && window.mochyApply(\(jsString(ReaderPrefs.css)))", completionHandler: nil)
+    }
+
+    private func updateTitle() {
+        let total = Double(book.spine.count)
+        let pct = Int(min(1, (Double(chapter) + fraction) / max(1, total)) * 100)
+        navigationItem.title = "\(pct)% · \(book.title)"
+    }
+
+    // MARK: Điều hướng
+
+    private func loadChapter() {
+        webView.loadFileURL(book.spine[chapter], allowingReadAccessTo: book.root)
+    }
+
+    private func go(to index: Int, fraction f: Double = 0, anchor: String? = nil) {
+        guard index >= 0, index < book.spine.count else { return }
+        if index == chapter, webView.url != nil {
+            if let a = anchor { scrollToAnchor(a) } else { scrollToFraction(f) }
+            return
+        }
+        chapter = index
+        fraction = f
+        pendingFraction = anchor == nil ? f : nil
+        pendingAnchor = anchor
+        BookStore.shared.setProgress(id: recordID, chapter: chapter, fraction: fraction)
+        updateTitle()
+        loadChapter()
+    }
+
+    private func scrollToAnchor(_ a: String) {
+        webView.evaluateJavaScript("(function(a){var e=document.getElementById(a)||document.getElementsByName(a)[0];if(e)e.scrollIntoView();})(\(jsString(a)))", completionHandler: nil)
+    }
+
+    private func scrollToFraction(_ f: Double) {
+        webView.evaluateJavaScript("(function(f){var h=document.documentElement.scrollHeight-window.innerHeight;window.scrollTo(0,h>0?h*f:0);})(\(f))", completionHandler: nil)
+    }
+
+    @objc private func close() {
+        BookStore.shared.saveNow()
+        dismiss(animated: true, completion: nil)
+    }
+
+    @objc private func prevChapter() {
+        if chapter == 0 { Toast.show(L("Đây là đầu sách")); return }
+        go(to: chapter - 1)
+    }
+
+    @objc private func nextChapter() {
+        if chapter >= book.spine.count - 1 { Toast.show(L("Đã hết sách")); return }
+        go(to: chapter + 1)
+    }
+
+    @objc private func addMark() {
+        let title = book.toc.last(where: { $0.chapter <= chapter })?.title ?? Lf("Phần %@", chapter + 1)
+        let label = "\(title) · \(Int(fraction * 100))%"
+        BookStore.shared.addBookmark(id: recordID, BookBookmark(chapter: chapter, fraction: fraction, label: label, date: Date()))
+        Haptics.tap()
+        Toast.show(L("Đã đánh dấu trang"))
+    }
+
+    @objc private func showList() {
+        let marks = BookStore.shared.book(id: recordID)?.bookmarks ?? []
+        let list = ReaderListViewController(
+            toc: book.toc, marks: marks,
+            onToc: { [weak self] item in self?.go(to: item.chapter, anchor: item.anchor) },
+            onMark: { [weak self] m in self?.go(to: m.chapter, fraction: m.fraction) },
+            onDeleteMark: { [weak self] i in
+                guard let self = self else { return }
+                BookStore.shared.removeBookmark(id: self.recordID, at: i)
+            })
+        let nav = UINavigationController(rootViewController: list)
+        Theme.style(navigationBar: nav.navigationBar)
+        present(nav, animated: true, completion: nil)
+    }
+
+    @objc private func showSettings() {
+        let vc = ReaderSettingsViewController()
+        vc.onChange = { [weak self] in self?.settingsChanged() }
+        vc.modalPresentationStyle = .popover
+        vc.popoverPresentationController?.barButtonItem = settingsButton
+        vc.popoverPresentationController?.delegate = self
+        present(vc, animated: true, completion: nil)
+    }
+
+    func adaptivePresentationStyle(for controller: UIPresentationController) -> UIModalPresentationStyle { return .none }
+
+    // MARK: WebKit
+
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "prog", let f = (message.body as? NSNumber)?.doubleValue else { return }
+        fraction = f
+        BookStore.shared.setProgress(id: recordID, chapter: chapter, fraction: f)
+        updateTitle()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let anchor = pendingAnchor, frac = pendingFraction
+        pendingAnchor = nil
+        pendingFraction = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            if let a = anchor { self?.scrollToAnchor(a) } else if let f = frac, f > 0 { self?.scrollToFraction(f) }
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else {
+            decisionHandler(.allow); return
+        }
+        if url.isFileURL {
+            let path = url.standardizedFileURL.path
+            if let idx = book.spine.firstIndex(where: { $0.standardizedFileURL.path == path }) {
+                decisionHandler(.cancel)
+                if idx == chapter, url.fragment == nil { return }
+                go(to: idx, anchor: url.fragment)
+                return
+            }
+            decisionHandler(.allow)
+        } else {
+            decisionHandler(.cancel)
+            if url.scheme == "http" || url.scheme == "https" { UIApplication.shared.open(url, options: [:], completionHandler: nil) }
+        }
+    }
+}
+
+// MARK: - Trình đọc PDF
+
+final class PDFReaderViewController: UIViewController {
+    private let recordID: String
+    private let document: PDFDocument
+    private let pdfView = PDFView()
+    private let startPage: Int
+
+    init(record: BookRecord, document: PDFDocument) {
+        recordID = record.id
+        self.document = document
+        startPage = min(max(0, record.chapter), max(0, document.pageCount - 1))
+        super.init(nibName: nil, bundle: nil)
+        title = record.title
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle { return Theme.isDark ? .lightContent : .default }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Theme.background
+        pdfView.frame = view.bounds
+        pdfView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        pdfView.autoScales = true
+        pdfView.displayMode = .singlePageContinuous
+        pdfView.displayDirection = .vertical
+        pdfView.backgroundColor = Theme.isDark ? UIColor(white: 0.08, alpha: 1) : UIColor(white: 0.9, alpha: 1)
+        pdfView.document = document
+        view.addSubview(pdfView)
+        if let page = document.page(at: startPage) { pdfView.go(to: page) }
+
+        navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Đóng"), style: .plain, target: self, action: #selector(close))
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Mục lục"), style: .plain, target: self, action: #selector(showList))
+        let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
+        toolbarItems = [flex, UIBarButtonItem(title: L("Đánh dấu"), style: .plain, target: self, action: #selector(addMark)), flex]
+        NotificationCenter.default.addObserver(self, selector: #selector(pageChanged), name: .PDFViewPageChanged, object: pdfView)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setToolbarHidden(false, animated: false)
+        BookReader.styleBars(of: navigationController, bg: Theme.background, fg: Theme.primaryText, dark: Theme.isDark)
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    private var currentPage: Int {
+        guard let p = pdfView.currentPage else { return startPage }
+        return max(0, document.index(for: p))
+    }
+
+    @objc private func pageChanged() {
+        BookStore.shared.setProgress(id: recordID, chapter: currentPage, fraction: 0)
+        navigationItem.title = "\(currentPage + 1)/\(document.pageCount) · \(title ?? "")"
+    }
+
+    @objc private func close() {
+        BookStore.shared.saveNow()
+        dismiss(animated: true, completion: nil)
+    }
+
+    @objc private func addMark() {
+        let page = currentPage
+        BookStore.shared.addBookmark(id: recordID, BookBookmark(chapter: page, fraction: 0, label: Lf("Trang %@", page + 1), date: Date()))
+        Haptics.tap()
+        Toast.show(L("Đã đánh dấu trang"))
+    }
+
+    private func outlineItems(_ node: PDFOutline?, into out: inout [TOCItem], depth: Int) {
+        guard let node = node else { return }
+        for i in 0..<node.numberOfChildren {
+            guard let child = node.child(at: i) else { continue }
+            if let page = child.destination?.page {
+                let indent = String(repeating: "   ", count: depth)
+                out.append(TOCItem(title: indent + (child.label ?? ""), chapter: max(0, document.index(for: page)), anchor: nil))
+            }
+            outlineItems(child, into: &out, depth: depth + 1)
+        }
+    }
+
+    @objc private func showList() {
+        var items: [TOCItem] = []
+        outlineItems(document.outlineRoot, into: &items, depth: 0)
+        let marks = BookStore.shared.book(id: recordID)?.bookmarks ?? []
+        let list = ReaderListViewController(
+            toc: items, marks: marks,
+            onToc: { [weak self] item in self?.goTo(page: item.chapter) },
+            onMark: { [weak self] m in self?.goTo(page: m.chapter) },
+            onDeleteMark: { [weak self] i in
+                guard let self = self else { return }
+                BookStore.shared.removeBookmark(id: self.recordID, at: i)
+            })
+        let nav = UINavigationController(rootViewController: list)
+        Theme.style(navigationBar: nav.navigationBar)
+        present(nav, animated: true, completion: nil)
+    }
+
+    private func goTo(page: Int) {
+        if let p = document.page(at: page) { pdfView.go(to: p) }
+    }
+}

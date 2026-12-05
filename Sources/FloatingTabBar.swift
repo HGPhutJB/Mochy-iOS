@@ -216,6 +216,7 @@ final class FloatingTabBar: UIView {
             liquid = l
         }
         liquid?.light = lightBackdrop == true
+        liquid?.tintColor2 = glassTint(light: lightBackdrop ?? !Theme.isDark)   // chưa có bài hát: nhuộm theo màu nhấn mặc định
         liquid?.isHidden = !on
         glass.backgroundColor = .clear
         for b in [preBlur, preBlur2] { b.isHidden = on || !GlassConfig.extraBlur }
@@ -317,11 +318,11 @@ final class FloatingTabBar: UIView {
             let size = lensSize()
             lens.bounds = CGRect(origin: .zero, size: size)
             if physLink == nil {
-                lens.center = CGPoint(x: collapsed ? bounds.midX : itemFrame(selectedIndex).midX, y: bounds.midY)
+                lens.center = CGPoint(x: collapsed ? bounds.midX : itemFrame(max(0, selectedIndex)).midX, y: bounds.midY)
             } else {
-                tx = collapsed ? bounds.midX : itemFrame(selectedIndex).midX
+                tx = collapsed ? bounds.midX : itemFrame(max(0, selectedIndex)).midX
             }
-            lens.alpha = collapsed ? 0 : 1
+            lens.alpha = (collapsed || selectedIndex < 0) ? 0 : 1
             layoutLensLayers()
         }
         if let last = buttons.last {
@@ -457,9 +458,18 @@ final class FloatingTabBar: UIView {
     // MARK: - Chọn tab
 
     func select(_ index: Int, animated: Bool) {
-        guard index >= 0 && index < buttons.count else { return }
+        guard index >= -1 && index < buttons.count else { return }
         let changed = index != selectedIndex
         selectedIndex = index
+        if index < 0 {
+            // Không tab nào được chọn (đang ở Tìm kiếm, nút tròn riêng): ẩn viên chọn.
+            let hide = { self.lens.alpha = 0; self.updateTints() }
+            if animated { UIView.animate(withDuration: 0.25, animations: hide) } else { hide() }
+            return
+        }
+        if !collapsed && lens.alpha < 1 {
+            if animated { UIView.animate(withDuration: 0.25) { self.lens.alpha = 1 } } else { lens.alpha = 1 }
+        }
         if collapsed {
             for (i, b) in buttons.enumerated() { b.alpha = i == index ? 1 : 0 }
             updateTints()

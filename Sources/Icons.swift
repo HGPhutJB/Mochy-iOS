@@ -295,6 +295,25 @@ enum Icons {
         }
     }
 
+    static func book(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            // Sách mở: hai trang cong lên từ gáy giữa.
+            let left = UIBezierPath()
+            left.move(to: CGPoint(x: s * 0.5, y: s * 0.26))
+            left.addCurve(to: CGPoint(x: s * 0.1, y: s * 0.22), controlPoint1: CGPoint(x: s * 0.4, y: s * 0.16), controlPoint2: CGPoint(x: s * 0.22, y: s * 0.14))
+            left.addLine(to: CGPoint(x: s * 0.1, y: s * 0.76))
+            left.addCurve(to: CGPoint(x: s * 0.5, y: s * 0.8), controlPoint1: CGPoint(x: s * 0.24, y: s * 0.68), controlPoint2: CGPoint(x: s * 0.4, y: s * 0.7))
+            left.addLine(to: CGPoint(x: s * 0.5, y: s * 0.26))
+            Icons.line(left, s, 0.085)
+            let right = UIBezierPath()
+            right.move(to: CGPoint(x: s * 0.5, y: s * 0.26))
+            right.addCurve(to: CGPoint(x: s * 0.9, y: s * 0.22), controlPoint1: CGPoint(x: s * 0.6, y: s * 0.16), controlPoint2: CGPoint(x: s * 0.78, y: s * 0.14))
+            right.addLine(to: CGPoint(x: s * 0.9, y: s * 0.76))
+            right.addCurve(to: CGPoint(x: s * 0.5, y: s * 0.8), controlPoint1: CGPoint(x: s * 0.76, y: s * 0.68), controlPoint2: CGPoint(x: s * 0.6, y: s * 0.7))
+            Icons.line(right, s, 0.085)
+        }
+    }
+
     static func library(_ size: CGFloat) -> UIImage {
         return make(size) { s in
             let box = UIBezierPath(roundedRect: CGRect(x: s * 0.12, y: s * 0.12, width: s * 0.76, height: s * 0.76), cornerRadius: s * 0.16)
