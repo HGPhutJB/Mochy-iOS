@@ -32,7 +32,7 @@ extension Notification.Name {
 enum Theme {
     static let factoryAccent = UIColor(red: 250.0 / 255.0, green: 45.0 / 255.0, blue: 72.0 / 255.0, alpha: 1)
     /// Màu nhấn khi chưa có bài hát (hoặc tắt "theo bài hát"): màu người dùng chọn, mặc định đỏ của Mochy.
-    static var defaultAccent: UIColor { return AppSettings.baseAccent ?? factoryAccent }
+    static var defaultAccent: UIColor { return AppSettings.baseAccent ?? XmasPalette.automatic?.accent ?? factoryAccent }
     private(set) static var songAccent: UIColor?
     /// Thời gian đổi màu nhấn khi chuyển bài: bằng thời gian hòa trộn của nền động.
     static let accentFade: TimeInterval = 1.2

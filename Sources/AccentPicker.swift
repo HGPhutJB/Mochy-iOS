@@ -50,10 +50,18 @@ final class AccentPickerViewController: UIViewController {
             rows.addArrangedSubview(row)
         }
         let xmasTitle = UILabel()
-        xmasTitle.text = L("Giáng sinh")
+        xmasTitle.text = XmasPalette.automatic.map { Lf("Giáng sinh · tự chọn hôm nay: %@", $0.name) } ?? L("Giáng sinh")
         xmasTitle.font = Theme.bold(15)
         xmasTitle.textColor = Theme.secondaryText
-        rows.addArrangedSubview(xmasTitle)
+        xmasTitle.numberOfLines = 2
+        let autoButton = UIButton(type: .system)
+        autoButton.setTitle(L("Tự động"), for: .normal)
+        autoButton.titleLabel?.font = Theme.bold(15)
+        autoButton.addTarget(self, action: #selector(pickAuto), for: .touchUpInside)
+        autoButton.setContentHuggingPriority(.required, for: .horizontal)
+        let xmasHeader = UIStackView(arrangedSubviews: [xmasTitle, autoButton])
+        xmasHeader.spacing = 8
+        rows.addArrangedSubview(xmasHeader)
         for r in 0..<3 {
             let row = UIStackView()
             row.distribution = .equalSpacing
@@ -128,6 +136,14 @@ final class AccentPickerViewController: UIViewController {
         let xmas = XmasPalette.current
         for b in buttons { b.layer.borderWidth = xmas == nil && same(AccentPickerViewController.presets[b.tag], current) ? 3 : 0 }
         for (i, b) in xmasButtons.enumerated() { b.layer.borderWidth = XmasPalette.all[i].id == xmas?.id ? 3 : 0 }
+    }
+
+    /// Trả về chế độ tự động: trong mùa Giáng sinh app tự chọn bộ màu theo ngày.
+    @objc private func pickAuto() {
+        XmasPalette.select(nil)
+        AppSettings.baseAccent = nil
+        NotificationCenter.default.post(name: .accentChanged, object: nil)
+        refreshRings()
     }
 
     @objc private func pickXmas(_ sender: UIButton) {

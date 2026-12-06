@@ -106,10 +106,33 @@ struct XmasPalette {
         XmasPalette(id: "aurora", name: L("Cực quang"), accent: c(0x3fe0b0), tones: [c(0x3fe0b0), c(0x1f8a52), c(0x4a7bd0), c(0xc3f5e3), c(0x0d3b4a)])
     ]
 
-    /// Bộ đang chọn (nếu người dùng chọn màu từ nhóm Giáng sinh và chưa đổi sang màu khác).
+    /// Mùa Giáng sinh: 1/12 đến hết 7/1. Trong mùa, nếu người dùng chưa chọn màu nhấn nào thì app tự chọn bộ màu theo ngày.
+    static var inSeason: Bool {
+        let c = Calendar.current.dateComponents([.month, .day], from: Date())
+        return c.month == 12 || (c.month == 1 && (c.day ?? 1) <= 7)
+    }
+
+    private static var autoCache: (day: Int, palette: XmasPalette?)?
+
+    /// Bộ màu tự chọn theo ngày (chỉ khi chưa chọn bộ màu nào và chưa chọn màu nhấn riêng). Kết quả được nhớ theo ngày
+    /// vì `Theme.defaultAccent` được gọi rất nhiều lần.
+    static var automatic: XmasPalette? {
+        guard UserDefaults.standard.string(forKey: "ui.xmasPalette") == nil, AppSettings.baseAccent == nil else { return nil }
+        let day = Int(Date().timeIntervalSince1970 / 86400)
+        if let c = autoCache, c.day == day { return c.palette }
+        var palette: XmasPalette?
+        if inSeason {
+            let ordinal = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 0
+            palette = all[ordinal % all.count]
+        }
+        autoCache = (day, palette)
+        return palette
+    }
+
+    /// Bộ đang dùng: bộ người dùng chọn, nếu không có thì bộ tự chọn.
     static var current: XmasPalette? {
-        guard let id = UserDefaults.standard.string(forKey: "ui.xmasPalette") else { return nil }
-        return all.first { $0.id == id }
+        if let id = UserDefaults.standard.string(forKey: "ui.xmasPalette") { return all.first { $0.id == id } }
+        return automatic
     }
 
     static func select(_ p: XmasPalette?) {

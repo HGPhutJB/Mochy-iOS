@@ -18,6 +18,7 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+"Giáng sinh · tự chọn hôm nay: %@": "Christmas · auto pick today: %@",
 "Đọc sách có nút dịch, hiện bài đang nghe và icon mới.": "Book reader with translation, now playing and new icons.",
 "Biểu tượng mới Vàng kim, đổi lại trong Cài đặt, Biểu tượng ứng dụng.": "New Gold icon. Change it back in Settings, App icon.",
 "Nhóm màu nhấn Giáng sinh với nền gradient nhiều sắc độ (Cài đặt, Màu nhấn mặc định).": "Christmas accent colours with multi-tone gradient backgrounds (Settings, Default accent).",
