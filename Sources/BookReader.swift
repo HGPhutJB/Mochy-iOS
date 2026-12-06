@@ -19,6 +19,12 @@ enum ReaderPrefs {
         get { return min(3, max(0, d.integer(forKey: "reader.theme"))) }
         set { d.set(newValue, forKey: "reader.theme") }
     }
+    /// Ngôn ngữ đích của nút Dịch (mặc định tiếng Việt).
+    static var lang: String {
+        get { return d.string(forKey: "reader.lang") ?? "vi" }
+        set { d.set(newValue, forKey: "reader.lang") }
+    }
+    static var langName: String { return TranslateSettings.languages.first { $0.code == lang }?.name ?? lang }
     static let families: [(name: String, css: String)] = [
         ("Hệ thống", "-apple-system, Helvetica, sans-serif"),
         ("Georgia", "Georgia, 'Times New Roman', serif"),
@@ -125,6 +131,107 @@ enum BookReader {
         nav.toolbar.barTintColor = bg
         nav.toolbar.tintColor = Theme.accent
         nav.toolbar.barStyle = dark ? .black : .default
+    }
+
+    /// Nút thanh công cụ dạng icon (iOS 12 không có SF Symbols nên dùng bộ icon của app).
+    static func iconItem(_ image: UIImage, label: String, target: Any?, action: Selector) -> UIBarButtonItem {
+        let item = UIBarButtonItem(image: image, style: .plain, target: target, action: action)
+        item.accessibilityLabel = label
+        return item
+    }
+
+    /// Mã băm ổn định (khác `hashValue`, không đổi giữa các lần mở app) để đặt tên bộ nhớ đệm bản dịch.
+    static func stableHash(_ s: String) -> String {
+        var h: UInt64 = 5381
+        for u in s.unicodeScalars { h = (h &* 33) &+ UInt64(u.value) }
+        return String(h, radix: 16)
+    }
+
+    static func hex(_ c: UIColor) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "#%02x%02x%02x", Int(r * 255), Int(g * 255), Int(b * 255))
+    }
+}
+
+/// Thanh "đang nghe" ở giữa thanh dưới: ảnh bìa, tên bài, ca sĩ và nút phát/tạm dừng.
+final class ReaderNowPlayingView: UIView {
+    private let art = UIImageView()
+    private let titleLabel = UILabel()
+    private let artistLabel = UILabel()
+    private let playButton = UIButton(type: .system)
+    private var fg = UIColor.black
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        art.contentMode = .scaleAspectFill
+        art.clipsToBounds = true
+        art.layer.cornerRadius = 6
+        titleLabel.font = Theme.bold(13)
+        artistLabel.font = Theme.regular(11)
+        playButton.addTarget(self, action: #selector(toggle), for: .touchUpInside)
+        for v in [art, titleLabel, artistLabel, playButton] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            art.leadingAnchor.constraint(equalTo: leadingAnchor),
+            art.centerYAnchor.constraint(equalTo: centerYAnchor),
+            art.widthAnchor.constraint(equalToConstant: 34),
+            art.heightAnchor.constraint(equalToConstant: 34),
+            playButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+            playButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            playButton.widthAnchor.constraint(equalToConstant: 40),
+            playButton.heightAnchor.constraint(equalToConstant: 40),
+            titleLabel.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 10),
+            titleLabel.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -6),
+            titleLabel.bottomAnchor.constraint(equalTo: centerYAnchor, constant: 1),
+            artistLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            artistLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+            artistLabel.topAnchor.constraint(equalTo: centerYAnchor, constant: 1),
+            heightAnchor.constraint(equalToConstant: 44)
+        ])
+        NotificationCenter.default.addObserver(self, selector: #selector(update), name: .playerStateChanged, object: nil)
+        update()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    func apply(fg: UIColor) {
+        self.fg = fg
+        titleLabel.textColor = fg
+        artistLabel.textColor = fg.withAlphaComponent(0.6)
+        update()
+    }
+
+    @objc private func toggle() {
+        guard PlayerEngine.shared.currentSong != nil else { return }
+        Haptics.tap()
+        PlayerEngine.shared.togglePlayPause()
+    }
+
+    @objc private func update() {
+        let engine = PlayerEngine.shared
+        guard let song = engine.currentSong else {
+            art.image = Icons.music(20)
+            art.tintColor = fg.withAlphaComponent(0.5)
+            art.contentMode = .center
+            art.backgroundColor = fg.withAlphaComponent(0.1)
+            titleLabel.text = L("Chưa phát nhạc")
+            artistLabel.text = ""
+            playButton.isHidden = true
+            return
+        }
+        playButton.isHidden = false
+        titleLabel.text = song.title
+        artistLabel.text = engine.isLoading ? L("Đang tải…") : song.artist
+        art.contentMode = .scaleAspectFill
+        art.backgroundColor = fg.withAlphaComponent(0.1)
+        art.image = engine.artwork
+        playButton.setImage(engine.isPlaying ? Icons.pause(22) : Icons.play(22), for: .normal)
+        playButton.tintColor = Theme.accent
     }
 }
 
@@ -236,11 +343,12 @@ final class ReaderListViewController: UIViewController, UITableViewDataSource, U
 final class ReaderSettingsViewController: UIViewController {
     var onChange: (() -> Void)?
     private let sizeLabel = UILabel()
+    private let langButton = UIButton(type: .system)
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.cellBackground
-        preferredContentSize = CGSize(width: 300, height: 210)
+        preferredContentSize = CGSize(width: 300, height: 260)
 
         let theme = UISegmentedControl(items: ReaderPrefs.themeNames.map { L($0) })
         theme.selectedSegmentIndex = ReaderPrefs.theme
@@ -269,7 +377,12 @@ final class ReaderSettingsViewController: UIViewController {
         let sizeRow = UIStackView(arrangedSubviews: [smaller, sizeLabel, bigger])
         sizeRow.distribution = .fillEqually
 
-        let stack = UIStackView(arrangedSubviews: [theme, family, sizeRow])
+        langButton.titleLabel?.font = Theme.bold(15)
+        langButton.tintColor = Theme.accent
+        langButton.addTarget(self, action: #selector(pickLanguage), for: .touchUpInside)
+        updateLang()
+
+        let stack = UIStackView(arrangedSubviews: [theme, family, sizeRow, langButton])
         stack.axis = .vertical
         stack.spacing = 18
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -282,6 +395,21 @@ final class ReaderSettingsViewController: UIViewController {
     }
 
     private func updateSize() { sizeLabel.text = "\(ReaderPrefs.size)%" }
+    private func updateLang() { langButton.setTitle(Lf("Dịch sang: %@", ReaderPrefs.langName), for: .normal) }
+
+    @objc private func pickLanguage() {
+        let sheet = UIAlertController(title: L("Dịch sang"), message: nil, preferredStyle: .actionSheet)
+        for l in TranslateSettings.languages {
+            sheet.addAction(UIAlertAction(title: l.name, style: .default) { [weak self] _ in
+                ReaderPrefs.lang = l.code
+                self?.updateLang()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        sheet.popoverPresentationController?.sourceView = langButton
+        sheet.popoverPresentationController?.sourceRect = langButton.bounds
+        present(sheet, animated: true, completion: nil)
+    }
 
     @objc private func themeChanged(_ s: UISegmentedControl) { ReaderPrefs.theme = s.selectedSegmentIndex; onChange?() }
     @objc private func familyChanged(_ s: UISegmentedControl) { ReaderPrefs.family = s.selectedSegmentIndex; onChange?() }
@@ -300,7 +428,12 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
     private var pendingAnchor: String?
     private var webView: WKWebView!
     private var settingsButton: UIBarButtonItem!
+    private var saveItem: UIBarButtonItem?
     private var isTemporary: Bool
+    private let nowPlaying = ReaderNowPlayingView()
+    private var nowPlayingWidth: NSLayoutConstraint?
+    private var translateMode = false
+    private var translating = false
 
     init(record: BookRecord, book: WebBook) {
         recordID = record.id
@@ -325,14 +458,26 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
         webView.isOpaque = false
         view.addSubview(webView)
 
-        navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Đóng"), style: .plain, target: self, action: #selector(close))
-        settingsButton = UIBarButtonItem(title: "Aa", style: .plain, target: self, action: #selector(showSettings))
-        navigationItem.rightBarButtonItems = [UIBarButtonItem(title: L("Mục lục"), style: .plain, target: self, action: #selector(showList)), settingsButton]
-            + (isTemporary ? [UIBarButtonItem(title: L("Lưu"), style: .done, target: self, action: #selector(keepBook))] : [])
+        let closeItem = BookReader.iconItem(Icons.close(22), label: L("Đóng"), target: self, action: #selector(close))
+        let markItem = BookReader.iconItem(Icons.bookmark(22), label: L("Đánh dấu"), target: self, action: #selector(addMark))
+        navigationItem.leftBarButtonItems = [closeItem, markItem]
+        settingsButton = BookReader.iconItem(Icons.textSize(24), label: L("Cỡ chữ và giao diện"), target: self, action: #selector(showSettings))
+        let listItem = BookReader.iconItem(Icons.queue(22), label: L("Mục lục"), target: self, action: #selector(showList))
+        let translateItem = BookReader.iconItem(Icons.translate(24), label: L("Dịch"), target: self, action: #selector(translateTapped))
+        var right = [listItem, settingsButton!, translateItem]
+        if isTemporary {
+            let save = BookReader.iconItem(Icons.download(22), label: L("Lưu"), target: self, action: #selector(keepBook))
+            saveItem = save
+            right.append(save)
+        }
+        navigationItem.rightBarButtonItems = right
         let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
-        toolbarItems = [UIBarButtonItem(title: L("‹ Trước"), style: .plain, target: self, action: #selector(prevChapter)), flex,
-                        UIBarButtonItem(title: L("Đánh dấu"), style: .plain, target: self, action: #selector(addMark)), flex,
-                        UIBarButtonItem(title: L("Sau ›"), style: .plain, target: self, action: #selector(nextChapter))]
+        let npItem = UIBarButtonItem(customView: nowPlaying)
+        nowPlayingWidth = nowPlaying.widthAnchor.constraint(equalToConstant: 200)
+        nowPlayingWidth?.isActive = true
+        toolbarItems = [BookReader.iconItem(Icons.back(22), label: L("Trước"), target: self, action: #selector(prevChapter)), flex,
+                        npItem, flex,
+                        BookReader.iconItem(Icons.forward(22), label: L("Sau"), target: self, action: #selector(nextChapter))]
         applyTheme()
         installScripts()
         loadChapter()
@@ -349,6 +494,11 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
         if isBeingDismissed || navigationController?.isBeingDismissed == true { BookStore.shared.saveNow() }
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        nowPlayingWidth?.constant = max(140, view.bounds.width - 150)
+    }
+
     deinit { webView?.configuration.userContentController.removeScriptMessageHandler(forName: "prog") }
 
     // MARK: Giao diện
@@ -360,6 +510,7 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
         webView?.backgroundColor = bg
         webView?.scrollView.backgroundColor = bg
         BookReader.styleBars(of: navigationController, bg: bg, fg: fg, dark: p.dark)
+        nowPlaying.apply(fg: fg)
         setNeedsStatusBarAppearanceUpdate()
         updateTitle()
     }
@@ -373,6 +524,22 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
             if(!s){s=document.createElement('style');s.id='mochy-style';(document.head||document.documentElement).appendChild(s);}
             s.textContent=css;};
           window.mochyApply(\(jsString(ReaderPrefs.css)));
+          window.mochyTrStyle=function(c){var s=document.getElementById('mochy-tr-style');
+            if(!s){s=document.createElement('style');s.id='mochy-tr-style';(document.head||document.documentElement).appendChild(s);}
+            s.textContent='.mochy-tr{color:'+c+' !important;font-size:.92em;margin:.35em 0 .9em;opacity:.95;text-indent:0;}';};
+          window.mochyTrStyle(\(jsString(BookReader.hex(Theme.accent))));
+          window.mochyShowAll=function(a){var els=document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,dd,dt,figcaption');
+            a.forEach(function(x){var e=els[x[0]];if(!e||!x[1])return;
+              var d=document.createElement('div');d.className='mochy-tr';d.textContent=x[1];
+              if(e.tagName==='LI'){e.appendChild(d);}else{e.parentNode.insertBefore(d,e.nextSibling);}
+              e.setAttribute('data-tr','1');});};
+          window.mochyDone=function(a){var els=document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,dd,dt,figcaption');
+            a.forEach(function(i){if(els[i])els[i].setAttribute('data-tr','1');});};
+          window.mochyReset=function(a){var els=document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,dd,dt,figcaption');
+            a.forEach(function(i){if(els[i])els[i].removeAttribute('data-tr');});};
+          window.mochyClear=function(){var n=document.querySelectorAll('.mochy-tr');
+            for(var i=0;i<n.length;i++){n[i].parentNode.removeChild(n[i]);}
+            var m=document.querySelectorAll('[data-tr]');for(var j=0;j<m.length;j++){m[j].removeAttribute('data-tr');}};
           var t=null;
           function rep(){var h=document.documentElement.scrollHeight-window.innerHeight;
             window.webkit.messageHandlers.prog.postMessage(h>0?Math.min(1,Math.max(0,window.scrollY/h)):0);}
@@ -397,7 +564,7 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
     private func updateTitle() {
         let total = Double(book.spine.count)
         let pct = Int(min(1, (Double(chapter) + fraction) / max(1, total)) * 100)
-        navigationItem.title = "\(pct)% · \(book.title)"
+        navigationItem.title = "\(pct)%"
     }
 
     // MARK: Điều hướng
@@ -438,9 +605,110 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
     @objc private func keepBook() {
         BookStore.shared.keep(id: recordID)
         isTemporary = false
-        navigationItem.rightBarButtonItems = navigationItem.rightBarButtonItems?.filter { $0.title != L("Lưu") }
+        navigationItem.rightBarButtonItems = navigationItem.rightBarButtonItems?.filter { $0 !== saveItem }
         Toast.show(L("Đã thêm vào Sách"))
     }
+
+    // MARK: Dịch
+
+    @objc private func translateTapped() {
+        webView.evaluateJavaScript("window.getSelection().toString()") { [weak self] result, _ in
+            guard let self = self else { return }
+            let selected = ((result as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !selected.isEmpty { self.translateSelection(selected); return }
+            if self.translateMode {
+                self.translateMode = false
+                self.webView.evaluateJavaScript("window.mochyClear && window.mochyClear()", completionHandler: nil)
+                Toast.show(L("Đã tắt dịch"))
+            } else {
+                self.translateMode = true
+                Toast.show(Lf("Đang dịch sang %@…", ReaderPrefs.langName))
+                self.translateVisible()
+            }
+        }
+    }
+
+    private func translateSelection(_ text: String) {
+        Toast.show(Lf("Đang dịch sang %@…", ReaderPrefs.langName))
+        let limited = String(text.prefix(2000))
+        LyricTranslator.shared.translate(videoId: "bsel-" + BookReader.stableHash(limited), lines: [limited], target: ReaderPrefs.lang) { [weak self] result, error in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                let out = (result?.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if out.isEmpty {
+                    Toast.show(result == nil ? (error ?? L("Không dịch được.")) : Lf("Đoạn này đã là %@", ReaderPrefs.langName))
+                    return
+                }
+                let alert = UIAlertController(title: ReaderPrefs.langName, message: out, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: L("Sao chép"), style: .default) { _ in
+                    UIPasteboard.general.string = out
+                    Toast.show(L("Đã sao chép"))
+                })
+                alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
+                self.present(alert, animated: true, completion: nil)
+            }
+        }
+    }
+
+    /// Dịch các đoạn đang hiện trên màn hình và khoảng hai màn hình phía dưới; cuộn tới đâu dịch tiếp tới đó.
+    private func translateVisible() {
+        guard translateMode, !translating else { return }
+        let js = """
+        (function(){
+          var els=document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,dd,dt,figcaption');
+          var out=[],H=window.innerHeight;
+          for(var i=0;i<els.length&&out.length<30;i++){var e=els[i];
+            if(e.getAttribute('data-tr'))continue;
+            if(e.querySelector('p,li,blockquote,h1,h2,h3,h4,h5,h6'))continue;
+            var t=(e.innerText||'').replace(/\\s+/g,' ').trim();
+            if(t.length<2)continue;
+            var r=e.getBoundingClientRect();
+            if(r.bottom<0||r.top>H*2.5)continue;
+            e.setAttribute('data-tr','p');out.push([i,t]);}
+          return JSON.stringify(out);})()
+        """
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self = self, self.translateMode,
+                  let text = result as? String, let data = text.data(using: .utf8),
+                  let arr = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [[Any]], !arr.isEmpty else { return }
+            let indices = arr.compactMap { ($0.first as? NSNumber)?.intValue }
+            let lines = arr.compactMap { $0.count > 1 ? $0[1] as? String : nil }
+            guard indices.count == lines.count else { return }
+            self.translating = true
+            let id = "bk-" + BookReader.stableHash(lines.joined(separator: "\n"))
+            LyricTranslator.shared.translate(videoId: id, lines: lines, target: ReaderPrefs.lang) { [weak self] result, error in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.translating = false
+                    guard self.translateMode else { return }
+                    guard let result = result, result.count == lines.count else {
+                        // Lỗi mạng/dịch vụ: bỏ dấu "đang dịch" để lần cuộn sau thử lại, và tắt chế độ để khỏi lặp vô hạn.
+                        self.webView.evaluateJavaScript("window.mochyReset && window.mochyReset(\(self.jsArray(indices)))", completionHandler: nil)
+                        self.translateMode = false
+                        Toast.show(error ?? L("Không dịch được."))
+                        return
+                    }
+                    var shown: [[Any]] = []
+                    var empty: [Int] = []
+                    for (k, idx) in indices.enumerated() {
+                        let t = result[k].trimmingCharacters(in: .whitespacesAndNewlines)
+                        if t.isEmpty { empty.append(idx) } else { shown.append([idx, t]) }
+                    }
+                    if !shown.isEmpty, let d = try? JSONSerialization.data(withJSONObject: shown, options: []), let j = String(data: d, encoding: .utf8) {
+                        self.webView.evaluateJavaScript("window.mochyShowAll && window.mochyShowAll(\(j))", completionHandler: nil)
+                    }
+                    if !empty.isEmpty { self.webView.evaluateJavaScript("window.mochyDone && window.mochyDone(\(self.jsArray(empty)))", completionHandler: nil) }
+                    if shown.isEmpty {
+                        Toast.show(Lf("Đoạn này đã là %@", ReaderPrefs.langName))
+                    } else {
+                        self.translateVisible()
+                    }
+                }
+            }
+        }
+    }
+
+    private func jsArray(_ a: [Int]) -> String { return "[" + a.map { String($0) }.joined(separator: ",") + "]" }
 
     @objc private func prevChapter() {
         if chapter == 0 { Toast.show(L("Đây là đầu sách")); return }
@@ -493,6 +761,7 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
         fraction = f
         BookStore.shared.setProgress(id: recordID, chapter: chapter, fraction: f)
         updateTitle()
+        if translateMode { translateVisible() }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -501,6 +770,7 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
         pendingFraction = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             if let a = anchor { self?.scrollToAnchor(a) } else if let f = frac, f > 0 { self?.scrollToFraction(f) }
+            if self?.translateMode == true { self?.translateVisible() }
         }
     }
 
@@ -533,6 +803,9 @@ final class PDFReaderViewController: UIViewController {
     private let pdfView = PDFView()
     private let startPage: Int
     private var isTemporary: Bool
+    private var saveItem: UIBarButtonItem?
+    private let nowPlaying = ReaderNowPlayingView()
+    private var nowPlayingWidth: NSLayoutConstraint?
 
     init(record: BookRecord, document: PDFDocument) {
         recordID = record.id
@@ -559,11 +832,21 @@ final class PDFReaderViewController: UIViewController {
         view.addSubview(pdfView)
         if let page = document.page(at: startPage) { pdfView.go(to: page) }
 
-        navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Đóng"), style: .plain, target: self, action: #selector(close))
-        navigationItem.rightBarButtonItems = [UIBarButtonItem(title: L("Mục lục"), style: .plain, target: self, action: #selector(showList))]
-            + (isTemporary ? [UIBarButtonItem(title: L("Lưu"), style: .done, target: self, action: #selector(keepBook))] : [])
+        navigationItem.leftBarButtonItems = [
+            BookReader.iconItem(Icons.close(22), label: L("Đóng"), target: self, action: #selector(close)),
+            BookReader.iconItem(Icons.bookmark(22), label: L("Đánh dấu"), target: self, action: #selector(addMark))]
+        var right = [BookReader.iconItem(Icons.queue(22), label: L("Mục lục"), target: self, action: #selector(showList))]
+        if isTemporary {
+            let save = BookReader.iconItem(Icons.download(22), label: L("Lưu"), target: self, action: #selector(keepBook))
+            saveItem = save
+            right.append(save)
+        }
+        navigationItem.rightBarButtonItems = right
         let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
-        toolbarItems = [flex, UIBarButtonItem(title: L("Đánh dấu"), style: .plain, target: self, action: #selector(addMark)), flex]
+        nowPlayingWidth = nowPlaying.widthAnchor.constraint(equalToConstant: 240)
+        nowPlayingWidth?.isActive = true
+        nowPlaying.apply(fg: Theme.primaryText)
+        toolbarItems = [flex, UIBarButtonItem(customView: nowPlaying), flex]
         NotificationCenter.default.addObserver(self, selector: #selector(pageChanged), name: .PDFViewPageChanged, object: pdfView)
     }
 
@@ -571,6 +854,11 @@ final class PDFReaderViewController: UIViewController {
         super.viewWillAppear(animated)
         navigationController?.setToolbarHidden(false, animated: false)
         BookReader.styleBars(of: navigationController, bg: Theme.background, fg: Theme.primaryText, dark: Theme.isDark)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        nowPlayingWidth?.constant = max(160, view.bounds.width - 60)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
@@ -594,7 +882,7 @@ final class PDFReaderViewController: UIViewController {
     @objc private func keepBook() {
         BookStore.shared.keep(id: recordID)
         isTemporary = false
-        navigationItem.rightBarButtonItems = navigationItem.rightBarButtonItems?.filter { $0.title != L("Lưu") }
+        navigationItem.rightBarButtonItems = navigationItem.rightBarButtonItems?.filter { $0 !== saveItem }
         Toast.show(L("Đã thêm vào Sách"))
     }
 

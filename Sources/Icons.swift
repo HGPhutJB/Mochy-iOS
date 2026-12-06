@@ -425,4 +425,86 @@ enum Icons {
     static func clock(_ size: CGFloat) -> UIImage {
         return timer(size)
     }
+
+    // MARK: - Trình đọc sách
+
+    /// Mũi tên sang phải (đối xứng với `back`).
+    static func forward(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            let p = UIBezierPath()
+            p.move(to: CGPoint(x: s * 0.38, y: s * 0.17))
+            p.addLine(to: CGPoint(x: s * 0.70, y: s * 0.5))
+            p.addLine(to: CGPoint(x: s * 0.38, y: s * 0.83))
+            Icons.line(p, s, 0.12)
+        }
+    }
+
+    /// Dải đánh dấu trang (viền), `filled` để tô đặc.
+    static func bookmark(_ size: CGFloat, filled: Bool = false) -> UIImage {
+        return make(size) { s in
+            let p = UIBezierPath()
+            p.move(to: CGPoint(x: s * 0.27, y: s * 0.12))
+            p.addLine(to: CGPoint(x: s * 0.73, y: s * 0.12))
+            p.addLine(to: CGPoint(x: s * 0.73, y: s * 0.88))
+            p.addLine(to: CGPoint(x: s * 0.5, y: s * 0.68))
+            p.addLine(to: CGPoint(x: s * 0.27, y: s * 0.88))
+            p.close()
+            if filled { p.fill() } else { Icons.line(p, s, 0.085) }
+        }
+    }
+
+    /// Chữ A nhỏ + chữ A lớn: chỉnh cỡ chữ và giao diện đọc.
+    static func textSize(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            let small = UIBezierPath()
+            small.move(to: CGPoint(x: s * 0.08, y: s * 0.78))
+            small.addLine(to: CGPoint(x: s * 0.26, y: s * 0.38))
+            small.addLine(to: CGPoint(x: s * 0.44, y: s * 0.78))
+            small.move(to: CGPoint(x: s * 0.14, y: s * 0.64))
+            small.addLine(to: CGPoint(x: s * 0.38, y: s * 0.64))
+            Icons.line(small, s, 0.08)
+            let big = UIBezierPath()
+            big.move(to: CGPoint(x: s * 0.42, y: s * 0.84))
+            big.addLine(to: CGPoint(x: s * 0.68, y: s * 0.16))
+            big.addLine(to: CGPoint(x: s * 0.94, y: s * 0.84))
+            big.move(to: CGPoint(x: s * 0.51, y: s * 0.62))
+            big.addLine(to: CGPoint(x: s * 0.85, y: s * 0.62))
+            Icons.line(big, s, 0.09)
+        }
+    }
+
+    /// Dịch: ô chữ A phía sau, ô chữ tượng hình phía trước.
+    static func translate(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            let back = UIBezierPath(roundedRect: CGRect(x: s * 0.08, y: s * 0.1, width: s * 0.5, height: s * 0.5), cornerRadius: s * 0.08)
+            Icons.line(back, s, 0.07)
+            let a = UIBezierPath()
+            a.move(to: CGPoint(x: s * 0.18, y: s * 0.5))
+            a.addLine(to: CGPoint(x: s * 0.33, y: s * 0.2))
+            a.addLine(to: CGPoint(x: s * 0.48, y: s * 0.5))
+            a.move(to: CGPoint(x: s * 0.23, y: s * 0.4))
+            a.addLine(to: CGPoint(x: s * 0.43, y: s * 0.4))
+            Icons.line(a, s, 0.07)
+            UIColor.clear.setFill()
+            let front = UIBezierPath(roundedRect: CGRect(x: s * 0.42, y: s * 0.4, width: s * 0.5, height: s * 0.5), cornerRadius: s * 0.08)
+            // Xoá phần ô sau bị ô trước che để hai ô không đè nét lên nhau.
+            if let ctx = UIGraphicsGetCurrentContext() {
+                ctx.saveGState()
+                ctx.setBlendMode(.clear)
+                front.fill()
+                ctx.restoreGState()
+            }
+            Icons.line(front, s, 0.07)
+            let c = UIBezierPath()
+            c.move(to: CGPoint(x: s * 0.5, y: s * 0.55))
+            c.addLine(to: CGPoint(x: s * 0.84, y: s * 0.55))
+            c.move(to: CGPoint(x: s * 0.67, y: s * 0.55))
+            c.addLine(to: CGPoint(x: s * 0.67, y: s * 0.62))
+            c.move(to: CGPoint(x: s * 0.77, y: s * 0.62))
+            c.addCurve(to: CGPoint(x: s * 0.55, y: s * 0.8), controlPoint1: CGPoint(x: s * 0.74, y: s * 0.72), controlPoint2: CGPoint(x: s * 0.66, y: s * 0.78))
+            c.move(to: CGPoint(x: s * 0.58, y: s * 0.65))
+            c.addCurve(to: CGPoint(x: s * 0.82, y: s * 0.82), controlPoint1: CGPoint(x: s * 0.64, y: s * 0.74), controlPoint2: CGPoint(x: s * 0.72, y: s * 0.8))
+            Icons.line(c, s, 0.06)
+        }
+    }
 }

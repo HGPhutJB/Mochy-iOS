@@ -18,6 +18,17 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+"Dịch sang": "Translate to",
+"Dịch sang: %@": "Translate to: %@",
+"Đã sao chép": "Copied",
+"Sao chép": "Copy",
+"Đoạn này đã là %@": "This text is already in %@",
+"Đã tắt dịch": "Translation off",
+"Sau": "Next",
+"Trước": "Previous",
+"Dịch": "Translate",
+"Cỡ chữ và giao diện": "Text size and theme",
+"Chưa phát nhạc": "No music playing",
 "Kinh dị": "Horror",
 "Trinh thám": "Mystery & Detective",
 "Khoa học viễn tưởng": "Science fiction",
