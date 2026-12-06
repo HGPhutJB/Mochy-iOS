@@ -225,7 +225,7 @@ final class SnowOverlayView: UIView {
             emitter.emitterPosition = CGPoint(x: bounds.width / 2, y: -10)
             emitter.emitterSize = CGSize(width: bounds.width + 40, height: 1)
             let flux = SnowOverlayView.density * SnowOverlayView.fallSpeed * bounds.width   // hạt/giây qua cả bề ngang
-            emitter.emitterCells = SnowOverlayView.layersSpec.enumerated().map { i, s in
+            emitter.emitterCells = SnowOverlayView.layersSpec.enumerated().map { (i, s) -> CAEmitterCell in
                 let c = CAEmitterCell()
                 c.name = "s\(i)"
                 c.contents = image
