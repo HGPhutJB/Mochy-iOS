@@ -463,6 +463,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             NotificationCenter.default.post(name: .homeLoaded, object: nil)
         }
         TasteProfile.shared.refreshForYou { [weak self] in self?.reload(animated: false) }
+        ChristmasFeed.shared.load { [weak self] in self?.reload(animated: false) }
     }
 
     @objc private func pulledToRefresh(_ sender: UIRefreshControl) {
@@ -471,8 +472,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     private func reload(animated: Bool) {
         title = greetingText()
-        let all = (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // "Dành cho bạn" (theo gu) nằm đầu
-        shelves = filter.tag == nil ? all : all.filter { $0.tag == filter.tag }
+        let xmas = ChristmasFeed.shared.shelf.map { [$0] } ?? []   // "Giáng Sinh An Lành!" nằm trên cùng
+        let all = xmas + (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // rồi "Dành cho bạn" (theo gu)
+        shelves = filter.tag == nil ? all : all.filter { $0.tag == filter.tag || ($0.tag == ChristmasFeed.tag && filter == .global) }
         if let hero = HomeFeed.shared.heroSong(), filter == .all {
             heroSong = hero.song
             self.hero.configure(song: hero.song, kicker: hero.kicker)

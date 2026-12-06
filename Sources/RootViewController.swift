@@ -151,6 +151,7 @@ final class RootViewController: UIViewController {
                 miniHeight
             ] + miniExpanded)
         }
+        installSnow()
         tabBar.backdrop = contentView
         tabBar.onTapWhileCollapsed = { [weak self] in self?.setCompact(false) }
         tabBar.select(selectedIndex == RootViewController.searchIndex && !Mat.active ? -1 : selectedIndex, animated: false)
@@ -183,6 +184,10 @@ final class RootViewController: UIViewController {
         super.viewDidAppear(animated)
         BuildGuard.enforce(over: self)   // điểm kiểm tra thứ hai của BuildGuard, đừng gỡ (xem AGENTS.md)
         presentOnboardingIfNeeded()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self = self, self.presentedViewController == nil, self.view.window != nil else { return }
+            XmasRelease.presentIfNeeded(from: self)
+        }
         tabBar.adaptToBackdrop()
         adaptTimer?.invalidate()
         adaptTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
@@ -402,6 +407,30 @@ final class RootViewController: UIViewController {
                 UIView.animate(withDuration: Theme.accentFade) { self.ambient.alpha = 1 }
             }
         }
+    }
+
+    private let snow = SnowOverlayView()
+
+    /// Tuyết rơi trên mọi màn hình, đọng lại trên thanh tab, nút tìm kiếm tròn và mini player.
+    private func installSnow() {
+        snow.frame = view.bounds
+        snow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(snow)
+        snow.surfacesProvider = { [weak self] in
+            guard let self = self, self.view.window != nil else { return [] }
+            var list: [SnowSurface] = []
+            func add(_ id: Int, _ v: UIView, radius: CGFloat, maxHeight: CGFloat) {
+                guard !v.isHidden, v.alpha > 0.3 else { return }
+                let f = self.snow.convert(v.bounds, from: v)
+                guard f.width > 20, f.height > 10 else { return }
+                list.append(SnowSurface(id: id, frame: f, radius: radius, maxHeight: maxHeight))
+            }
+            add(1, self.tabBar, radius: Mat.active ? 0 : self.tabBar.bounds.height / 2, maxHeight: 14)
+            add(2, self.searchCircle, radius: self.searchCircle.bounds.height / 2, maxHeight: 9)
+            add(3, self.mini, radius: min(self.mini.layer.cornerRadius, self.mini.bounds.height / 2), maxHeight: 9)
+            return list
+        }
+        snow.lensProvider = { [weak self] in (self?.tabBar as? FloatingTabBar)?.snowLens }
     }
 
     @objc private func accentChanged() {

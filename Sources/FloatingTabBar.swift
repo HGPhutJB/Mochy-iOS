@@ -180,6 +180,13 @@ final class FloatingTabBar: UIView {
     private var lensLifted = false
     private var lensFill: UIColor = UIColor(white: 0.02, alpha: 0.42)
 
+    /// Khung thấu kính (toạ độ cửa sổ) cho hiệu ứng tuyết: tuyết đọng trên thanh bị thấu kính đẩy đi khi nó nhấc lên hoặc trượt.
+    var snowLens: (rect: CGRect, lifted: Bool)? {
+        guard window != nil, !lens.isHidden, let sv = lens.superview else { return nil }
+        let f = lens.layer.presentation()?.frame ?? lens.frame
+        return (sv.convert(f, to: nil), lensLifted || dragging)
+    }
+
     @objc private func touchEnded() { if !dragging { setLensLifted(false); lensPhysics(scale: 1) } }
 
     override func didMoveToWindow() {

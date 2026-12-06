@@ -68,6 +68,11 @@ final class WarpBackgroundView: UIView {
 
     /// Chưa có bài hát: dùng đúng kiểu nền của lúc có bài, với bảng màu sinh từ màu nhấn (5 tông lân cận, xoay hue nhẹ).
     static func defaultImage(accent: UIColor) -> CGImage? {
+        // Màu nhấn Giáng sinh: dùng bảng nhiều sắc độ của bộ màu đã chọn để nền gradient có nhiều lớp màu.
+        if let xmas = XmasPalette.current {
+            let weights: [CGFloat] = [0.34, 0.24, 0.18, 0.14, 0.10]
+            return blobImage(xmas.tones.enumerated().map { ArtPalette.Swatch(color: $0.element, weight: weights[min($0.offset, 4)]) })
+        }
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         accent.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         func tone(_ dh: CGFloat, _ ds: CGFloat, _ db: CGFloat) -> UIColor {

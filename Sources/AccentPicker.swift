@@ -20,6 +20,7 @@ final class AccentPickerViewController: UIViewController {
         UIColor(red: 0.70, green: 0.45, blue: 0.30, alpha: 1)
     ]
     private var buttons: [UIButton] = []
+    private var xmasButtons: [UIButton] = []
     private let note = UILabel()
 
     override func viewDidLoad() {
@@ -28,7 +29,7 @@ final class AccentPickerViewController: UIViewController {
         view.backgroundColor = .clear   // để thấy nền gradient đổi ngay phía sau
         let rows = UIStackView()
         rows.axis = .vertical
-        rows.spacing = 18
+        rows.spacing = 14
         rows.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(rows)
         for r in 0..<2 {
@@ -45,6 +46,36 @@ final class AccentPickerViewController: UIViewController {
                 b.addTarget(self, action: #selector(pick(_:)), for: .touchUpInside)
                 row.addArrangedSubview(b)
                 buttons.append(b)
+            }
+            rows.addArrangedSubview(row)
+        }
+        let xmasTitle = UILabel()
+        xmasTitle.text = L("Giáng sinh")
+        xmasTitle.font = Theme.bold(15)
+        xmasTitle.textColor = Theme.secondaryText
+        rows.addArrangedSubview(xmasTitle)
+        for r in 0..<3 {
+            let row = UIStackView()
+            row.distribution = .equalSpacing
+            for i in 0..<4 {
+                let p = XmasPalette.all[r * 4 + i]
+                let b = UIButton(type: .custom)
+                b.tag = r * 4 + i
+                b.layer.cornerRadius = 25
+                b.clipsToBounds = true
+                let g = CAGradientLayer()
+                g.frame = CGRect(x: 0, y: 0, width: 50, height: 50)
+                g.colors = [p.tones[0].cgColor, p.tones[1].cgColor, p.tones[2 % p.tones.count].cgColor]
+                g.startPoint = CGPoint(x: 0, y: 0)
+                g.endPoint = CGPoint(x: 1, y: 1)
+                b.layer.insertSublayer(g, at: 0)
+                b.layer.borderColor = Theme.primaryText.cgColor
+                b.accessibilityLabel = p.name
+                b.widthAnchor.constraint(equalToConstant: 50).isActive = true
+                b.heightAnchor.constraint(equalToConstant: 50).isActive = true
+                b.addTarget(self, action: #selector(pickXmas(_:)), for: .touchUpInside)
+                row.addArrangedSubview(b)
+                xmasButtons.append(b)
             }
             rows.addArrangedSubview(row)
         }
@@ -94,10 +125,21 @@ final class AccentPickerViewController: UIViewController {
 
     private func refreshRings() {
         let current = Theme.defaultAccent
-        for b in buttons { b.layer.borderWidth = same(AccentPickerViewController.presets[b.tag], current) ? 3 : 0 }
+        let xmas = XmasPalette.current
+        for b in buttons { b.layer.borderWidth = xmas == nil && same(AccentPickerViewController.presets[b.tag], current) ? 3 : 0 }
+        for (i, b) in xmasButtons.enumerated() { b.layer.borderWidth = XmasPalette.all[i].id == xmas?.id ? 3 : 0 }
+    }
+
+    @objc private func pickXmas(_ sender: UIButton) {
+        let p = XmasPalette.all[sender.tag]
+        XmasPalette.select(p)
+        AppSettings.baseAccent = p.accent
+        NotificationCenter.default.post(name: .accentChanged, object: nil)
+        refreshRings()
     }
 
     private func choose(_ c: UIColor) {
+        XmasPalette.select(nil)
         AppSettings.baseAccent = c
         NotificationCenter.default.post(name: .accentChanged, object: nil)
         refreshRings()
