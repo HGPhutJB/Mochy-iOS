@@ -87,6 +87,10 @@ final class SnowOverlayView: UIView {
     private static let density: CGFloat = 1.0 / 3600    // hạt trên mỗi pt²
     private static let fallSpeed: CGFloat = 60          // pt/giây
     private static let zoneLead: CGFloat = 90           // vùng vật lý bắt đầu cao hơn mặt phẳng trên cùng chừng này
+    /// Ba lớp hạt GPU gần/giữa/xa: khác tốc độ, kích thước và độ mờ để có chiều sâu.
+    private static let layersSpec: [(share: CGFloat, speed: CGFloat, scale: CGFloat, range: CGFloat, alpha: CGFloat)] = [
+        (0.50, 50, 0.20, 0.05, 0.75), (0.34, 62, 0.30, 0.06, 0.88), (0.16, 76, 0.42, 0.08, 0.95)
+    ]
 
     private let colW: CGFloat = 4
     private let emitter = CAEmitterLayer()
@@ -95,13 +99,15 @@ final class SnowOverlayView: UIView {
     private var layers: [CALayer] = []
     private let zoneCount: Int
     private let totalCount: Int
-    private var heights: [Int: [CGFloat]] = [:]
+    /// Độ dày tuyết theo cột, chỉ số = `SnowSurface.id` (1...3); mảng được sửa tại chỗ nên không sao chép mỗi khung hình.
+    private var heights = [[CGFloat]](repeating: [], count: 4)
     private var surfaces: [SnowSurface] = []
     private var pileDirty = true
     private var pileAge: CGFloat = 1
     private var spawnAcc: CGFloat = 0
     private var zoneTop: CGFloat = 0
-    private var emitterKey = ""
+    private var emitterWidth: CGFloat = 0
+    private var emitterTop: CGFloat = -1
     private var link: CADisplayLink?
     private var lastTime: CFTimeInterval = 0
     private var lensLast: CGRect?
@@ -136,7 +142,7 @@ final class SnowOverlayView: UIView {
 
         pile.fillColor = UIColor(white: 1, alpha: 0.98).cgColor
         pile.strokeColor = UIColor(red: 0.70, green: 0.82, blue: 0.95, alpha: 0.9).cgColor
-        pile.lineWidth = 1
+        pile.lineWidth = 0.8
         pile.lineJoin = .round
 
         flakes = [Flake](repeating: Flake(), count: totalCount)
@@ -183,18 +189,18 @@ final class SnowOverlayView: UIView {
         emitter.isHidden = !allowed
         pile.isHidden = !allowed
         if !allowed {
-            heights.removeAll()
+            for i in heights.indices { heights[i] = [] }
             pile.path = nil
             for i in flakes.indices { flakes[i].active = false; layers[i].isHidden = true }
-            emitterKey = ""
+            emitter.emitterCells = nil
+            emitterWidth = 0
         }
         if shouldRun {
             guard link == nil else { return }
             lastTime = 0
             let l = CADisplayLink(target: self, selector: #selector(step(_:)))
-            l.add(to: .main, forMode: .common)
+            l.add(to: .main, forMode: .common)   // tần số quét đầy đủ của màn hình
             link = l
-            emitter.birthRate = 1
         } else {
             link?.invalidate()
             link = nil
@@ -205,41 +211,52 @@ final class SnowOverlayView: UIView {
 
     private func colX(_ c: Int) -> CGFloat { return (CGFloat(c) + 0.5) * colW }
 
-    /// Dựng lại bộ phát hạt GPU khi đổi chiều rộng hoặc ranh giới vùng vật lý: hạt bay hết đoạn từ mép trên tới ranh giới thì tắt.
+    private func lifetime(_ speed: CGFloat, top: CGFloat) -> Float { return Float(max(0.2, (top + 14) / speed)) }
+
+    /// Hạt GPU rơi từ mép trên xuống ranh giới vùng vật lý rồi tắt. `emissionLongitude = .pi` là hướng rơi thẳng xuống.
+    /// Dựng lại cả bộ phát chỉ khi đổi chiều rộng; còn ranh giới đổi (mini player hiện/ẩn) thì chỉ chỉnh vòng đời hạt mới,
+    /// để hạt đang rơi không bị xoá và không nháy.
     private func configureEmitter(top: CGFloat) {
-        let key = "\(Int(bounds.width))|\(Int(top / 8))"
-        guard key != emitterKey, let image = SnowOverlayView.flakeImage else { return }
-        emitterKey = key
-        emitter.frame = bounds
-        emitter.emitterPosition = CGPoint(x: bounds.width / 2, y: -10)
-        emitter.emitterSize = CGSize(width: bounds.width + 40, height: 1)
-        let flux = SnowOverlayView.density * SnowOverlayView.fallSpeed * bounds.width   // hạt/giây qua cả bề ngang
-        let specs: [(share: CGFloat, speed: CGFloat, scale: CGFloat, range: CGFloat, alpha: Float)] = [
-            (0.50, 50, 0.20, 0.05, 0.75), (0.34, 62, 0.30, 0.06, 0.88), (0.16, 76, 0.42, 0.08, 0.95)
-        ]
-        emitter.emitterCells = specs.map { s in
-            let c = CAEmitterCell()
-            c.contents = image
-            c.birthRate = Float(flux * s.share)
-            c.lifetime = Float(max(0.2, (top + 14) / s.speed))
-            c.velocity = s.speed
-            c.velocityRange = 6
-            c.emissionLongitude = .pi / 2
-            c.emissionRange = 0.12
-            c.scale = s.scale
-            c.scaleRange = s.range
-            c.alphaRange = 0.18
-            c.color = UIColor(white: 1, alpha: CGFloat(s.alpha)).cgColor
-            return c
+        guard let image = SnowOverlayView.flakeImage else { return }
+        if abs(bounds.width - emitterWidth) > 0.5 || emitter.emitterCells == nil {
+            emitterWidth = bounds.width
+            emitterTop = top
+            emitter.frame = bounds
+            emitter.emitterPosition = CGPoint(x: bounds.width / 2, y: -10)
+            emitter.emitterSize = CGSize(width: bounds.width + 40, height: 1)
+            let flux = SnowOverlayView.density * SnowOverlayView.fallSpeed * bounds.width   // hạt/giây qua cả bề ngang
+            emitter.emitterCells = SnowOverlayView.layersSpec.enumerated().map { i, s in
+                let c = CAEmitterCell()
+                c.name = "s\(i)"
+                c.contents = image
+                c.birthRate = Float(flux * s.share)
+                c.lifetime = lifetime(s.speed, top: top)
+                c.velocity = s.speed
+                c.velocityRange = 6
+                c.emissionLongitude = .pi
+                c.emissionRange = 0.12
+                c.scale = s.scale
+                c.scaleRange = s.range
+                c.alphaRange = 0.18
+                c.color = UIColor(white: 1, alpha: s.alpha).cgColor
+                return c
+            }
+            // Tua nhanh để vừa mở app là đã có tuyết khắp màn hình (không phải chờ hạt đầu tiên rơi tới nơi).
+            emitter.beginTime = CACurrentMediaTime()
+            emitter.timeOffset = 12
+        } else if abs(top - emitterTop) > 8 {
+            emitterTop = top
+            for (i, s) in SnowOverlayView.layersSpec.enumerated() {
+                emitter.setValue(lifetime(s.speed, top: top), forKeyPath: "emitterCells.s\(i).lifetime")
+            }
         }
     }
 
     private func spawnZoneFlake() {
         for i in 0..<zoneCount where !flakes[i].active {
-            let size = CGFloat.random(in: 2.2...5.4)
             flakes[i] = Flake(x: CGFloat.random(in: -10...(bounds.width + 10)), y: zoneTop - 4,
                               vx: CGFloat.random(in: -7...7), vy: SnowOverlayView.fallSpeed * CGFloat.random(in: 0.8...1.25),
-                              size: size, debris: false, ignore: 0, active: true)
+                              size: CGFloat.random(in: 2.2...5.4), debris: false, ignore: 0, active: true)
             place(i)
             return
         }
@@ -255,19 +272,24 @@ final class SnowOverlayView: UIView {
     @objc private func step(_ link: CADisplayLink) {
         guard bounds.width > 10 else { return }
         let now = link.timestamp
-        let dt = CGFloat(min(0.06, lastTime == 0 ? 1.0 / 60 : now - lastTime))
+        let dt = CGFloat(min(0.05, lastTime == 0 ? 1.0 / 60 : now - lastTime))
         lastTime = now
 
         surfaces = surfacesProvider?() ?? []
+        var present = [false, false, false, false]
         let n = columns()
-        for s in surfaces where heights[s.id]?.count != n { heights[s.id] = [CGFloat](repeating: 0, count: n) }
-        let ids = Set(surfaces.map { $0.id })
-        for key in heights.keys where !ids.contains(key) { heights[key] = nil; pileDirty = true }
+        for s in surfaces where s.id >= 1 && s.id <= 3 {
+            present[s.id] = true
+            if heights[s.id].count != n { heights[s.id] = [CGFloat](repeating: 0, count: n); pileDirty = true }
+        }
+        for id in 1...3 where !present[id] && !heights[id].isEmpty { heights[id] = []; pileDirty = true }
 
-        let top = surfaces.map { $0.frame.minY }.min().map { max(60, $0 - SnowOverlayView.zoneLead) } ?? bounds.height + 20
+        var top = bounds.height + 20
+        for s in surfaces { top = min(top, max(60, s.frame.minY - SnowOverlayView.zoneLead)) }
         zoneTop = top
         configureEmitter(top: top)
 
+        if surfaces.isEmpty && !flakes.contains(where: { $0.active }) { return }   // không có gì để mô phỏng
         if !surfaces.isEmpty {
             spawnAcc += SnowOverlayView.density * SnowOverlayView.fallSpeed * bounds.width * dt
             while spawnAcc >= 1 { spawnAcc -= 1; spawnZoneFlake() }
@@ -280,30 +302,26 @@ final class SnowOverlayView: UIView {
 
     private func advance(_ dt: CGFloat) {
         for i in flakes.indices where flakes[i].active {
-            var f = flakes[i]
-            if f.debris {
-                f.vy += 520 * dt
-                f.vx *= max(0, 1 - 0.9 * dt)
+            if flakes[i].debris {
+                flakes[i].vy += 520 * dt
+                flakes[i].vx *= max(0, 1 - 0.9 * dt)
             }
-            f.x += f.vx * dt
-            f.y += f.vy * dt
-            if f.ignore > 0 { f.ignore -= dt }
-            if f.ignore <= 0 && f.vy > 0 && land(&f) { f.active = false }
-            else if f.y > bounds.height + 20 || f.x < -60 || f.x > bounds.width + 60 { f.active = false }
-            flakes[i] = f
+            flakes[i].x += flakes[i].vx * dt
+            flakes[i].y += flakes[i].vy * dt
+            if flakes[i].ignore > 0 { flakes[i].ignore -= dt }
+            if flakes[i].ignore <= 0 && flakes[i].vy > 0 && land(i) { flakes[i].active = false }
+            else if flakes[i].y > bounds.height + 20 || flakes[i].x < -60 || flakes[i].x > bounds.width + 60 { flakes[i].active = false }
         }
     }
 
     /// Hạt tuyết chạm lớp tuyết/mặt phẳng thì nằm lại; trả về true nếu hạt đã đáp xuống.
-    private func land(_ f: inout Flake) -> Bool {
+    private func land(_ i: Int) -> Bool {
+        let x = flakes[i].x, y = flakes[i].y, size = flakes[i].size
+        let c = Int(x / colW)
         for s in surfaces {
-            guard let top = s.topY(at: f.x), var hs = heights[s.id] else { continue }
-            let c = Int(f.x / colW)
-            guard c >= 0, c < hs.count else { continue }
-            let surface = top - hs[c]
-            if f.y + f.size * 0.4 >= surface && f.y <= top + 14 {
-                deposit(&hs, surface: s, column: c, amount: 1.0 + f.size * 0.3)
-                heights[s.id] = hs
+            guard let top = s.topY(at: x), c >= 0, c < heights[s.id].count else { continue }
+            if y + size * 0.4 >= top - heights[s.id][c] && y <= top + 14 {
+                deposit(s, column: c, amount: 1.0 + size * 0.3)
                 pileDirty = true
                 return true
             }
@@ -311,34 +329,36 @@ final class SnowOverlayView: UIView {
         return false
     }
 
-    /// Sức chứa tại cột: dốc càng đứng càng ít tuyết bám được (mép tròn mỏng dần).
+    /// Sức chứa tại cột: dốc càng đứng càng ít tuyết bám được, từ độ dốc ~45° trở lên là không bám (mép bo mỏng dần rồi hết,
+    /// tuyết không bao giờ treo ra ngoài góc bo).
     private func capacity(_ s: SnowSurface, _ c: Int) -> CGFloat {
         let x = colX(c)
-        guard let a = s.topY(at: x - colW), let b = s.topY(at: x + colW) else { return s.topY(at: x) == nil ? 0 : s.maxHeight * 0.35 }
-        let slope = abs(b - a) / (2 * colW)
-        return s.maxHeight * max(0, 1 - slope * 0.9)
+        guard let a = s.topY(at: x - colW), let b = s.topY(at: x + colW) else { return 0 }
+        return s.maxHeight * max(0, 1 - abs(b - a) / (2 * colW))
     }
 
-    private func deposit(_ hs: inout [CGFloat], surface s: SnowSurface, column c: Int, amount: CGFloat) {
+    private func deposit(_ s: SnowSurface, column c: Int, amount: CGFloat) {
+        let id = s.id
         var left = amount
         var cur = c
         var guardCount = 0
         // Tuyết dồn sang cột thấp hơn lân cận khi cột này đầy hoặc quá dốc so với hàng xóm (tuyết trượt xuống).
         while left > 0.001 && guardCount < 12 {
             guardCount += 1
-            let room = capacity(s, cur) - hs[cur]
-            let leftH = cur > 0 ? hs[cur - 1] : CGFloat.greatestFiniteMagnitude
-            let rightH = cur + 1 < hs.count ? hs[cur + 1] : CGFloat.greatestFiniteMagnitude
-            if room > 0 && hs[cur] - min(leftH, rightH) < 2.4 {
+            let count = heights[id].count
+            let room = capacity(s, cur) - heights[id][cur]
+            let leftH = cur > 0 ? heights[id][cur - 1] : CGFloat.greatestFiniteMagnitude
+            let rightH = cur + 1 < count ? heights[id][cur + 1] : CGFloat.greatestFiniteMagnitude
+            if room > 0 && heights[id][cur] - min(leftH, rightH) < 2.4 {
                 let put = min(left, room)
-                hs[cur] += put
+                heights[id][cur] += put
                 left -= put
                 break
             }
             let lc = cur - 1, rc = cur + 1
-            let lOK = lc >= 0 && s.topY(at: colX(lc)) != nil && hs[lc] < capacity(s, lc)
-            let rOK = rc < hs.count && s.topY(at: colX(rc)) != nil && hs[rc] < capacity(s, rc)
-            if lOK && rOK { cur = hs[lc] <= hs[rc] ? lc : rc }
+            let lOK = lc >= 0 && heights[id][lc] < capacity(s, lc)
+            let rOK = rc < count && heights[id][rc] < capacity(s, rc)
+            if lOK && rOK { cur = heights[id][lc] <= heights[id][rc] ? lc : rc }
             else if lOK { cur = lc }
             else if rOK { cur = rc }
             else { break }
@@ -347,27 +367,25 @@ final class SnowOverlayView: UIView {
         if left > 0.4 { spawnDebris(x: colX(c), y: (s.topY(at: colX(c)) ?? s.frame.minY) - 2, vx: CGFloat.random(in: -25...25), vy: 10, count: 1) }
     }
 
-    /// Cột ngoài mặt phẳng hiện tại (thanh tab thu gọn, mini player ẩn…) không còn chỗ đứng: tuyết rơi xuống.
+    /// Cột ngoài mặt phẳng hiện tại (thanh tab thu gọn, mini player ẩn…) hoặc quá dốc không còn chỗ đứng: tuyết rơi xuống.
     private func shedOutsideColumns() {
-        for s in surfaces {
-            guard var hs = heights[s.id] else { continue }
-            var changed = false
-            for c in 0..<hs.count where hs[c] > 0.05 {
+        for s in surfaces where s.id >= 1 && s.id <= 3 {
+            let id = s.id
+            for c in 0..<heights[id].count where heights[id][c] > 0.05 {
                 let x = colX(c)
                 if s.topY(at: x) == nil {
-                    spawnDebris(x: x, y: s.frame.minY, vx: CGFloat.random(in: -15...15), vy: 20, count: max(1, Int(hs[c] / 2)))
-                    hs[c] = 0
-                    changed = true
+                    spawnDebris(x: x, y: s.frame.minY, vx: CGFloat.random(in: -15...15), vy: 20, count: max(1, Int(heights[id][c] / 2)))
+                    heights[id][c] = 0
+                    pileDirty = true
                 } else {
                     let cap = capacity(s, c)
-                    if hs[c] > cap + 0.6 {   // mặt phẳng đổi hình: phần dư rơi bớt
-                        spawnDebris(x: x, y: s.frame.minY - hs[c], vx: CGFloat.random(in: -15...15), vy: 20, count: 1)
-                        hs[c] = cap
-                        changed = true
+                    if heights[id][c] > cap + 0.6 {   // mặt phẳng đổi hình hoặc mép quá dốc: phần dư rơi bớt
+                        spawnDebris(x: x, y: s.frame.minY - heights[id][c], vx: CGFloat.random(in: -15...15), vy: 20, count: 1)
+                        heights[id][c] = cap
+                        pileDirty = true
                     }
                 }
             }
-            if changed { heights[s.id] = hs; pileDirty = true }
         }
     }
 
@@ -387,23 +405,21 @@ final class SnowOverlayView: UIView {
         guard shouldRun, !surfaces.isEmpty else { return }
         let speed = hypot(v.x, v.y)
         let radius: CGFloat = 24
-        for s in surfaces {
-            guard var hs = heights[s.id] else { continue }
-            let lo = max(0, Int((p.x - radius) / colW)), hi = min(hs.count - 1, Int((p.x + radius) / colW))
+        for s in surfaces where s.id >= 1 && s.id <= 3 {
+            let id = s.id, count = heights[id].count
+            let lo = max(0, Int((p.x - radius) / colW)), hi = min(count - 1, Int((p.x + radius) / colW))
             if lo > hi { continue }
-            var changed = false
-            for c in lo...hi where hs[c] > 0.1 {
+            for c in lo...hi where heights[id][c] > 0.1 {
                 let x = colX(c)
-                guard let top = s.topY(at: x), abs(p.y - (top - hs[c] / 2)) <= 26 + hs[c] else { continue }
-                let take = min(hs[c], (0.5 + min(speed, 1500) * 0.006) * (1 - min(1, abs(x - p.x) / radius)))
+                guard let top = s.topY(at: x), abs(p.y - (top - heights[id][c] / 2)) <= 26 + heights[id][c] else { continue }
+                let take = min(heights[id][c], (0.5 + min(speed, 1500) * 0.006) * (1 - min(1, abs(x - p.x) / radius)))
                 if take <= 0.01 { continue }
-                hs[c] -= take
-                changed = true
+                heights[id][c] -= take
+                pileDirty = true
                 if Int.random(in: 0..<3) == 0 {
-                    spawnDebris(x: x, y: top - hs[c] - 1, vx: v.x * 0.22, vy: max(10, v.y * 0.22), count: 1)
+                    spawnDebris(x: x, y: top - heights[id][c] - 1, vx: v.x * 0.22, vy: max(10, v.y * 0.22), count: 1)
                 }
             }
-            if changed { heights[s.id] = hs; pileDirty = true }
         }
     }
 
@@ -415,21 +431,19 @@ final class SnowOverlayView: UIView {
         let speed = abs(shift) / max(dt, 0.001)
         lensLast = rect
         guard info.lifted || speed > 120 else { return }
-        for s in surfaces {
-            guard var hs = heights[s.id], rect.intersects(s.frame.insetBy(dx: -10, dy: -28)) else { continue }
-            let lo = max(0, Int((rect.minX - 6) / colW)), hi = min(hs.count - 1, Int((rect.maxX + 6) / colW))
+        for s in surfaces where s.id >= 1 && s.id <= 3 && rect.intersects(s.frame.insetBy(dx: -10, dy: -28)) {
+            let id = s.id, count = heights[id].count
+            let lo = max(0, Int((rect.minX - 6) / colW)), hi = min(count - 1, Int((rect.maxX + 6) / colW))
             if lo > hi { continue }
-            var changed = false
-            for c in lo...hi where hs[c] > 0.05 {
+            for c in lo...hi where heights[id][c] > 0.05 {
                 let x = colX(c)
                 guard let top = s.topY(at: x) else { continue }
-                hs[c] -= min(hs[c], (info.lifted ? 26 : 16) * dt + 0.1)
-                changed = true
+                heights[id][c] -= min(heights[id][c], (info.lifted ? 26 : 16) * dt + 0.1)
+                pileDirty = true
                 if Int.random(in: 0..<3) == 0 {
-                    spawnDebris(x: x, y: top - hs[c] - 1, vx: (x < rect.midX ? -55 : 55) + shift / max(dt, 0.001) * 0.2, vy: 25, count: 1)
+                    spawnDebris(x: x, y: top - heights[id][c] - 1, vx: (x < rect.midX ? -55 : 55) + shift / max(dt, 0.001) * 0.2, vy: 25, count: 1)
                 }
             }
-            if changed { heights[s.id] = hs; pileDirty = true }
         }
     }
 
@@ -450,10 +464,12 @@ final class SnowOverlayView: UIView {
         CATransaction.commit()
     }
 
+    /// Lớp tuyết: mép trên là đường cong mượt đi qua các cột (không bậc thang), mép dưới bám đúng đường bo của mặt phẳng,
+    /// hai đầu thon về 0 nên không có góc nhọn hay tuyết lòi ra ngoài.
     private func pilePath() -> CGPath {
         let path = UIBezierPath()
-        for s in surfaces {
-            guard let hs = heights[s.id] else { continue }
+        for s in surfaces where s.id >= 1 && s.id <= 3 {
+            let hs = heights[s.id]
             var c = 0
             while c < hs.count {
                 if hs[c] < 0.15 { c += 1; continue }
@@ -466,11 +482,15 @@ final class SnowOverlayView: UIView {
                     guard let top = s.topY(at: x) else { continue }
                     let h = (k >= c && k <= end) ? hs[k] : 0
                     upper.append(CGPoint(x: x, y: top - h))
-                    lower.append(CGPoint(x: x, y: top + 1))
+                    lower.append(CGPoint(x: x, y: top + 1.5))
                 }
-                if upper.count >= 2 {
+                if upper.count >= 3 {
                     path.move(to: upper[0])
-                    for p in upper.dropFirst() { path.addLine(to: p) }
+                    for i in 1..<(upper.count - 1) {
+                        let mid = CGPoint(x: (upper[i].x + upper[i + 1].x) / 2, y: (upper[i].y + upper[i + 1].y) / 2)
+                        path.addQuadCurve(to: mid, controlPoint: upper[i])
+                    }
+                    path.addLine(to: upper[upper.count - 1])
                     for p in lower.reversed() { path.addLine(to: p) }
                     path.close()
                 }

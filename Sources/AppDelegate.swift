@@ -30,12 +30,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                 guard let self = self, let window = window else { return }
                 BuildGuard.acknowledged = true
                 self.launchApp(in: window)
+                AppLock.lockNow()
             }
             window.rootViewController = notice
             window.makeKeyAndVisible()
             return true
         }
         launchApp(in: window)
+        AppLock.lockNow()
         return true
     }
 
@@ -86,11 +88,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
+        AppLock.didEnterBackground()
         PlayLog.shared.flush()
         MochyCloud.shared.syncNow()
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
+        AppLock.didBecomeActive()
         // Tự kiểm tra cập nhật (tối đa mỗi 6 giờ, và chỉ khi người dùng không tắt trong Cài đặt).
         Updater.shared.autoCheckIfNeeded()
         BackupManager.autoBackupIfNeeded()

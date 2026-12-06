@@ -18,6 +18,9 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+"Nhập mật khẩu để vào Mochy": "Enter password to open Mochy",
+"Nhập sai nhiều lần. Thử lại sau %@ giây.": "Too many wrong attempts. Try again in %@ seconds.",
+"Sai mật khẩu.": "Wrong password.",
 "Giáng sinh · tự chọn hôm nay: %@": "Christmas · auto pick today: %@",
 "Đọc sách có nút dịch, hiện bài đang nghe và icon mới.": "Book reader with translation, now playing and new icons.",
 "Biểu tượng mới Vàng kim, đổi lại trong Cài đặt, Biểu tượng ứng dụng.": "New Gold icon. Change it back in Settings, App icon.",

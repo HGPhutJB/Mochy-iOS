@@ -56,6 +56,20 @@ enum Theme {
             let sat = max(0.62, min(1, s * 1.15))
             let bright: CGFloat = isDark ? 0.96 : 0.78
             color = UIColor(hue: h, saturation: sat, brightness: bright, alpha: 1)
+        } else if let image = image {
+            // Bìa xám / đen trắng: màu nhấn trắng xám trung tính, theo độ sáng trung bình của bìa.
+            let sw = ArtPalette.swatches(from: image)
+            let total = sw.reduce(0) { $0 + $1.weight }
+            var avg: CGFloat = 0.5
+            if total > 0 {
+                avg = sw.reduce(CGFloat(0)) { acc, x in
+                    var w: CGFloat = 0, a: CGFloat = 0
+                    x.color.getWhite(&w, alpha: &a)
+                    return acc + w * x.weight
+                } / total
+            }
+            let white: CGFloat = isDark ? 0.62 + 0.16 * avg : 0.40 - 0.12 * avg
+            color = UIColor(white: white, alpha: 1)
         }
         songAccent = color
         NotificationCenter.default.post(name: .accentChanged, object: nil)

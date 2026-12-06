@@ -24,8 +24,8 @@ import CommonCrypto
 ///  9. Chỉ nhận build cao hơn bản đang chạy (chống hạ cấp).
 /// 10. Không còn bản update.json dạng thường của kênh dev trên release, và app từ chối mọi gói không phải định dạng mã hóa.
 enum DevGate {
-    private static let localSalt = Data(base64Encoded: "CSOw8cwwhie86L5tvt2CMQ==")!
-    private static let localVerifier = "3ddcba2db62cead3821037292ddc2a21084122276bbaaebd62490843785e2d18"
+    private static let localSalt = Data(base64Encoded: "ogaHrl5uxOi5ItMpIRP5JQ==")!
+    private static let localVerifier = "6b09234f623e415e6d56bca942c741ab3a72dbf862eedffe96769da3b55f146c"
     private static let rounds: UInt32 = 200_000
     private static let magic = Data("MCH1".utf8)
 
@@ -55,7 +55,7 @@ enum DevGate {
 
     // MARK: - Mật mã
 
-    private static func pbkdf2(_ password: Data, salt: Data, length: Int) -> Data? {
+    static func pbkdf2(_ password: Data, salt: Data, length: Int) -> Data? {
         var out = [UInt8](repeating: 0, count: length)
         let status = password.withUnsafeBytes { (pw: UnsafeRawBufferPointer) -> Int32 in
             salt.withUnsafeBytes { (sl: UnsafeRawBufferPointer) -> Int32 in
@@ -69,14 +69,14 @@ enum DevGate {
         return status == Int32(kCCSuccess) ? Data(out) : nil
     }
 
-    private static func constantTimeEqual(_ a: Data, _ b: Data) -> Bool {
+    static func constantTimeEqual(_ a: Data, _ b: Data) -> Bool {
         guard a.count == b.count else { return false }
         var diff: UInt8 = 0
         for i in 0..<a.count { diff |= a[a.startIndex + i] ^ b[b.startIndex + i] }
         return diff == 0
     }
 
-    private static func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
+    static func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
 
     /// Kiểm tra mật khẩu cục bộ (chạy nền, mất chừng nửa giây).
     static func verifyLocally(_ password: String) -> Bool {
