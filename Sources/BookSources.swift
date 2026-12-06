@@ -148,34 +148,113 @@ enum BookSources {
 
     // MARK: - Wikisource tiếng Việt
 
-    private static func searchWikisource(_ query: String, done: @escaping ([OnlineBook], Bool) -> Void) {
+    private static func wikisourceBook(_ title: String) -> OnlineBook? {
+        var e = URLComponents(string: "https://ws-export.wmcloud.org/")!
+        e.queryItems = [URLQueryItem(name: "format", value: "epub"), URLQueryItem(name: "lang", value: "vi"),
+                        URLQueryItem(name: "page", value: title)]
+        guard let link = e.url else { return nil }
+        return OnlineBook(title: title, author: "", source: wikisourceName,
+                          note: L("Văn bản trên Wikisource (phạm vi công cộng hoặc giấy phép mở), xuất EPUB bằng công cụ của Wikimedia."),
+                          language: "vi", url: link)
+    }
+
+    /// Trang gốc của tác phẩm (không có "/") lên trước: xuất EPUB trang gốc sẽ gồm cả các chương con.
+    private static func wikisourceBooks(titles: [String], limit: Int) -> [OnlineBook] {
+        let sorted = titles.filter { !$0.contains("/") } + titles.filter { $0.contains("/") }
+        return sorted.prefix(limit).compactMap(wikisourceBook)
+    }
+
+    private static func wikisourceAPI(_ items: [URLQueryItem], parse: @escaping ([String: Any]) -> [String]?, done: @escaping ([String]?) -> Void) {
         var c = URLComponents(string: "https://vi.wikisource.org/w/api.php")!
-        c.queryItems = [URLQueryItem(name: "action", value: "query"), URLQueryItem(name: "list", value: "search"),
-                        URLQueryItem(name: "srsearch", value: query), URLQueryItem(name: "srnamespace", value: "0"),
-                        URLQueryItem(name: "srlimit", value: "20"), URLQueryItem(name: "format", value: "json")]
-        guard let url = c.url else { DispatchQueue.main.async { done([], true) }; return }
+        c.queryItems = items + [URLQueryItem(name: "format", value: "json")]
+        guard let url = c.url else { DispatchQueue.main.async { done(nil) }; return }
         URLSession.shared.dataTask(with: request(url)) { data, _, _ in
-            var out: [OnlineBook] = []
-            var ok = false
-            if let data = data,
-               let obj = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any],
-               let q = obj["query"] as? [String: Any], let hits = q["search"] as? [[String: Any]] {
-                ok = true
-                let titles = hits.compactMap { $0["title"] as? String }
-                // Trang gốc của tác phẩm (không có "/") lên trước: xuất EPUB trang gốc sẽ gồm cả các chương con.
-                let sorted = titles.filter { !$0.contains("/") } + titles.filter { $0.contains("/") }
-                for t in sorted.prefix(12) {
-                    var e = URLComponents(string: "https://ws-export.wmcloud.org/")!
-                    e.queryItems = [URLQueryItem(name: "format", value: "epub"), URLQueryItem(name: "lang", value: "vi"),
-                                    URLQueryItem(name: "page", value: t)]
-                    guard let link = e.url else { continue }
-                    out.append(OnlineBook(title: t, author: "", source: wikisourceName,
-                                          note: L("Văn bản trên Wikisource (phạm vi công cộng hoặc giấy phép mở), xuất EPUB bằng công cụ của Wikimedia."),
-                                          language: "vi", url: link))
-                }
-            }
-            DispatchQueue.main.async { done(out, !ok) }
+            var titles: [String]?
+            if let data = data, let obj = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] { titles = parse(obj) }
+            DispatchQueue.main.async { done(titles) }
         }.resume()
+    }
+
+    private static func searchWikisource(_ query: String, done: @escaping ([OnlineBook], Bool) -> Void) {
+        wikisourceAPI([URLQueryItem(name: "action", value: "query"), URLQueryItem(name: "list", value: "search"),
+                       URLQueryItem(name: "srsearch", value: query), URLQueryItem(name: "srnamespace", value: "0"),
+                       URLQueryItem(name: "srlimit", value: "20")],
+                      parse: { obj in
+                          guard let q = obj["query"] as? [String: Any], let hits = q["search"] as? [[String: Any]] else { return nil }
+                          return hits.compactMap { $0["title"] as? String }
+                      }) { titles in
+            done(titles.map { wikisourceBooks(titles: $0, limit: 12) } ?? [], titles == nil)
+        }
+    }
+
+    /// Các tác phẩm trong một thể loại của Wikisource; thể loại trống/không có thì tìm theo từ khóa.
+    private static func wikisourceCategory(_ name: String, limit: Int, done: @escaping ([OnlineBook]) -> Void) {
+        wikisourceAPI([URLQueryItem(name: "action", value: "query"), URLQueryItem(name: "list", value: "categorymembers"),
+                       URLQueryItem(name: "cmtitle", value: "Thể loại:" + name), URLQueryItem(name: "cmtype", value: "page"),
+                       URLQueryItem(name: "cmnamespace", value: "0"), URLQueryItem(name: "cmlimit", value: "50")],
+                      parse: { obj in
+                          guard let q = obj["query"] as? [String: Any], let members = q["categorymembers"] as? [[String: Any]] else { return nil }
+                          return members.compactMap { $0["title"] as? String }
+                      }) { titles in
+            if let titles = titles, !titles.isEmpty { done(wikisourceBooks(titles: titles, limit: limit)); return }
+            searchWikisource(name) { list, _ in done(Array(list.prefix(limit))) }
+        }
+    }
+
+    // MARK: - Thể loại (kệ sách theo nội dung)
+
+    /// Một thể loại hiển thị thành kệ ngang ở tab Sách và thành lưới khi bấm vào.
+    struct Category {
+        enum Region { case vietnam, world }
+        let id: String
+        let title: String
+        let region: Region
+        let topic: String      // Wikisource: tên thể loại; Gutenberg: chủ đề
+    }
+
+    static let categories: [Category] = [
+        Category(id: "vn-novel", title: L("Tiểu thuyết Việt Nam"), region: .vietnam, topic: "Tiểu thuyết"),
+        Category(id: "vn-short", title: L("Truyện ngắn Việt Nam"), region: .vietnam, topic: "Truyện ngắn"),
+        Category(id: "vn-poem", title: L("Thơ Việt Nam"), region: .vietnam, topic: "Thơ"),
+        Category(id: "vn-folk", title: L("Truyện dân gian"), region: .vietnam, topic: "Truyện dân gian"),
+        Category(id: "w-fiction", title: L("Tiểu thuyết và văn học"), region: .world, topic: "fiction"),
+        Category(id: "w-children", title: L("Trẻ em & Thanh thiếu niên"), region: .world, topic: "children"),
+        Category(id: "w-nonfiction", title: L("Phi hư cấu"), region: .world, topic: "philosophy"),
+        Category(id: "w-biography", title: L("Tiểu sử - Hồi ức"), region: .world, topic: "biography"),
+        Category(id: "w-scifi", title: L("Khoa học viễn tưởng"), region: .world, topic: "science fiction"),
+        Category(id: "w-mystery", title: L("Trinh thám"), region: .world, topic: "detective"),
+        Category(id: "w-horror", title: L("Kinh dị"), region: .world, topic: "horror")
+    ]
+
+    private static let catDayKey = "books.cat.day"
+    private static func catDataKey(_ id: String) -> String { return "books.cat.data." + id }
+
+    /// Sách của một thể loại, lưu theo ngày (mỗi ngày đổi trang kết quả cho mới). `completion` trên main.
+    static func books(in category: Category, completion: @escaping ([OnlineBook]) -> Void) {
+        let d = UserDefaults.standard
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+        if d.integer(forKey: catDayKey + "." + category.id) == day, let data = d.data(forKey: catDataKey(category.id)),
+           let cached = try? JSONDecoder().decode([OnlineBook].self, from: data), !cached.isEmpty {
+            completion(cached)
+            return
+        }
+        let finish: ([OnlineBook]) -> Void = { list in
+            if !list.isEmpty, let data = try? JSONEncoder().encode(list) {
+                d.set(day, forKey: catDayKey + "." + category.id)
+                d.set(data, forKey: catDataKey(category.id))
+            }
+            completion(list)
+        }
+        switch category.region {
+        case .vietnam:
+            wikisourceCategory(category.topic, limit: 30, done: finish)
+        case .world:
+            var g = URLComponents(string: "https://gutendex.com/books")!
+            g.queryItems = [URLQueryItem(name: "topic", value: category.topic), URLQueryItem(name: "page", value: String(day % 3 + 1))]
+            var o = URLComponents(string: "https://www.gutenberg.org/ebooks/search.opds/")!
+            o.queryItems = [URLQueryItem(name: "query", value: category.topic)]
+            fetchGutenberg(gutendex: g.url, opds: o.url, limit: 30) { list, _ in finish(list) }
+        }
     }
 
     // MARK: - Tải về

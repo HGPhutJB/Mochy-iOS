@@ -18,6 +18,21 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+"Kinh dị": "Horror",
+"Trinh thám": "Mystery & Detective",
+"Khoa học viễn tưởng": "Science fiction",
+"Tiểu sử - Hồi ức": "Biography & Memoir",
+"Phi hư cấu": "Non-fiction",
+"Trẻ em & Thanh thiếu niên": "Children & Young adults",
+"Tiểu thuyết và văn học": "Fiction & literature",
+"Truyện dân gian": "Folk tales",
+"Thơ Việt Nam": "Vietnamese poetry",
+"Truyện ngắn Việt Nam": "Vietnamese short stories",
+"Tiểu thuyết Việt Nam": "Vietnamese novels",
+"Mục này đang tải, thử lại sau giây lát": "This section is still loading, try again in a moment",
+"ĐỌC": "READ",
+"BỘ SƯU TẬP NỔI BẬT": "FEATURED COLLECTION",
+"Mục": "Browse",
 "Lưu vào Sách": "Save to Books",
 "Xoá sách": "Delete book",
 "Mở để đọc": "Open to read",
