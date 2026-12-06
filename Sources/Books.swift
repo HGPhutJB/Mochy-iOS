@@ -31,6 +31,7 @@ struct BookRecord: Codable, Equatable {
     var chapters: Int = 0
     var bookmarks: [BookBookmark] = []
     var cover: String?          // tên tệp ảnh bìa trong Books/covers (nếu có)
+    var temporary: Bool = false // bản đọc tạm từ mạng: chưa lưu vào thư viện, đóng sách là xoá
 
     /// Tiến độ đọc 0...1 (0 khi chưa biết số chương).
     var progress: Double {
@@ -52,7 +53,10 @@ enum BookError: Error {
 /// Kho sách: tệp nằm trong Documents/Books, danh sách + tiến độ lưu ở index.json.
 final class BookStore: NSObject {
     static let shared = BookStore()
-    private(set) var books: [BookRecord] = []
+    /// Mọi sách đang có, kể cả bản đọc tạm (chưa lưu).
+    private var all: [BookRecord] = []
+    /// Sách đã lưu vào thư viện (không gồm bản đọc tạm).
+    var books: [BookRecord] { return all.filter { !$0.temporary } }
     private var saveWork: DispatchWorkItem?
 
     let directory: URL = {
@@ -99,13 +103,14 @@ final class BookStore: NSObject {
         super.init()
         if let data = try? Data(contentsOf: indexURL),
            let list = try? JSONDecoder().decode([BookRecord].self, from: data) {
-            books = list
+            all = list
         }
+        purgeOrphans()
         NotificationCenter.default.addObserver(self, selector: #selector(saveNow),
                                                name: UIApplication.willResignActiveNotification, object: nil)
     }
 
-    func book(id: String) -> BookRecord? { return books.first { $0.id == id } }
+    func book(id: String) -> BookRecord? { return all.first { $0.id == id } }
     func fileURL(_ record: BookRecord) -> URL { return directory.appendingPathComponent(record.file) }
 
     @objc func saveNow() {
@@ -130,7 +135,7 @@ final class BookStore: NSObject {
 
     /// Sao chép một tệp sách vào kho. `source` là nguồn gốc (ví dụ tên kho sách công cộng) để hiển thị cho người dùng.
     @discardableResult
-    func add(from url: URL, title: String? = nil, author: String? = nil, source: String? = nil) throws -> BookRecord {
+    func add(from url: URL, title: String? = nil, author: String? = nil, source: String? = nil, temporary: Bool = false) throws -> BookRecord {
         let ext = url.pathExtension.lowercased()
         guard let format = BookFormat(rawValue: ext) else { throw BookError.unsupported }
         let id = UUID().uuidString
@@ -141,6 +146,7 @@ final class BookStore: NSObject {
 
         var record = BookRecord(id: id, title: title ?? url.deletingPathExtension().lastPathComponent,
                                 author: author ?? "", format: format, file: name, source: source, addedAt: Date())
+        record.temporary = temporary
         switch format {
         case .epub:
             guard let epub = EPUBLoader.metadata(of: dest) else {
@@ -164,51 +170,78 @@ final class BookStore: NSObject {
         case .txt:
             break
         }
-        books.insert(record, at: 0)
-        changed()
+        all.insert(record, at: 0)
+        if !temporary { changed() }
         return record
+    }
+
+    /// Giữ bản đọc tạm lại thành sách trong thư viện.
+    func keep(id: String) {
+        guard let i = all.firstIndex(where: { $0.id == id }), all[i].temporary else { return }
+        all[i].temporary = false
+        changed()
+    }
+
+    /// Bỏ bản đọc tạm chưa được lưu (gọi khi đóng sách); sách đã lưu thì không bị đụng tới.
+    func discardTemporary(id: String) {
+        guard let rec = all.first(where: { $0.id == id }), rec.temporary else { return }
+        saveWork?.cancel()
+        try? FileManager.default.removeItem(at: fileURL(rec))
+        try? FileManager.default.removeItem(at: cacheDirectory.appendingPathComponent(rec.id))
+        if let c = rec.cover { try? FileManager.default.removeItem(at: coversDirectory.appendingPathComponent(c)) }
+        all.removeAll { $0.id == id }
+    }
+
+    /// Dọn tệp mồ côi (bản đọc tạm còn sót khi app bị tắt giữa chừng).
+    private func purgeOrphans() {
+        let known = Set(all.map { $0.file })
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for f in files where ["epub", "txt", "pdf"].contains((f as NSString).pathExtension.lowercased()) && !known.contains(f) {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(f))
+            try? FileManager.default.removeItem(at: cacheDirectory.appendingPathComponent((f as NSString).deletingPathExtension))
+        }
     }
 
     func remove(_ record: BookRecord) {
         try? FileManager.default.removeItem(at: fileURL(record))
         try? FileManager.default.removeItem(at: cacheDirectory.appendingPathComponent(record.id))
         if let c = record.cover { try? FileManager.default.removeItem(at: coversDirectory.appendingPathComponent(c)) }
-        books.removeAll { $0.id == record.id }
+        all.removeAll { $0.id == record.id }
         changed()
     }
 
     // MARK: - Tiến độ, đánh dấu
 
     func setProgress(id: String, chapter: Int, fraction: Double) {
-        guard let i = books.firstIndex(where: { $0.id == id }) else { return }
-        books[i].chapter = chapter
-        books[i].fraction = min(1, max(0, fraction))
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return }
+        all[i].chapter = chapter
+        all[i].fraction = min(1, max(0, fraction))
         scheduleSave()
     }
 
     func setChapters(id: String, count: Int) {
-        guard let i = books.firstIndex(where: { $0.id == id }), books[i].chapters != count else { return }
-        books[i].chapters = count
+        guard let i = all.firstIndex(where: { $0.id == id }), all[i].chapters != count else { return }
+        all[i].chapters = count
         scheduleSave()
     }
 
     func addBookmark(id: String, _ mark: BookBookmark) {
-        guard let i = books.firstIndex(where: { $0.id == id }) else { return }
-        books[i].bookmarks.append(mark)
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return }
+        all[i].bookmarks.append(mark)
         saveNow()
     }
 
     func removeBookmark(id: String, at index: Int) {
-        guard let i = books.firstIndex(where: { $0.id == id }), index >= 0, index < books[i].bookmarks.count else { return }
-        books[i].bookmarks.remove(at: index)
+        guard let i = all.firstIndex(where: { $0.id == id }), index >= 0, index < all[i].bookmarks.count else { return }
+        all[i].bookmarks.remove(at: index)
         saveNow()
     }
 
     func touch(id: String) {
         // Sách vừa mở đưa lên đầu danh sách.
-        guard let i = books.firstIndex(where: { $0.id == id }), i > 0 else { return }
-        let b = books.remove(at: i)
-        books.insert(b, at: 0)
+        guard let i = all.firstIndex(where: { $0.id == id }), i > 0 else { return }
+        let b = all.remove(at: i)
+        all.insert(b, at: 0)
         saveNow()
         NotificationCenter.default.post(name: .booksChanged, object: nil)
     }

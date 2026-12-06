@@ -18,6 +18,7 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+"Lưu vào Sách": "Save to Books",
 "Xoá sách": "Delete book",
 "Mở để đọc": "Open to read",
 "Đã đọc %@%": "%@% read",

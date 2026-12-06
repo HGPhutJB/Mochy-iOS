@@ -387,6 +387,41 @@ enum Icons {
         }
     }
 
+    /// Biểu tượng tài khoản: hình tròn có đầu và vai khoét rỗng (tô theo màu nhấn khi dùng làm template).
+    static func account(_ size: CGFloat) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
+        let image = renderer.image { ctx in
+            let c = ctx.cgContext
+            let s = size
+            UIColor.black.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: s, height: s)).fill()
+            c.saveGState()
+            c.addEllipse(in: CGRect(x: 0, y: 0, width: s, height: s))
+            c.clip()
+            c.setBlendMode(.clear)
+            UIBezierPath(ovalIn: CGRect(x: s * 0.31, y: s * 0.17, width: s * 0.38, height: s * 0.38)).fill()
+            UIBezierPath(ovalIn: CGRect(x: s * 0.16, y: s * 0.62, width: s * 0.68, height: s * 0.62)).fill()
+            c.restoreGState()
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }
+
+    /// Tia âm thanh: 5 thanh nhảy theo `phase` (dùng khi đang nghe nhận diện nhạc).
+    static func wave(_ size: CGFloat, phase: CGFloat) -> UIImage {
+        return make(size) { s in
+            let weights: [CGFloat] = [0.55, 0.85, 1.0, 0.8, 0.5]
+            let barW = s * 0.10, gap = s * 0.075
+            let total = barW * 5 + gap * 4
+            var x = (s - total) / 2
+            for (i, w) in weights.enumerated() {
+                let k = 0.35 + 0.65 * abs(sin(phase + CGFloat(i) * 0.9))
+                let h = max(barW, s * 0.7 * w * k)
+                UIBezierPath(roundedRect: CGRect(x: x, y: (s - h) / 2, width: barW, height: h), cornerRadius: barW / 2).fill()
+                x += barW + gap
+            }
+        }
+    }
+
     static func clock(_ size: CGFloat) -> UIImage {
         return timer(size)
     }

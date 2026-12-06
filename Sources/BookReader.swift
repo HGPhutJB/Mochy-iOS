@@ -300,9 +300,11 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
     private var pendingAnchor: String?
     private var webView: WKWebView!
     private var settingsButton: UIBarButtonItem!
+    private var isTemporary: Bool
 
     init(record: BookRecord, book: WebBook) {
         recordID = record.id
+        isTemporary = record.temporary
         self.book = book
         chapter = min(max(0, record.chapter), book.spine.count - 1)
         fraction = record.fraction
@@ -326,6 +328,7 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Đóng"), style: .plain, target: self, action: #selector(close))
         settingsButton = UIBarButtonItem(title: "Aa", style: .plain, target: self, action: #selector(showSettings))
         navigationItem.rightBarButtonItems = [UIBarButtonItem(title: L("Mục lục"), style: .plain, target: self, action: #selector(showList)), settingsButton]
+            + (isTemporary ? [UIBarButtonItem(title: L("Lưu"), style: .done, target: self, action: #selector(keepBook))] : [])
         let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
         toolbarItems = [UIBarButtonItem(title: L("‹ Trước"), style: .plain, target: self, action: #selector(prevChapter)), flex,
                         UIBarButtonItem(title: L("Đánh dấu"), style: .plain, target: self, action: #selector(addMark)), flex,
@@ -428,7 +431,15 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
 
     @objc private func close() {
         BookStore.shared.saveNow()
-        dismiss(animated: true, completion: nil)
+        let id = recordID
+        dismiss(animated: true) { BookStore.shared.discardTemporary(id: id) }
+    }
+
+    @objc private func keepBook() {
+        BookStore.shared.keep(id: recordID)
+        isTemporary = false
+        navigationItem.rightBarButtonItems = navigationItem.rightBarButtonItems?.filter { $0.title != L("Lưu") }
+        Toast.show(L("Đã thêm vào Sách"))
     }
 
     @objc private func prevChapter() {
@@ -521,9 +532,11 @@ final class PDFReaderViewController: UIViewController {
     private let document: PDFDocument
     private let pdfView = PDFView()
     private let startPage: Int
+    private var isTemporary: Bool
 
     init(record: BookRecord, document: PDFDocument) {
         recordID = record.id
+        isTemporary = record.temporary
         self.document = document
         startPage = min(max(0, record.chapter), max(0, document.pageCount - 1))
         super.init(nibName: nil, bundle: nil)
@@ -547,7 +560,8 @@ final class PDFReaderViewController: UIViewController {
         if let page = document.page(at: startPage) { pdfView.go(to: page) }
 
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Đóng"), style: .plain, target: self, action: #selector(close))
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Mục lục"), style: .plain, target: self, action: #selector(showList))
+        navigationItem.rightBarButtonItems = [UIBarButtonItem(title: L("Mục lục"), style: .plain, target: self, action: #selector(showList))]
+            + (isTemporary ? [UIBarButtonItem(title: L("Lưu"), style: .done, target: self, action: #selector(keepBook))] : [])
         let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
         toolbarItems = [flex, UIBarButtonItem(title: L("Đánh dấu"), style: .plain, target: self, action: #selector(addMark)), flex]
         NotificationCenter.default.addObserver(self, selector: #selector(pageChanged), name: .PDFViewPageChanged, object: pdfView)
@@ -573,7 +587,15 @@ final class PDFReaderViewController: UIViewController {
 
     @objc private func close() {
         BookStore.shared.saveNow()
-        dismiss(animated: true, completion: nil)
+        let id = recordID
+        dismiss(animated: true) { BookStore.shared.discardTemporary(id: id) }
+    }
+
+    @objc private func keepBook() {
+        BookStore.shared.keep(id: recordID)
+        isTemporary = false
+        navigationItem.rightBarButtonItems = navigationItem.rightBarButtonItems?.filter { $0.title != L("Lưu") }
+        Toast.show(L("Đã thêm vào Sách"))
     }
 
     @objc private func addMark() {

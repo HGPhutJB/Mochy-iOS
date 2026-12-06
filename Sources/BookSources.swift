@@ -203,39 +203,46 @@ enum BookSources {
     }
 }
 
-/// Hộp xác nhận + tải sách về kho (dùng chung cho tab Sách và tìm kiếm).
+/// Đọc sách online (bản tạm, không lưu) hoặc lưu vào thư viện.
 enum BookDownloader {
     private static var busy = false
 
-    static func confirm(_ book: OnlineBook, from vc: UIViewController) {
+    /// Bấm một sách trên mạng: mở đọc ngay bằng bản tạm.
+    static func read(_ book: OnlineBook, from vc: UIViewController) {
+        fetch(book, temporary: true) { [weak vc] record in
+            guard let vc = vc else { return }
+            BookReader.open(record, from: vc)
+        }
+    }
+
+    /// Hộp chọn (giữ lâu / từ kết quả tìm): thông tin giấy phép + Đọc ngay / Lưu vào Sách.
+    static func present(_ book: OnlineBook, from vc: UIViewController) {
         guard !busy else { return }
         let message = [book.author, book.source, book.note].filter { !$0.isEmpty }.joined(separator: "\n")
         let alert = UIAlertController(title: book.title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
-        alert.addAction(UIAlertAction(title: L("Tải về"), style: .default) { [weak vc] _ in
+        alert.addAction(UIAlertAction(title: L("Đọc ngay"), style: .default) { [weak vc] _ in
             guard let vc = vc else { return }
-            download(book, from: vc)
+            read(book, from: vc)
         })
+        alert.addAction(UIAlertAction(title: L("Lưu vào Sách"), style: .default) { _ in
+            fetch(book, temporary: false) { _ in Toast.show(L("Đã thêm vào Sách")) }
+        })
+        alert.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
         vc.present(alert, animated: true, completion: nil)
     }
 
-    private static func download(_ book: OnlineBook, from vc: UIViewController) {
+    private static func fetch(_ book: OnlineBook, temporary: Bool, done: @escaping (BookRecord) -> Void) {
+        guard !busy else { return }
         busy = true
         Toast.show(L("Đang tải sách…"))
-        BookSources.download(book) { [weak vc] file, error in
+        BookSources.download(book) { file, error in
             busy = false
             guard let file = file else { Toast.show(error ?? L("Không tải được sách.")); return }
             defer { try? FileManager.default.removeItem(at: file) }
             do {
-                let record = try BookStore.shared.add(from: file, title: book.title, author: book.author.isEmpty ? nil : book.author, source: book.source)
-                guard let vc = vc else { return }
-                let done = UIAlertController(title: L("Đã thêm vào Sách"), message: record.title, preferredStyle: .alert)
-                done.addAction(UIAlertAction(title: L("Để sau"), style: .cancel, handler: nil))
-                done.addAction(UIAlertAction(title: L("Đọc ngay"), style: .default) { [weak vc] _ in
-                    guard let vc = vc else { return }
-                    BookReader.open(record, from: vc)
-                })
-                vc.present(done, animated: true, completion: nil)
+                let record = try BookStore.shared.add(from: file, title: book.title, author: book.author.isEmpty ? nil : book.author,
+                                                      source: book.source, temporary: temporary)
+                done(record)
             } catch let e as BookError {
                 Toast.show(e.message)
             } catch {

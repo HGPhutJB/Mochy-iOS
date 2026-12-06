@@ -81,11 +81,15 @@ final class AccountAvatarButton: UIButton {
                 (letter as NSString).draw(at: CGPoint(x: (s - size.width) / 2, y: (s - size.height) / 2), withAttributes: attrs)
             } else {
                 // Nền xám nhạt + hình người (đầu tròn, vai bán nguyệt) như biểu tượng person.crop.circle.fill.
-                UIColor(red: 0.07, green: 0.47, blue: 0.97, alpha: 1).setFill()
-                c.fill(rect)
+                // Biểu tượng tài khoản mặc định: nền màu nhấn (sáng dần lên trên), đầu tròn + vai trắng.
+                let top = Theme.accent.mixed(with: .white, amount: 0.3).cgColor
+                let colors = [top, Theme.accent.cgColor] as CFArray
+                if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                    c.drawLinearGradient(g, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: s), options: [])
+                }
                 UIColor.white.setFill()
-                UIBezierPath(ovalIn: CGRect(x: s * 0.30, y: s * 0.16, width: s * 0.40, height: s * 0.40)).fill()
-                UIBezierPath(ovalIn: CGRect(x: s * 0.14, y: s * 0.62, width: s * 0.72, height: s * 0.66)).fill()
+                UIBezierPath(ovalIn: CGRect(x: s * 0.31, y: s * 0.17, width: s * 0.38, height: s * 0.38)).fill()
+                UIBezierPath(ovalIn: CGRect(x: s * 0.16, y: s * 0.62, width: s * 0.68, height: s * 0.62)).fill()
             }
             c.restoreGState()
         }

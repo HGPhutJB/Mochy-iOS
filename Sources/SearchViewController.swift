@@ -27,12 +27,12 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var searchToken = 0
     private var suggestions: [String] = []
     private var suggestToken = 0
-    private let scope = UISegmentedControl(items: [L("Nhạc"), L("Tài khoản"), L("Sách")])
+    private let scope = IconScopeControl(icons: [Icons.music(20), Icons.book(20), Icons.account(20)])   // 0 nhạc, 1 sách, 2 tài khoản
     private let headerBox = UIView()
     private var users: [CloudUser] = []
     private var accountToken = 0
-    private var accountsScope: Bool { return scope.selectedSegmentIndex == 1 }
-    private var booksScope: Bool { return scope.selectedSegmentIndex == 2 }
+    private var accountsScope: Bool { return scope.selectedSegmentIndex == 2 }
+    private var booksScope: Bool { return scope.selectedSegmentIndex == 1 }
     private var books: [OnlineBook] = []
     private var bookToken = 0
 
@@ -55,12 +55,13 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         searchBar.frame = CGRect(x: 0, y: 0, width: 320, height: 56)
         searchBar.autoresizingMask = [.flexibleWidth]
         Theme.style(searchBar: searchBar)
-        searchBar.showsBookmarkButton = true
-        searchBar.setImage(Icons.mic(22), for: .bookmark, state: .normal)
         scope.selectedSegmentIndex = 0
-        scope.frame = CGRect(x: 16, y: 58, width: 288, height: 32)
-        scope.autoresizingMask = [.flexibleWidth]
+        scope.frame = CGRect(x: 320 - 16 - 168, y: 58, width: 168, height: 36)
+        scope.autoresizingMask = [.flexibleLeftMargin]
         scope.tintColor = Theme.accent
+        setGlassBar(right: [Mat.active
+            ? UIBarButtonItem(image: Icons.mic(22).withRenderingMode(.alwaysTemplate), style: .plain, target: self, action: #selector(micTapped))
+            : GlassBar.circle(icon: Icons.mic(22), target: self, action: #selector(micTapped))])
         scope.addTarget(self, action: #selector(scopeChanged), for: .valueChanged)
         headerBox.frame = CGRect(x: 0, y: 0, width: 320, height: 98)
         headerBox.addSubview(searchBar)
@@ -181,7 +182,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
 
     /// Mở thẳng chế độ tìm sách (nút "Tìm sách" ở tab Sách).
     func activateBooksScope() {
-        scope.selectedSegmentIndex = 2
+        scope.selectedSegmentIndex = 1
         scopeChanged()
         searchBar.becomeFirstResponder()
     }
@@ -219,29 +220,63 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
 
     // MARK: - Tìm kiếm
 
-    /// Nút micro: nghe nhạc xung quanh, nhận ra bài thì tìm luôn.
-    func searchBarBookmarkButtonClicked(_ searchBar: UISearchBar) {
+    private var waveTimer: Timer?
+    private var micItem: UIBarButtonItem? { return glassRight?.first ?? navigationItem.rightBarButtonItems?.first }
+    private var micButton: UIButton? { return micItem?.customView?.subviews.compactMap { $0 as? UIButton }.first }
+
+    /// Nút micro tròn: bấm để nghe nhạc xung quanh (tia âm thanh màu nhấn nhảy trong nút), bấm lần nữa để dừng.
+    @objc private func micTapped() {
         searchBar.resignFirstResponder()
-        let alert = UIAlertController(title: L("Đang nghe…"), message: L("Đưa điện thoại lại gần nguồn nhạc, mình nghe khoảng 12 giây."), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L("Hủy"), style: .cancel) { _ in MusicRecognizer.shared.cancel() })
-        present(alert, animated: false)
+        if MusicRecognizer.shared.isListening {
+            MusicRecognizer.shared.cancel()
+            stopWave()
+            return
+        }
+        startWave()
         MusicRecognizer.shared.start { [weak self] result in
-            alert.dismiss(animated: false) {
-                switch result {
-                case .found(let title, let artist):
-                    let query = artist.isEmpty ? title : title + " " + artist
-                    Toast.show(Lf("Nhận diện: %@", query))
-                    guard let self = self else { return }
-                    if self.accountsScope { self.scope.selectedSegmentIndex = 0; self.scopeChanged() }
-                    self.searchBar.text = query
-                    self.runSearch(query)
-                case .notFound:
-                    Toast.show(L("Không nhận ra bài này. Thử lại gần nguồn nhạc hơn."))
-                case .failed(let message):
-                    Toast.show(message)
-                }
+            self?.stopWave()
+            switch result {
+            case .found(let title, let artist):
+                let query = artist.isEmpty ? title : title + " " + artist
+                Toast.show(Lf("Nhận diện: %@", query))
+                guard let self = self else { return }
+                if self.scope.selectedSegmentIndex != 0 { self.scope.selectedSegmentIndex = 0; self.scopeChanged() }
+                self.searchBar.text = query
+                self.runSearch(query)
+            case .notFound:
+                Toast.show(L("Không nhận ra bài này. Thử lại gần nguồn nhạc hơn."))
+            case .failed(let message):
+                Toast.show(message)
             }
         }
+    }
+
+    private func startWave() {
+        waveTimer?.invalidate()
+        let item = micItem
+        var phase: CGFloat = 0
+        waveTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            phase += 0.55
+            let image = Icons.wave(26, phase: phase).withRenderingMode(.alwaysTemplate)
+            if let b = self.micButton { b.setImage(image, for: .normal); b.tintColor = Theme.accent }
+            else { item?.image = image; item?.tintColor = Theme.accent }
+        }
+    }
+
+    private func stopWave() {
+        waveTimer?.invalidate()
+        waveTimer = nil
+        let image = Icons.mic(22).withRenderingMode(.alwaysTemplate)
+        let item = micItem
+        if let b = micButton { b.setImage(image, for: .normal); b.tintColor = Theme.primaryText }
+        else { item?.image = image; item?.tintColor = nil }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if MusicRecognizer.shared.isListening { MusicRecognizer.shared.cancel() }
+        stopWave()
     }
 
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
@@ -447,7 +482,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         tableView.deselectRow(at: indexPath, animated: true)
         if mode == .books {
             searchBar.resignFirstResponder()
-            BookDownloader.confirm(books[indexPath.row], from: self)
+            BookDownloader.present(books[indexPath.row], from: self)
             return
         }
         if mode == .accounts {

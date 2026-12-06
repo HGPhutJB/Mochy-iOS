@@ -326,7 +326,7 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
             cell.configure(items: list.map { BookItem.online($0) })
             cell.onSelect = { [weak self] i in
                 guard let self = self, i < list.count else { return }
-                BookDownloader.confirm(list[i], from: self)
+                BookDownloader.read(list[i], from: self)
             }
             cell.onHold = nil
         } else {
