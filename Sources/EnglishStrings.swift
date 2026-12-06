@@ -18,6 +18,19 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+"Thiết bị không hỗ trợ đổi biểu tượng.": "This device doesn't support changing the app icon.",
+"Cây thông": "Pine tree",
+"Màu nhấn": "Accent",
+"Kẹo gậy": "Candy cane",
+"Tuyết trắng": "Snow white",
+"Băng giá": "Frost",
+"Đèn đêm": "Night lights",
+"Đêm sao": "Starry night",
+"Vàng kim": "Gold",
+"Xanh thông": "Pine green",
+"Đỏ truyền thống": "Classic red",
+"Mặc định": "Default",
+"Biểu tượng ứng dụng": "App icon",
 "Dịch sang": "Translate to",
 "Dịch sang: %@": "Translate to: %@",
 "Đã sao chép": "Copied",
