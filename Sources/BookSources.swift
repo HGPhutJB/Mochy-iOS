@@ -1,7 +1,7 @@
-import Foundation
+import UIKit
 
 /// Một cuốn sách tìm được trên mạng (chỉ nguồn công khai, tải về dạng EPUB).
-struct OnlineBook {
+struct OnlineBook: Codable {
     let title: String
     let author: String
     let source: String      // tên nguồn hiển thị
@@ -57,53 +57,91 @@ enum BookSources {
                           note: L("Sách thuộc phạm vi công cộng tại Hoa Kỳ."), language: language, url: url)
     }
 
-    private static func searchGutenberg(_ query: String, done: @escaping ([OnlineBook], Bool) -> Void) {
-        var c = URLComponents(string: "https://gutendex.com/books")!
-        c.queryItems = [URLQueryItem(name: "search", value: query)]
-        guard let url = c.url else { done([], true); return }
-        URLSession.shared.dataTask(with: request(url)) { data, _, _ in
-            var out: [OnlineBook] = []
-            var ok = false
-            if let data = data,
-               let obj = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any],
-               let results = obj["results"] as? [[String: Any]] {
-                ok = true
-                for b in results.prefix(15) {
-                    guard let id = b["id"] as? Int, let title = b["title"] as? String, (b["copyright"] as? Bool) != true else { continue }
-                    let authors = (b["authors"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.map(flipName)
-                    let formats = b["formats"] as? [String: String] ?? [:]
-                    let lang = (b["languages"] as? [String])?.first ?? ""
-                    if let book = gutenbergBook(id: String(id), title: title, author: authors.joined(separator: ", "),
-                                                language: lang, link: formats["application/epub+zip"]) { out.append(book) }
-                }
+    /// Đọc JSON của Gutendex; nil nếu không phải JSON hợp lệ.
+    private static func parseGutendex(_ data: Data?, limit: Int) -> [OnlineBook]? {
+        guard let data = data,
+              let obj = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any],
+              let results = obj["results"] as? [[String: Any]] else { return nil }
+        var out: [OnlineBook] = []
+        for b in results {
+            guard let id = b["id"] as? Int, let title = b["title"] as? String, (b["copyright"] as? Bool) != true else { continue }
+            let authors = (b["authors"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.map(flipName)
+            let formats = b["formats"] as? [String: String] ?? [:]
+            let lang = (b["languages"] as? [String])?.first ?? ""
+            if let book = gutenbergBook(id: String(id), title: title, author: authors.joined(separator: ", "),
+                                        language: lang, link: formats["application/epub+zip"]) { out.append(book) }
+            if out.count >= limit { break }
+        }
+        return out
+    }
+
+    /// Đọc nguồn OPDS (XML) của Project Gutenberg; nil nếu không phải feed.
+    private static func parseOPDS(_ data: Data?, limit: Int) -> [OnlineBook]? {
+        guard let data = data, let xml = String(data: data, encoding: .utf8), xml.contains("<feed") else { return nil }
+        var out: [OnlineBook] = []
+        for m in HTMLText.matches("<entry>(.*?)</entry>", in: xml) {
+            guard let idMatch = HTMLText.matches("/ebooks/(\\d+)\\.opds", in: m[0]).first,
+                  let title = HTMLText.matches("<title>(.*?)</title>", in: m[0]).first.map({ HTMLText.decode($0[0]) }),
+                  !title.isEmpty else { continue }
+            let author = HTMLText.matches("<content[^>]*>(.*?)</content>", in: m[0]).first.map { HTMLText.decode($0[0]) } ?? ""
+            if let book = gutenbergBook(id: idMatch[0], title: title, author: author, language: "", link: nil) { out.append(book) }
+            if out.count >= limit { break }
+        }
+        return out
+    }
+
+    /// Gutendex trước; lỗi hoặc rỗng thì hỏi nguồn OPDS chính thức. `done` trên main, `true` = cả hai đều lỗi.
+    private static func fetchGutenberg(gutendex: URL?, opds: URL?, limit: Int, done: @escaping ([OnlineBook], Bool) -> Void) {
+        func viaOPDS() {
+            guard let opds = opds else { DispatchQueue.main.async { done([], true) }; return }
+            URLSession.shared.dataTask(with: request(opds)) { data, _, _ in
+                let list = parseOPDS(data, limit: limit)
+                DispatchQueue.main.async { done(list ?? [], list == nil) }
+            }.resume()
+        }
+        guard let gutendex = gutendex else { viaOPDS(); return }
+        URLSession.shared.dataTask(with: request(gutendex)) { data, _, _ in
+            if let list = parseGutendex(data, limit: limit), !list.isEmpty {
+                DispatchQueue.main.async { done(list, false) }
+            } else {
+                viaOPDS()
             }
-            // Gutendex lỗi hoặc không ra gì: hỏi thêm nguồn OPDS chính thức của Project Gutenberg.
-            if ok && !out.isEmpty { DispatchQueue.main.async { done(out, false) }; return }
-            searchGutenbergOPDS(query, done: done)
         }.resume()
     }
 
-    /// Dự phòng khi Gutendex lỗi: nguồn OPDS chính thức của Project Gutenberg.
-    private static func searchGutenbergOPDS(_ query: String, done: @escaping ([OnlineBook], Bool) -> Void) {
-        var c = URLComponents(string: "https://www.gutenberg.org/ebooks/search.opds/")!
-        c.queryItems = [URLQueryItem(name: "query", value: query)]
-        guard let url = c.url else { DispatchQueue.main.async { done([], true) }; return }
-        URLSession.shared.dataTask(with: request(url)) { data, _, _ in
-            var out: [OnlineBook] = []
-            var ok = false
-            if let data = data, let xml = String(data: data, encoding: .utf8), xml.contains("<feed") {
-                ok = true
-                for m in HTMLText.matches("<entry>(.*?)</entry>", in: xml) {
-                    guard let idMatch = HTMLText.matches("/ebooks/(\\d+)\\.opds", in: m[0]).first,
-                          let title = HTMLText.matches("<title>(.*?)</title>", in: m[0]).first.map({ HTMLText.decode($0[0]) }),
-                          !title.isEmpty else { continue }
-                    let author = HTMLText.matches("<content[^>]*>(.*?)</content>", in: m[0]).first.map { HTMLText.decode($0[0]) } ?? ""
-                    if let book = gutenbergBook(id: idMatch[0], title: title, author: author, language: "", link: nil) { out.append(book) }
-                    if out.count >= 15 { break }
-                }
+    private static func searchGutenberg(_ query: String, done: @escaping ([OnlineBook], Bool) -> Void) {
+        var g = URLComponents(string: "https://gutendex.com/books")!
+        g.queryItems = [URLQueryItem(name: "search", value: query)]
+        var o = URLComponents(string: "https://www.gutenberg.org/ebooks/search.opds/")!
+        o.queryItems = [URLQueryItem(name: "query", value: query)]
+        fetchGutenberg(gutendex: g.url, opds: o.url, limit: 15, done: done)
+    }
+
+    // MARK: - Đề xuất hôm nay
+
+    private static let recDayKey = "books.rec.day"
+    private static let recDataKey = "books.rec.data"
+
+    /// Sách nổi tiếng của Project Gutenberg, đổi trang theo ngày; lưu cả ngày để khỏi tải lại. `completion` trên main.
+    static func recommended(completion: @escaping ([OnlineBook]) -> Void) {
+        let d = UserDefaults.standard
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+        if d.integer(forKey: recDayKey) == day, let data = d.data(forKey: recDataKey),
+           let cached = try? JSONDecoder().decode([OnlineBook].self, from: data), !cached.isEmpty {
+            completion(cached)
+            return
+        }
+        var g = URLComponents(string: "https://gutendex.com/books")!
+        g.queryItems = [URLQueryItem(name: "page", value: String(day % 6 + 1))]
+        var o = URLComponents(string: "https://www.gutenberg.org/ebooks/search.opds/")!
+        o.queryItems = [URLQueryItem(name: "sort_order", value: "downloads")]
+        fetchGutenberg(gutendex: g.url, opds: o.url, limit: 12) { list, _ in
+            if !list.isEmpty, let data = try? JSONEncoder().encode(list) {
+                d.set(day, forKey: recDayKey)
+                d.set(data, forKey: recDataKey)
             }
-            DispatchQueue.main.async { done(out, !ok) }
-        }.resume()
+            completion(list)
+        }
     }
 
     // MARK: - Wikisource tiếng Việt
@@ -160,5 +198,47 @@ enum BookSources {
             DispatchQueue.main.async { completion(dest, nil) }
         }
         task.resume()
+    }
+}
+
+/// Hộp xác nhận + tải sách về kho (dùng chung cho tab Sách và tìm kiếm).
+enum BookDownloader {
+    private static var busy = false
+
+    static func confirm(_ book: OnlineBook, from vc: UIViewController) {
+        guard !busy else { return }
+        let message = [book.author, book.source, book.note].filter { !$0.isEmpty }.joined(separator: "\n")
+        let alert = UIAlertController(title: book.title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        alert.addAction(UIAlertAction(title: L("Tải về"), style: .default) { [weak vc] _ in
+            guard let vc = vc else { return }
+            download(book, from: vc)
+        })
+        vc.present(alert, animated: true, completion: nil)
+    }
+
+    private static func download(_ book: OnlineBook, from vc: UIViewController) {
+        busy = true
+        Toast.show(L("Đang tải sách…"))
+        BookSources.download(book) { [weak vc] file, error in
+            busy = false
+            guard let file = file else { Toast.show(error ?? L("Không tải được sách.")); return }
+            defer { try? FileManager.default.removeItem(at: file) }
+            do {
+                let record = try BookStore.shared.add(from: file, title: book.title, author: book.author.isEmpty ? nil : book.author, source: book.source)
+                guard let vc = vc else { return }
+                let done = UIAlertController(title: L("Đã thêm vào Sách"), message: record.title, preferredStyle: .alert)
+                done.addAction(UIAlertAction(title: L("Để sau"), style: .cancel, handler: nil))
+                done.addAction(UIAlertAction(title: L("Đọc ngay"), style: .default) { [weak vc] _ in
+                    guard let vc = vc else { return }
+                    BookReader.open(record, from: vc)
+                })
+                vc.present(done, animated: true, completion: nil)
+            } catch let e as BookError {
+                Toast.show(e.message)
+            } catch {
+                Toast.show(L("Không đọc được tệp sách này"))
+            }
+        }
     }
 }

@@ -35,7 +35,6 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var booksScope: Bool { return scope.selectedSegmentIndex == 2 }
     private var books: [OnlineBook] = []
     private var bookToken = 0
-    private var downloadingBook = false
 
     @objc private func accentRefresh() {
         scope.tintColor = Theme.accent
@@ -185,43 +184,6 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         scope.selectedSegmentIndex = 2
         scopeChanged()
         searchBar.becomeFirstResponder()
-    }
-
-    private func confirmDownload(_ book: OnlineBook) {
-        guard !downloadingBook else { return }
-        searchBar.resignFirstResponder()
-        let message = [book.author, book.source, book.note].filter { !$0.isEmpty }.joined(separator: "\n")
-        let alert = UIAlertController(title: book.title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
-        alert.addAction(UIAlertAction(title: L("Tải về"), style: .default) { [weak self] _ in self?.download(book) })
-        present(alert, animated: true, completion: nil)
-    }
-
-    private func download(_ book: OnlineBook) {
-        downloadingBook = true
-        spinner.startAnimating()
-        Toast.show(L("Đang tải sách…"))
-        BookSources.download(book) { [weak self] file, error in
-            guard let self = self else { return }
-            self.downloadingBook = false
-            self.spinner.stopAnimating()
-            guard let file = file else { Toast.show(error ?? L("Không tải được sách.")); return }
-            defer { try? FileManager.default.removeItem(at: file) }
-            do {
-                let record = try BookStore.shared.add(from: file, title: book.title, author: book.author.isEmpty ? nil : book.author, source: book.source)
-                let done = UIAlertController(title: L("Đã thêm vào Sách"), message: record.title, preferredStyle: .alert)
-                done.addAction(UIAlertAction(title: L("Để sau"), style: .cancel, handler: nil))
-                done.addAction(UIAlertAction(title: L("Đọc ngay"), style: .default) { [weak self] _ in
-                    guard let self = self else { return }
-                    BookReader.open(record, from: self)
-                })
-                self.present(done, animated: true, completion: nil)
-            } catch let e as BookError {
-                Toast.show(e.message)
-            } catch {
-                Toast.show(L("Không đọc được tệp sách này"))
-            }
-        }
     }
 
     private func showAccountsIdle() {
@@ -484,7 +446,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         if mode == .books {
-            confirmDownload(books[indexPath.row])
+            searchBar.resignFirstResponder()
+            BookDownloader.confirm(books[indexPath.row], from: self)
             return
         }
         if mode == .accounts {

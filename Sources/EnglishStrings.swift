@@ -18,6 +18,10 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+"Đề xuất hôm nay": "Suggested today",
+"Sách của bạn": "Your books",
+"Không tải được đề xuất. Bấm vào đây để thử lại.": "Could not load suggestions. Tap here to retry.",
+"Đang tải đề xuất…": "Loading suggestions…",
 "Không tìm thấy sách \"%@\". Nguồn bị lỗi: %@": "No books found for \"%@\". Failed sources: %@",
 "Chưa có sách nào.\nBấm + để thêm tệp EPUB, TXT hoặc PDF, hoặc bấm \"Tìm sách\" để tải sách miễn phí.": "No books yet.\nTap + to add an EPUB, TXT or PDF file, or tap \"Find books\" to download free books.",
 "Không kết nối được nguồn sách. Thử lại sau.": "Could not reach the book sources. Try again later.",
