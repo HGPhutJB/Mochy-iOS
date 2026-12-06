@@ -192,7 +192,6 @@ final class SnowOverlayView: UIView {
             guard link == nil else { return }
             lastTime = 0
             let l = CADisplayLink(target: self, selector: #selector(step(_:)))
-            l.preferredFramesPerSecond = 30   // hạt ít và chậm: 30 khung/giây là đủ mượt, nhẹ gấp đôi
             l.add(to: .main, forMode: .common)
             link = l
             emitter.birthRate = 1
@@ -256,7 +255,7 @@ final class SnowOverlayView: UIView {
     @objc private func step(_ link: CADisplayLink) {
         guard bounds.width > 10 else { return }
         let now = link.timestamp
-        let dt = CGFloat(min(0.06, lastTime == 0 ? 1.0 / 30 : now - lastTime))
+        let dt = CGFloat(min(0.06, lastTime == 0 ? 1.0 / 60 : now - lastTime))
         lastTime = now
 
         surfaces = surfacesProvider?() ?? []
