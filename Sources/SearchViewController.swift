@@ -163,11 +163,19 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         mode = .books
         messageLabel.text = nil
         spinner.startAnimating()
-        BookSources.search(query) { [weak self] list, error in
+        BookSources.search(query) { [weak self] list, failed in
             guard let self = self, token == self.bookToken, self.booksScope else { return }
             self.spinner.stopAnimating()
             self.books = list
-            self.messageLabel.text = error ?? (list.isEmpty ? Lf("Không tìm thấy sách \"%@\".", query) : nil)
+            if !list.isEmpty {
+                self.messageLabel.text = nil
+            } else if failed.count >= 2 {
+                self.messageLabel.text = L("Không kết nối được nguồn sách. Thử lại sau.")
+            } else if failed.isEmpty {
+                self.messageLabel.text = Lf("Không tìm thấy sách \"%@\".", query)
+            } else {
+                self.messageLabel.text = Lf("Không tìm thấy sách \"%@\". Nguồn bị lỗi: %@", query, failed.joined(separator: ", "))
+            }
             self.tableView.reloadData()
         }
     }
@@ -287,7 +295,13 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         suggestToken += 1
         if booksScope {
             bookToken += 1
-            if text.isEmpty { spinner.stopAnimating(); showBooksIdle() }
+            if text.isEmpty { spinner.stopAnimating(); showBooksIdle(); return }
+            // Gõ tới đâu hiện sách tới đó (như phần nhạc): chờ ngừng gõ một chút rồi mới tìm.
+            let token = bookToken
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self = self, token == self.bookToken, self.booksScope else { return }
+                self.runBookSearch(text)
+            }
             return
         }
         if accountsScope {

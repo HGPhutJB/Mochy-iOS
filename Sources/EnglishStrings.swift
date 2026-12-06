@@ -18,6 +18,7 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+"Không tìm thấy sách \"%@\". Nguồn bị lỗi: %@": "No books found for \"%@\". Failed sources: %@",
 "Chưa có sách nào.\nBấm + để thêm tệp EPUB, TXT hoặc PDF, hoặc bấm \"Tìm sách\" để tải sách miễn phí.": "No books yet.\nTap + to add an EPUB, TXT or PDF file, or tap \"Find books\" to download free books.",
 "Không kết nối được nguồn sách. Thử lại sau.": "Could not reach the book sources. Try again later.",
 "Sách thuộc phạm vi công cộng tại Hoa Kỳ.": "Public-domain book in the United States.",

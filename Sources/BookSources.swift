@@ -23,27 +23,25 @@ enum BookSources {
         return r
     }
 
-    /// Gọi `completion` trên main: danh sách gộp các nguồn; `error` chỉ có khi mọi nguồn đều lỗi.
-    static func search(_ query: String, completion: @escaping ([OnlineBook], String?) -> Void) {
+    /// Gọi `completion` trên main: danh sách gộp các nguồn + tên các nguồn bị lỗi mạng/định dạng.
+    static func search(_ query: String, completion: @escaping ([OnlineBook], [String]) -> Void) {
         let group = DispatchGroup()
         var gutenberg: [OnlineBook] = []
         var wiki: [OnlineBook] = []
-        var failures = 0
+        var failures: [String] = []
         group.enter()
         searchGutenberg(query) { list, failed in
             gutenberg = list
-            if failed { failures += 1 }
+            if failed { failures.append(gutenbergName) }
             group.leave()
         }
         group.enter()
         searchWikisource(query) { list, failed in
             wiki = list
-            if failed { failures += 1 }
+            if failed { failures.append(wikisourceName) }
             group.leave()
         }
-        group.notify(queue: .main) {
-            completion(gutenberg + wiki, failures == 2 ? L("Không kết nối được nguồn sách. Thử lại sau.") : nil)
-        }
+        group.notify(queue: .main) { completion(gutenberg + wiki, failures) }
     }
 
     // MARK: - Project Gutenberg
@@ -79,7 +77,8 @@ enum BookSources {
                                                 language: lang, link: formats["application/epub+zip"]) { out.append(book) }
                 }
             }
-            if ok { DispatchQueue.main.async { done(out, false) }; return }
+            // Gutendex lỗi hoặc không ra gì: hỏi thêm nguồn OPDS chính thức của Project Gutenberg.
+            if ok && !out.isEmpty { DispatchQueue.main.async { done(out, false) }; return }
             searchGutenbergOPDS(query, done: done)
         }.resume()
     }
