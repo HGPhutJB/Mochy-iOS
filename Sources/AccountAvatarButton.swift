@@ -34,6 +34,8 @@ final class AccountAvatarButton: UIButton {
 
     /// Tick đen đã xác minh: hình tròn đen, dấu ✓ trắng, viền trắng mảnh để vẫn thấy trên nền tối.
     static let blueTick = UIColor(red: 0.11, green: 0.61, blue: 0.94, alpha: 1)
+    /// Tick vàng riêng cho tài khoản taojb.
+    static let goldTick = UIColor(red: 1.0, green: 0.78, blue: 0.14, alpha: 1)
 
     static func verifiedTick(size s: CGFloat, color: UIColor = .black) -> UIImage {
         return UIGraphicsImageRenderer(size: CGSize(width: s, height: s)).image { ctx in

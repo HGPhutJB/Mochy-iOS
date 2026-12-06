@@ -8,6 +8,7 @@ struct OnlineBook: Codable {
     let note: String        // giấy phép / ghi chú hiển thị khi xác nhận tải
     let language: String
     let url: URL
+    var cover: URL? = nil   // ảnh bìa (nếu nguồn có)
 }
 
 /// Tìm và tải sách từ: kho sách công cộng Project Gutenberg (qua Gutendex, dự phòng OPDS chính thức) và Wikisource tiếng Việt.
@@ -51,10 +52,11 @@ enum BookSources {
         return parts.count == 2 ? parts[1] + " " + parts[0] : name
     }
 
-    private static func gutenbergBook(id: String, title: String, author: String, language: String, link: String?) -> OnlineBook? {
+    private static func gutenbergBook(id: String, title: String, author: String, language: String, link: String?, cover: String? = nil) -> OnlineBook? {
         guard let url = URL(string: link ?? "https://www.gutenberg.org/ebooks/\(id).epub3.images") else { return nil }
         return OnlineBook(title: title, author: author, source: gutenbergName,
-                          note: L("Sách thuộc phạm vi công cộng tại Hoa Kỳ."), language: language, url: url)
+                          note: L("Sách thuộc phạm vi công cộng tại Hoa Kỳ."), language: language, url: url,
+                          cover: URL(string: cover ?? "https://www.gutenberg.org/cache/epub/\(id)/pg\(id).cover.medium.jpg"))
     }
 
     /// Đọc JSON của Gutendex; nil nếu không phải JSON hợp lệ.
@@ -69,7 +71,7 @@ enum BookSources {
             let formats = b["formats"] as? [String: String] ?? [:]
             let lang = (b["languages"] as? [String])?.first ?? ""
             if let book = gutenbergBook(id: String(id), title: title, author: authors.joined(separator: ", "),
-                                        language: lang, link: formats["application/epub+zip"]) { out.append(book) }
+                                        language: lang, link: formats["application/epub+zip"], cover: formats["image/jpeg"]) { out.append(book) }
             if out.count >= limit { break }
         }
         return out
@@ -119,8 +121,8 @@ enum BookSources {
 
     // MARK: - Đề xuất hôm nay
 
-    private static let recDayKey = "books.rec.day"
-    private static let recDataKey = "books.rec.data"
+    private static let recDayKey = "books.rec.day2"
+    private static let recDataKey = "books.rec.data2"
 
     /// Sách nổi tiếng của Project Gutenberg, đổi trang theo ngày; lưu cả ngày để khỏi tải lại. `completion` trên main.
     static func recommended(completion: @escaping ([OnlineBook]) -> Void) {

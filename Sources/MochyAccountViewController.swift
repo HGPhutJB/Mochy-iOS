@@ -257,11 +257,11 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         let uname = (cloud.username ?? "").lowercased()
         let tickCount = uname == "zepew.music" ? 10 : (uname == "taojb" ? 1 : 0)
         if tickCount > 0 {
-            // Tài khoản đặc biệt: nhiều tick xanh sau tên (nhiều tick thì thu nhỏ cho vừa màn hình).
+            // Tài khoản đặc biệt: taojb tick vàng, zepew.music nhiều tick xanh sau tên (nhiều tick thì thu nhỏ cho vừa màn hình).
             let side: CGFloat = tickCount > 3 ? 16 : 24
             if tickCount > 3 { row.spacing = 3 }
             for _ in 0..<tickCount {
-                let tick = UIImageView(image: AccountAvatarButton.verifiedTick(size: side, color: AccountAvatarButton.blueTick))
+                let tick = UIImageView(image: AccountAvatarButton.verifiedTick(size: side, color: uname == "taojb" ? AccountAvatarButton.goldTick : AccountAvatarButton.blueTick))
                 tick.setContentHuggingPriority(.required, for: .horizontal)
                 tick.setContentCompressionResistancePriority(.required, for: .horizontal)
                 tick.widthAnchor.constraint(equalToConstant: side).isActive = true

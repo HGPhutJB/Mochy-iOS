@@ -145,7 +145,7 @@ enum DevGate {
             return
         }
         let alert = UIAlertController(title: L("Kênh Nhà phát triển"),
-                                      message: L("Nhập mật khẩu để kiểm tra bản thử nghiệm."), preferredStyle: .alert)
+                                      message: L("Chỗ đây cho dev, không phải thì đi ra chỗ khác nhoa."), preferredStyle: .alert)
         alert.addTextField { tf in
             tf.isSecureTextEntry = true
             tf.autocapitalizationType = .none

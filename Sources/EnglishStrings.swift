@@ -18,6 +18,10 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+"Xoá sách": "Delete book",
+"Mở để đọc": "Open to read",
+"Đã đọc %@%": "%@% read",
+"Đang đọc": "Reading now",
 "Đề xuất hôm nay": "Suggested today",
 "Sách của bạn": "Your books",
 "Không tải được đề xuất. Bấm vào đây để thử lại.": "Could not load suggestions. Tap here to retry.",
@@ -418,7 +422,7 @@ enum EnglishStrings {
 "Phiên bản hiện tại": "Current version",
 "Kênh cập nhật": "Update channel",
 "Kênh Nhà phát triển": "Developer channel",
-"Nhập mật khẩu để kiểm tra bản thử nghiệm.": "Enter the password to check for test builds.",
+"Chỗ đây cho dev, không phải thì đi ra chỗ khác nhoa.": "This is for devs. If you're not one, please go somewhere else.",
 "Hủy": "Cancel",
 "Xác nhận": "Confirm",
 "Sai mật khẩu": "Wrong password",

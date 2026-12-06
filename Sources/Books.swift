@@ -30,6 +30,7 @@ struct BookRecord: Codable, Equatable {
     var fraction: Double = 0
     var chapters: Int = 0
     var bookmarks: [BookBookmark] = []
+    var cover: String?          // tên tệp ảnh bìa trong Books/covers (nếu có)
 
     /// Tiến độ đọc 0...1 (0 khi chưa biết số chương).
     var progress: Double {
@@ -67,6 +68,30 @@ final class BookStore: NSObject {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
         return dir
     }()
+
+    private let coversDirectory: URL = {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("Books/covers", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
+        return dir
+    }()
+    private let coverCache = NSCache<NSString, UIImage>()
+
+    /// Ảnh bìa của sách (nil nếu sách không có bìa: giao diện tự vẽ bìa chữ).
+    func coverImage(_ record: BookRecord) -> UIImage? {
+        guard let name = record.cover else { return nil }
+        if let hit = coverCache.object(forKey: name as NSString) { return hit }
+        guard let image = UIImage(contentsOfFile: coversDirectory.appendingPathComponent(name).path) else { return nil }
+        coverCache.setObject(image, forKey: name as NSString)
+        return image
+    }
+
+    private func saveCover(_ data: Data?, ext: String, id: String) -> String? {
+        guard let data = data, !data.isEmpty else { return nil }
+        let name = id + "." + ext
+        do { try data.write(to: coversDirectory.appendingPathComponent(name), options: .atomic) } catch { return nil }
+        return name
+    }
 
     private var indexURL: URL { return directory.appendingPathComponent("index.json") }
 
@@ -125,6 +150,7 @@ final class BookStore: NSObject {
             if title == nil, !epub.title.isEmpty { record.title = epub.title }
             if author == nil { record.author = epub.author }
             record.chapters = epub.chapters
+            record.cover = saveCover(epub.cover, ext: epub.coverExt, id: id)
         case .pdf:
             guard let doc = PDFDocument(url: dest) else {
                 try? FileManager.default.removeItem(at: dest)
@@ -133,6 +159,8 @@ final class BookStore: NSObject {
             if title == nil, let t = doc.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String, !t.isEmpty { record.title = t }
             if author == nil, let a = doc.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String { record.author = a }
             record.chapters = doc.pageCount
+            let thumb = doc.page(at: 0)?.thumbnail(of: CGSize(width: 300, height: 420), for: .mediaBox)
+            record.cover = saveCover(thumb?.jpegData(compressionQuality: 0.8), ext: "jpg", id: id)
         case .txt:
             break
         }
@@ -144,6 +172,7 @@ final class BookStore: NSObject {
     func remove(_ record: BookRecord) {
         try? FileManager.default.removeItem(at: fileURL(record))
         try? FileManager.default.removeItem(at: cacheDirectory.appendingPathComponent(record.id))
+        if let c = record.cover { try? FileManager.default.removeItem(at: coversDirectory.appendingPathComponent(c)) }
         books.removeAll { $0.id == record.id }
         changed()
     }
@@ -328,6 +357,7 @@ enum EPUBLoader {
         var spine: [String] = []          // đường dẫn trong zip, đã giải mã %xx
         var tocPath: String?              // nav.xhtml hoặc toc.ncx (đường dẫn trong zip)
         var tocIsNav = false
+        var coverPath: String?
     }
 
     private static func resolve(_ href: String, base: String) -> String {
@@ -357,6 +387,17 @@ enum EPUBLoader {
             let a = HTMLText.attributes(m[0])
             if let id = a["id"] { items[id] = a }
         }
+        // Ảnh bìa: thuộc tính cover-image (EPUB 3), thẻ <meta name="cover"> (EPUB 2), hoặc ảnh có "cover" trong tên.
+        if let item = items.values.first(where: { ($0["properties"] ?? "").contains("cover-image") }), let href = item["href"] {
+            pkg.coverPath = resolve(href, base: full)
+        } else if let meta = HTMLText.matches("<meta\\b([^>]*)>", in: opf).map({ HTMLText.attributes($0[0]) }).first(where: { $0["name"] == "cover" }),
+                  let id = meta["content"], let href = items[id]?["href"] {
+            pkg.coverPath = resolve(href, base: full)
+        } else if let item = items.values.first(where: {
+            ($0["media-type"] ?? "").hasPrefix("image/") && (($0["id"] ?? "") + ($0["href"] ?? "")).lowercased().contains("cover")
+        }), let href = item["href"] {
+            pkg.coverPath = resolve(href, base: full)
+        }
         for m in HTMLText.matches("<itemref\\b([^>]*)>", in: opf) {
             let a = HTMLText.attributes(m[0])
             if let idref = a["idref"], let href = items[idref]?["href"] { pkg.spine.append(resolve(href, base: full)) }
@@ -374,9 +415,11 @@ enum EPUBLoader {
     }
 
     /// Chỉ đọc tiêu đề/tác giả/số chương, không giải nén.
-    static func metadata(of url: URL) -> (title: String, author: String, chapters: Int)? {
+    static func metadata(of url: URL) -> (title: String, author: String, chapters: Int, cover: Data?, coverExt: String)? {
         guard let zip = MiniZip(url: url), let pkg = package(in: zip) else { return nil }
-        return (pkg.title, pkg.author, pkg.spine.count)
+        let cover = pkg.coverPath.flatMap { zip.read($0) }
+        let ext = ((pkg.coverPath ?? "") as NSString).pathExtension.lowercased()
+        return (pkg.title, pkg.author, pkg.spine.count, cover, ext.isEmpty ? "jpg" : ext)
     }
 
     static func load(record: BookRecord, store: BookStore) -> WebBook? {
