@@ -32,6 +32,7 @@ enum Haptics {
         if #available(iOS 10.0, *) {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
+        XmasBell.ring()   // chuông Giáng sinh (tắt mặc định, bật trong Cài đặt)
     }
 }
 

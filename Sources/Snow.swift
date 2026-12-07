@@ -72,6 +72,8 @@ final class SnowTouchRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegat
 ///   trượt khi quá dốc), bị ngón tay gạt và bị thấu kính của thanh tab đẩy xuống.
 final class SnowOverlayView: UIView {
     var surfacesProvider: (() -> [SnowSurface])?
+    /// Điều kiện hiển thị thêm của nơi nhúng (vd. màn Đang phát chỉ có tuyết khi bài là nhạc Giáng sinh).
+    var extraEnabled = true { didSet { if oldValue != extraEnabled { refreshRunning() } } }
     /// Khung thấu kính (toạ độ cửa sổ) và việc nó đang được nhấc lên/kéo.
     var lensProvider: (() -> (rect: CGRect, lifted: Bool)?)?
 
@@ -178,12 +180,12 @@ final class SnowOverlayView: UIView {
     }
 
     private var shouldRun: Bool {
-        return window != nil && SnowSettings.enabled && !UIAccessibility.isReduceMotionEnabled
+        return window != nil && extraEnabled && SnowSettings.enabled && !UIAccessibility.isReduceMotionEnabled
             && UIApplication.shared.applicationState == .active
     }
 
     @objc private func refreshRunning() {
-        let allowed = SnowSettings.enabled && !UIAccessibility.isReduceMotionEnabled
+        let allowed = extraEnabled && SnowSettings.enabled && !UIAccessibility.isReduceMotionEnabled
         ambientHost.isHidden = !allowed
         pile.isHidden = !allowed
         if !allowed {

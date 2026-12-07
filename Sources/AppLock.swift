@@ -76,6 +76,7 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
     private let field = UITextField()
     private let message = UILabel()
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let snow = SnowOverlayView()   // tuyết rơi và đọng trên ô nhập mật khẩu (mùa Giáng sinh)
     private var timer: Timer?
     private var busy = false
 
@@ -101,6 +102,17 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         field.layer.cornerRadius = 12
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1)); field.leftViewMode = .always
         field.attributedPlaceholder = NSAttributedString(string: L("Mật khẩu"), attributes: [.foregroundColor: UIColor(white: 1, alpha: 0.4)])
+
+        snow.frame = view.bounds
+        snow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        snow.extraEnabled = XmasFun.decoActive
+        snow.surfacesProvider = { [weak self] in
+            guard let self = self, self.field.window != nil else { return [] }
+            let f = self.snow.convert(self.field.bounds, from: self.field)
+            guard f.width > 20 else { return [] }
+            return [SnowSurface(id: 1, frame: f, radius: 12, maxHeight: 8)]
+        }
+        view.addSubview(snow)
 
         let gear = UIButton(type: .custom)
         gear.setImage(Icons.sliders(24).withRenderingMode(.alwaysTemplate), for: .normal)

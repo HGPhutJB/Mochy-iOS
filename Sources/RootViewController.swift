@@ -411,25 +411,36 @@ final class RootViewController: UIViewController {
     }
 
     private let snow = SnowOverlayView()
+    private let lights = XmasLightsView()
+
+    /// Các mặt phẳng tuyết đọng / treo đèn (thanh tab, nút tìm kiếm, mini player) theo tọa độ của `target`.
+    private func snowSurfaces(in target: UIView) -> [SnowSurface] {
+        guard view.window != nil else { return [] }
+        var list: [SnowSurface] = []
+        func add(_ id: Int, _ v: UIView, radius: CGFloat, maxHeight: CGFloat) {
+            guard !v.isHidden, v.alpha > 0.3 else { return }
+            let f = target.convert(v.bounds, from: v)
+            guard f.width > 20, f.height > 10 else { return }
+            list.append(SnowSurface(id: id, frame: f, radius: radius, maxHeight: maxHeight))
+        }
+        add(1, tabBar, radius: Mat.active ? 0 : tabBar.bounds.height / 2, maxHeight: 14)
+        add(2, searchCircle, radius: searchCircle.bounds.height / 2, maxHeight: 9)
+        add(3, mini, radius: min(mini.layer.cornerRadius, mini.bounds.height / 2), maxHeight: 9)
+        return list
+    }
 
     /// Tuyết rơi trên mọi màn hình, đọng lại trên thanh tab, nút tìm kiếm tròn và mini player.
     private func installSnow() {
         snow.frame = view.bounds
         snow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        lights.frame = view.bounds
+        lights.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        lights.surfacesProvider = { [weak self] target in self?.snowSurfaces(in: target) ?? [] }
+        view.addSubview(lights)
         view.addSubview(snow)
         snow.surfacesProvider = { [weak self] in
-            guard let self = self, self.view.window != nil else { return [] }
-            var list: [SnowSurface] = []
-            func add(_ id: Int, _ v: UIView, radius: CGFloat, maxHeight: CGFloat) {
-                guard !v.isHidden, v.alpha > 0.3 else { return }
-                let f = self.snow.convert(v.bounds, from: v)
-                guard f.width > 20, f.height > 10 else { return }
-                list.append(SnowSurface(id: id, frame: f, radius: radius, maxHeight: maxHeight))
-            }
-            add(1, self.tabBar, radius: Mat.active ? 0 : self.tabBar.bounds.height / 2, maxHeight: 14)
-            add(2, self.searchCircle, radius: self.searchCircle.bounds.height / 2, maxHeight: 9)
-            add(3, self.mini, radius: min(self.mini.layer.cornerRadius, self.mini.bounds.height / 2), maxHeight: 9)
-            return list
+            guard let self = self else { return [] }
+            return self.snowSurfaces(in: self.snow)
         }
         snow.lensProvider = { [weak self] in (self?.tabBar as? FloatingTabBar)?.snowLens }
     }

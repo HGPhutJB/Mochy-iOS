@@ -250,7 +250,9 @@ final class NowPlayingViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor.black
         buildLayout()
+        buildXmasDecor()
         let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(syncXmas), name: XmasFun.changed, object: nil)
         center.addObserver(self, selector: #selector(updateReverbIndicator), name: .reverbChanged, object: nil)
         updateReverbIndicator()
         center.addObserver(self, selector: #selector(stateChanged), name: .playerStateChanged, object: nil)
@@ -327,6 +329,9 @@ final class NowPlayingViewController: UIViewController {
         bandShade.frame = bandBlur.frame
         topShade.frame = CGRect(x: 0, y: 0, width: w, height: 170)
         stage.frame = view.bounds
+        xmasPattern.frame = view.bounds
+        xmasLights.frame = view.bounds
+        xmasSnow.frame = view.bounds
         let landscape = w > h
         if landscape != isLandscape { setLandscape(landscape) }
         updateLyricsFrame()
@@ -339,6 +344,45 @@ final class NowPlayingViewController: UIViewController {
         button.setImage(image, for: .normal)
         button.tintColor = .white
         button.addTarget(self, action: action, for: .touchUpInside)
+    }
+
+    // MARK: - Trang trí Giáng sinh
+
+    private let xmasPattern = UIView()
+    private let xmasLights = XmasLightsView()
+    private let xmasSnow = SnowOverlayView()
+
+    /// Hoa văn bông tuyết rất mờ trên nền (cả mùa); bài nhạc Giáng sinh có thêm tuyết rơi và dây đèn quanh bìa.
+    private func buildXmasDecor() {
+        xmasPattern.isUserInteractionEnabled = false
+        xmasPattern.backgroundColor = UIColor(patternImage: XmasPattern.tile)
+        xmasPattern.alpha = 0.09
+        xmasPattern.isHidden = true
+        view.insertSubview(xmasPattern, aboveSubview: fluidView)
+        xmasLights.extraVisible = false
+        xmasLights.surfacesProvider = { [weak self] target in
+            guard let self = self else { return [] }
+            if self.isLandscape {
+                guard !self.stage.isHidden else { return [] }
+                let f = self.stage.cover.convert(self.stage.cover.bounds, to: target)
+                guard f.width > 40 else { return [] }
+                return [SnowSurface(id: 1, frame: f, radius: 12, maxHeight: 0)]
+            }
+            guard self.mode == .cover, self.artView.bounds.width > 40 else { return [] }
+            let a = self.artView.convert(self.artView.bounds, to: target)
+            return [SnowSurface(id: 1, frame: CGRect(x: a.minX, y: a.maxY - 44, width: a.width, height: 44), radius: 0, maxHeight: 0)]
+        }
+        xmasSnow.extraEnabled = false
+        view.addSubview(xmasLights)
+        view.addSubview(xmasSnow)
+    }
+
+    @objc private func syncXmas() {
+        let deco = XmasFun.decoActive
+        let isXmas = deco && (PlayerEngine.shared.currentSong.map { XmasFun.isXmasSong($0) } ?? false)
+        xmasPattern.isHidden = !deco
+        xmasSnow.extraEnabled = isXmas
+        xmasLights.extraVisible = isXmas
     }
 
     private func buildLayout() {
@@ -807,6 +851,7 @@ final class NowPlayingViewController: UIViewController {
             dismiss(animated: true, completion: nil)
             return
         }
+        syncXmas()
         if shownVideoId != song.videoId {
             shownVideoId = song.videoId
             shownArtwork = nil

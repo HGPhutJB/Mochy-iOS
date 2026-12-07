@@ -255,6 +255,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private let chipScroll = UIScrollView()
     private var chipButtons: [UIButton] = []
     private let hero = HeroView()
+    private let xmasCard = XmasCountdownCard()   // đếm ngược Giáng sinh (trong mùa)
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private var shelves: [Shelf] = []
@@ -278,9 +279,38 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     @objc private func accentRefresh() { applyChipStyle() }
 
+    @objc private func xmasChanged() {
+        title = greetingText()
+        layoutHeader()
+    }
+
+    private func showXmasRecap() {
+        guard let image = XmasRecap.make() else {
+            Toast.show(L("Chưa có lượt nghe nào trong tháng 12"))
+            return
+        }
+        let vc = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        if let pop = vc.popoverPresentationController {
+            pop.sourceView = xmasCard
+            pop.sourceRect = xmasCard.bounds
+        }
+        present(vc, animated: true)
+    }
+
+    @objc private func playXmas() {
+        guard let songs = ChristmasFeed.shared.shelf?.songs, !songs.isEmpty else { return }
+        HomeFeed.shared.play(queue: songs, index: 0, context: ChristmasFeed.title)
+    }
+
+    @objc private func shuffleXmas() {
+        guard let songs = ChristmasFeed.shared.shelf?.songs, !songs.isEmpty else { return }
+        PlayerEngine.shared.playShuffled(songs)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(xmasChanged), name: XmasFun.changed, object: nil)
         title = greetingText()
         let avatar = AccountAvatarButton()
         avatar.addTarget(self, action: #selector(openAccount), for: .touchUpInside)
@@ -357,6 +387,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         chipScroll.showsHorizontalScrollIndicator = false
         chipScroll.alwaysBounceHorizontal = true
         headerContainer.addSubview(chipScroll)
+        xmasCard.onRecap = { [weak self] in self?.showXmasRecap() }
+        headerContainer.addSubview(xmasCard)
         for f in Filter.allCases {
             let b = UIButton(type: .custom)
             b.tag = f.rawValue
@@ -392,6 +424,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     private func greetingText() -> String {
+        if let g = XmasFun.greeting() { return g }   // mùa Giáng sinh: lời chào Noel theo giờ
         let h = Calendar.current.component(.hour, from: Date())
         if h < 5 { return L("Chào buổi tối") }
         if h < 12 { return L("Chào buổi sáng") }
@@ -418,6 +451,13 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         }
         chipScroll.contentSize = CGSize(width: cx + pad - 8, height: 34)
         y += 34 + 14
+
+        let showXmas = xmasCard.refresh()
+        xmasCard.isHidden = !showXmas
+        if showXmas {
+            xmasCard.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: XmasCountdownCard.height)
+            y += XmasCountdownCard.height + 14
+        }
 
         let showHero = heroSong != nil
         hero.isHidden = !showHero
@@ -533,6 +573,28 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
+        if shelves[section].title == ChristmasFeed.title {
+            // Phát cả playlist Giáng Sinh An Lành! hoặc phát ngẫu nhiên.
+            label.frame.size.width = tableView.bounds.width - 32 - 150
+            let shuffle = UIButton(type: .system)
+            shuffle.setTitle(L("Ngẫu nhiên"), for: .normal)
+            shuffle.titleLabel?.font = Theme.bold(14)
+            shuffle.setTitleColor(Theme.accent, for: .normal)
+            shuffle.contentHorizontalAlignment = .right
+            shuffle.frame = CGRect(x: tableView.bounds.width - 16 - 90, y: 12, width: 90, height: 28)
+            shuffle.autoresizingMask = [.flexibleLeftMargin]
+            shuffle.addTarget(self, action: #selector(shuffleXmas), for: .touchUpInside)
+            container.addSubview(shuffle)
+            let play = UIButton(type: .system)
+            play.setTitle(L("Phát"), for: .normal)
+            play.titleLabel?.font = Theme.bold(14)
+            play.setTitleColor(Theme.accent, for: .normal)
+            play.contentHorizontalAlignment = .right
+            play.frame = CGRect(x: tableView.bounds.width - 16 - 150, y: 12, width: 50, height: 28)
+            play.autoresizingMask = [.flexibleLeftMargin]
+            play.addTarget(self, action: #selector(playXmas), for: .touchUpInside)
+            container.addSubview(play)
+        }
         if shelves[section].title == TasteProfile.forYouTitle {
             label.frame.size.width = tableView.bounds.width - 32 - 150
             let save = UIButton(type: .system)
