@@ -10,6 +10,7 @@ import UIKit
 
 /// Khóa mật khẩu khi vào app (khác hẳn mật khẩu kênh dev/kiểm tra cập nhật).
 /// Chỉ lưu giá trị kiểm chứng PBKDF2-SHA256 (200.000 vòng, salt riêng), không lưu mật khẩu.
+/// Chỉ áp dụng cho bản dựng kênh Nhà phát triển (bản Ổn định không có khóa này).
 /// Hiện khi mở app mới và khi quay lại từ nền sau hơn 5 phút. Sai nhiều lần thì bị khóa tạm, tăng dần.
 enum AppLock {
     private static let salt = Data(base64Encoded: "+yGkIKkKLtP2vUsUNKyWdg==")!
@@ -33,7 +34,7 @@ enum AppLock {
     }
 
     private static func present() {
-        guard window == nil else { return }
+        guard AppInfo.builtChannel == "dev", window == nil else { return }   // chỉ bản Nhà phát triển mới có khóa vào app
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.windowLevel = UIWindow.Level.alert + 100
         let vc = AppLockViewController()
