@@ -203,6 +203,8 @@ final class NowPlayingViewController: UIViewController {
     private var shownArtwork: UIImage?
     private var lyricsVideoId: String?
     private var idleTimer: Timer?
+    /// Xoay ngang: hẹn giờ riêng để ẩn tên bài + nghệ sĩ (5 giây) và phóng to bìa; hàng nút phía trên ẩn sớm hơn (3 giây).
+    private var infoTimer: Timer?
     private var suppressSeekUntil = Date.distantPast
     private var videoReady = false
 
@@ -299,6 +301,7 @@ final class NowPlayingViewController: UIViewController {
     deinit {
         LiquidGlass.suspended = false
         idleTimer?.invalidate()
+        infoTimer?.invalidate()
         video.stop()
     }
 
@@ -307,6 +310,7 @@ final class NowPlayingViewController: UIViewController {
         lyricsView.setRunning(false)
         LiquidGlass.suspended = false
         idleTimer?.invalidate()
+        infoTimer?.invalidate()
         video.stop()
     }
 
@@ -686,6 +690,7 @@ final class NowPlayingViewController: UIViewController {
             apply(mode: .lyrics, animated: false)
             stage.isHidden = false
             stage.setControls(visible: true, animated: false)
+            stage.setInfo(hidden: false, animated: false)
             lyricsView.anchorFraction = 0.33
             lyricsView.immersive = false
             updateLyricsFrame()
@@ -762,14 +767,23 @@ final class NowPlayingViewController: UIViewController {
     private func scheduleIdle() {
         idleTimer?.invalidate()
         idleTimer = nil
+        infoTimer?.invalidate()
+        infoTimer = nil
         if isLandscape {
-            // Xoay ngang: hàng nút phía trên tự ẩn sau 5 giây không chạm; thanh tua/phát luôn hiện.
+            // Xoay ngang: hàng nút phía trên tự ẩn sau 3 giây không chạm, tên bài + nghệ sĩ ẩn sau 5 giây (bìa phóng to);
+            // thanh tua/phát luôn hiện. Chạm màn hình thì hiện lại tất cả.
             if !stage.controlsVisible { stage.setControls(visible: true, animated: true) }
-            idleTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+            if stage.infoHidden { stage.setInfo(hidden: false, animated: true) }
+            idleTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
                 guard let self = self, self.isLandscape else { return }
                 // Đang kéo thanh tiến trình: đợi thêm, không ẩn giữa chừng.
                 if self.stage.progress.isDragging { self.scheduleIdle(); return }
                 self.stage.setControls(visible: false, animated: true)
+            }
+            infoTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+                guard let self = self, self.isLandscape else { return }
+                if self.stage.progress.isDragging { self.scheduleIdle(); return }
+                self.stage.setInfo(hidden: true, animated: true)
             }
             return
         }

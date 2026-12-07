@@ -102,6 +102,19 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1)); field.leftViewMode = .always
         field.attributedPlaceholder = NSAttributedString(string: L("Mật khẩu"), attributes: [.foregroundColor: UIColor(white: 1, alpha: 0.4)])
 
+        let gear = UIButton(type: .custom)
+        gear.setImage(Icons.sliders(24).withRenderingMode(.alwaysTemplate), for: .normal)
+        gear.tintColor = UIColor(white: 1, alpha: 0.75)
+        gear.accessibilityLabel = L("Cài đặt")
+        gear.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
+        gear.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(gear)
+        NSLayoutConstraint.activate([
+            gear.widthAnchor.constraint(equalToConstant: 44), gear.heightAnchor.constraint(equalToConstant: 44),
+            gear.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            gear.topAnchor.constraint(equalTo: view.topAnchor, constant: 44),
+        ])
+
         message.textColor = UIColor(white: 1, alpha: 0.7); message.textAlignment = .center
         message.font = .systemFont(ofSize: 13); message.numberOfLines = 0
 
@@ -120,7 +133,19 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if AppLock.lockedRemaining == 0 { field.becomeFirstResponder() }
+        if AppLock.lockedRemaining == 0 && presentedViewController == nil { field.becomeFirstResponder() }
+    }
+
+    /// Cài đặt rút gọn (chỉ cập nhật phần mềm): để đổi sang kênh Ổn định khi bản Nhà phát triển đang bị khóa. Không mở khóa app.
+    @objc private func openSettings() {
+        field.resignFirstResponder()
+        let vc = SettingsViewController()
+        vc.updateOnly = true
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .fullScreen
+        nav.navigationBar.barStyle = .black
+        nav.navigationBar.tintColor = .white
+        present(nav, animated: true, completion: nil)
     }
 
     private func tick() {
@@ -132,7 +157,7 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
             timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.tick() }
         } else {
             if message.text?.isEmpty == false && !busy { message.text = "" }
-            if view.window != nil { field.becomeFirstResponder() }
+            if view.window != nil && presentedViewController == nil { field.becomeFirstResponder() }
         }
     }
 

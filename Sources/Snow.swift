@@ -67,7 +67,7 @@ final class SnowTouchRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegat
 }
 
 /// Tuyết rơi, chia hai vùng để máy yếu vẫn mượt:
-/// - Phần lớn màn hình: hạt tuyết 2D thuần, do GPU tự chạy (CAEmitterLayer), không tốn CPU, không vật lý.
+/// - Phần lớn màn hình: hạt tuyết 2D thuần, do Core Animation tự chạy (hạt nào cũng là animation lặp), không tốn CPU, không vật lý.
 /// - Vùng ngay phía trên thanh tab/nút tìm kiếm/mini player: một ít hạt mô phỏng vật lý (rơi, đáp xuống, đọng thành lớp,
 ///   trượt khi quá dốc), bị ngón tay gạt và bị thấu kính của thanh tab đẩy xuống.
 final class SnowOverlayView: UIView {
@@ -93,7 +93,7 @@ final class SnowOverlayView: UIView {
     ]
 
     private let colW: CGFloat = 4
-    private let emitter = CAEmitterLayer()
+    private let ambientHost = CALayer()
     private let pile = CAShapeLayer()
     private var flakes: [Flake] = []
     private var layers: [CALayer] = []
@@ -106,8 +106,9 @@ final class SnowOverlayView: UIView {
     private var pileAge: CGFloat = 1
     private var spawnAcc: CGFloat = 0
     private var zoneTop: CGFloat = 0
-    private var emitterWidth: CGFloat = 0
-    private var emitterTop: CGFloat = -1
+    private var ambientWidth: CGFloat = 0
+    private var ambientTop: CGFloat = -1
+    private var ambientBuilt: CFTimeInterval = 0
     private var link: CADisplayLink?
     private var lastTime: CFTimeInterval = 0
     private var lensLast: CGRect?
@@ -135,10 +136,7 @@ final class SnowOverlayView: UIView {
         isUserInteractionEnabled = false
         backgroundColor = .clear
 
-        emitter.emitterShape = .line
-        emitter.renderMode = .unordered
-        emitter.contentsScale = UIScreen.main.scale
-        layer.addSublayer(emitter)
+        layer.addSublayer(ambientHost)
 
         pile.fillColor = UIColor(white: 1, alpha: 0.98).cgColor
         pile.strokeColor = UIColor(red: 0.70, green: 0.82, blue: 0.95, alpha: 0.9).cgColor
@@ -186,14 +184,14 @@ final class SnowOverlayView: UIView {
 
     @objc private func refreshRunning() {
         let allowed = SnowSettings.enabled && !UIAccessibility.isReduceMotionEnabled
-        emitter.isHidden = !allowed
+        ambientHost.isHidden = !allowed
         pile.isHidden = !allowed
         if !allowed {
             for i in heights.indices { heights[i] = [] }
             pile.path = nil
             for i in flakes.indices { flakes[i].active = false; layers[i].isHidden = true }
-            emitter.emitterCells = nil
-            emitterWidth = 0
+            ambientHost.sublayers = nil
+            ambientWidth = 0
         }
         if shouldRun {
             guard link == nil else { return }
@@ -211,45 +209,66 @@ final class SnowOverlayView: UIView {
 
     private func colX(_ c: Int) -> CGFloat { return (CGFloat(c) + 0.5) * colW }
 
-    private func lifetime(_ speed: CGFloat, top: CGFloat) -> Float { return Float(max(0.2, (top + 14) / speed)) }
-
-    /// Hạt GPU rơi từ mép trên xuống ranh giới vùng vật lý rồi tắt. `emissionLongitude = .pi` là hướng rơi thẳng xuống.
-    /// Dựng lại cả bộ phát chỉ khi đổi chiều rộng; còn ranh giới đổi (mini player hiện/ẩn) thì chỉ chỉnh vòng đời hạt mới,
-    /// để hạt đang rơi không bị xoá và không nháy.
-    private func configureEmitter(top: CGFloat) {
+    /// Hạt tuyết nền (phần lớn màn hình): mỗi hạt là một lớp nhỏ chạy animation Core Animation lặp vô hạn từ mép trên xuống
+    /// ranh giới vùng vật lý. Animation do bộ dựng hình của hệ thống chạy, không tốn CPU mỗi khung hình, không phụ thuộc hướng phát
+    /// của CAEmitterLayer (khó kiểm chứng) và hạt nào cũng có pha riêng (timeOffset) nên có tuyết khắp màn hình ngay khi mở.
+    private func buildAmbient(top: CGFloat) {
+        ambientWidth = bounds.width
+        ambientTop = top
+        ambientHost.sublayers = nil
         guard let image = SnowOverlayView.flakeImage else { return }
-        if abs(bounds.width - emitterWidth) > 0.5 || emitter.emitterCells == nil {
-            emitterWidth = bounds.width
-            emitterTop = top
-            emitter.frame = bounds
-            emitter.emitterPosition = CGPoint(x: bounds.width / 2, y: -10)
-            emitter.emitterSize = CGSize(width: bounds.width + 40, height: 1)
-            let flux = SnowOverlayView.density * SnowOverlayView.fallSpeed * bounds.width   // hạt/giây qua cả bề ngang
-            emitter.emitterCells = SnowOverlayView.layersSpec.enumerated().map { (i, s) -> CAEmitterCell in
-                let c = CAEmitterCell()
-                c.name = "s\(i)"
-                c.contents = image
-                c.birthRate = Float(flux * s.share)
-                c.lifetime = lifetime(s.speed, top: top)
-                c.velocity = s.speed
-                c.velocityRange = 6
-                c.emissionLongitude = .pi
-                c.emissionRange = 0.12
-                c.scale = s.scale
-                c.scaleRange = s.range
-                c.alphaRange = 0.18
-                c.color = UIColor(white: 1, alpha: s.alpha).cgColor
-                return c
-            }
-            // Tua nhanh để vừa mở app là đã có tuyết khắp màn hình (không phải chờ hạt đầu tiên rơi tới nơi).
-            emitter.beginTime = CACurrentMediaTime()
-            emitter.timeOffset = 12
-        } else if abs(top - emitterTop) > 8 {
-            emitterTop = top
-            for (i, s) in SnowOverlayView.layersSpec.enumerated() {
-                emitter.setValue(lifetime(s.speed, top: top), forKeyPath: "emitterCells.s\(i).lifetime")
+        let low = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let scale = UIScreen.main.scale
+        let flux = SnowOverlayView.density * SnowOverlayView.fallSpeed * bounds.width * (low ? 0.5 : 1)   // hạt/giây qua cả bề ngang
+        let travel = top + 14
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ambientHost.frame = bounds
+        for spec in SnowOverlayView.layersSpec {
+            let life = travel / spec.speed
+            let count = max(2, min(70, Int((flux * spec.share * life).rounded())))
+            for _ in 0..<count {
+                let d = 16 * max(0.08, spec.scale + CGFloat.random(in: -spec.range...spec.range))
+                let x = CGFloat.random(in: -10...(bounds.width + 10))
+                let l = CALayer()
+                l.contents = image
+                l.contentsScale = scale
+                l.bounds = CGRect(x: 0, y: 0, width: d, height: d)
+                l.position = CGPoint(x: x, y: -10)
+                l.opacity = Float(max(0.3, min(1, spec.alpha + CGFloat.random(in: -0.09...0.09))))
+                let duration = Double(life * CGFloat.random(in: 0.92...1.08))
+                let fall = CABasicAnimation(keyPath: "position.y")
+                fall.fromValue = -10
+                fall.toValue = top + 4
+                fall.duration = duration
+                fall.repeatCount = .infinity
+                fall.timeOffset = Double.random(in: 0..<duration)
+                l.add(fall, forKey: "fall")
+                let amp = CGFloat.random(in: 5...14)
+                let sway = CABasicAnimation(keyPath: "position.x")
+                sway.fromValue = x - amp
+                sway.toValue = x + amp
+                sway.duration = Double.random(in: 2.4...5)
+                sway.autoreverses = true
+                sway.repeatCount = .infinity
+                sway.timeOffset = Double.random(in: 0..<sway.duration)
+                sway.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                l.add(sway, forKey: "sway")
+                ambientHost.addSublayer(l)
             }
         }
+        CATransaction.commit()
+    }
+
+    /// Dựng lại hạt nền khi đổi bề ngang (xoay màn hình), khi ranh giới vùng vật lý dời chỗ (mini player hiện/ẩn; không quá 1 lần mỗi 0,6 giây)
+    /// hoặc khi hệ thống đã gỡ animation (vừa quay lại từ nền).
+    private func refreshAmbient(top: CGFloat, now: CFTimeInterval) {
+        let missing = ambientHost.sublayers?.first.map { $0.animation(forKey: "fall") == nil } ?? false
+        let resized = abs(bounds.width - ambientWidth) > 0.5
+        let moved = abs(top - ambientTop) > 8 && now - ambientBuilt > 0.6
+        guard missing || resized || moved else { return }
+        buildAmbient(top: top)
+        ambientBuilt = now
     }
 
     private func spawnZoneFlake() {
@@ -287,7 +306,7 @@ final class SnowOverlayView: UIView {
         var top = bounds.height + 20
         for s in surfaces { top = min(top, max(60, s.frame.minY - SnowOverlayView.zoneLead)) }
         zoneTop = top
-        configureEmitter(top: top)
+        refreshAmbient(top: top, now: now)
 
         if surfaces.isEmpty && !flakes.contains(where: { $0.active }) { return }   // không có gì để mô phỏng
         if !surfaces.isEmpty {

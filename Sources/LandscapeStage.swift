@@ -38,13 +38,17 @@ final class LandscapeStage: UIView {
             setNeedsLayout()
         }
     }
-    /// Hàng nút phía trên (đóng, dịch, reverb, danh sách, …, lời): tự ẩn sau 5 giây, chạm màn hình thì hiện lại.
+    /// Hàng nút phía trên (đóng, dịch, reverb, danh sách, …, lời): tự ẩn sau 3 giây, chạm màn hình thì hiện lại.
     private var topControls: [UIView] { return [close, translate, reverb, queue, more, lyricsBtn] }
     /// Thanh tiến trình và nút tua/phát luôn hiện.
     private var controls: [UIView] { return [progress, elapsed, remaining, prevBtn, playBtn, nextBtn] + topControls }
 
     var onScrub: ((Double, Bool) -> Void)?
     private(set) var controlsVisible = true
+    /// Tên bài + nghệ sĩ đã tự ẩn (bìa được phóng to thế chỗ).
+    private(set) var infoHidden = false
+    /// Lần dựng bố cục kế tiếp nằm trong animation: bóng đổ của bìa cũng phải chạy theo.
+    private var animatingLayout = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -101,10 +105,12 @@ final class LandscapeStage: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        let animate = animatingLayout
+        animatingLayout = false
         let safe = safeAreaInsets
         let w = bounds.width, h = bounds.height
         titleLabel.centersWhenFits = true
-        if !showsLyrics { layoutPlain(w: w, h: h, safe: safe); return }
+        if !showsLyrics { layoutPlain(w: w, h: h, safe: safe, animate: animate); return }
         titleLabel.label.textAlignment = .center
         artistLabel.textAlignment = .center
         let panel = w * 0.47
@@ -113,7 +119,8 @@ final class LandscapeStage: UIView {
         let topEdge = max(safe.top, 8) + 12
         let bottomEdge = max(safe.bottom, 10) + 12
         // Khối dưới bìa: tên/nghệ sĩ 46 + tiến trình 22 + giờ 14 + điều khiển 56 và các khoảng cách.
-        let rest: CGFloat = 12 + 46 + 4 + 22 + 14 + 8 + 56
+        // (tên bài ẩn thì khối tên/nghệ sĩ 59 biến mất và bìa được phóng to thế chỗ)
+        let rest: CGFloat = 168 - (infoHidden ? 59 : 0)
         let s = max(80, min(zoneW, h - topEdge - bottomEdge - rest))
         // Bìa vuông canh giữa vùng bên trái; tên bài, tiến trình và nút tua/phát dùng hết bề rộng vùng (rộng hơn bìa) để thoáng.
         let tw = zoneW
@@ -129,11 +136,11 @@ final class LandscapeStage: UIView {
         cover.layer.masksToBounds = true
         coverShadow.frame = CGRect(x: coverX, y: y, width: s, height: s)
         coverShadow.transform = keepT
-        coverShadow.layer.shadowPath = UIBezierPath(roundedRect: coverShadow.bounds, cornerRadius: 12).cgPath
+        setShadowPath(radius: 12, animate: animate)
         y += s + 12
         titleLabel.frame = CGRect(x: x, y: y, width: tw, height: 26)
-        artistLabel.frame = CGRect(x: x, y: y + 24, width: tw, height: 20)
-        y += 53
+        artistLabel.frame = CGRect(x: x, y: y + 30, width: tw, height: 20)
+        y += infoHidden ? 0 : 59
         progress.frame = CGRect(x: x, y: y, width: tw, height: 22)
         y += 22
         elapsed.frame = CGRect(x: x, y: y, width: tw / 2, height: 14)
@@ -158,7 +165,7 @@ final class LandscapeStage: UIView {
 
     /// Bố cục không lời (xoay ngang): bìa vuông bo tròn, phóng to, giữa nửa trái; tên bài, nghệ sĩ, điều khiển, tiến trình giữa nửa phải.
     /// Hai nửa đối xứng nhau qua đường giữa màn hình và cùng canh giữa theo chiều dọc.
-    private func layoutPlain(w: CGFloat, h: CGFloat, safe: UIEdgeInsets) {
+    private func layoutPlain(w: CGFloat, h: CGFloat, safe: UIEdgeInsets, animate: Bool) {
         let left = max(safe.left, 12), right = max(safe.right, 12)
         let topEdge = max(safe.top, 8) + 10, bottomEdge = max(safe.bottom, 10) + 10
         let mid = w / 2
@@ -166,8 +173,11 @@ final class LandscapeStage: UIView {
         let rightRegion = CGRect(x: mid + 8, y: 0, width: w - right - (mid + 8), height: h)
 
         // Bìa: hình vuông bo tròn, to hết cỡ cho phép (hàng nút trên tự ẩn nên không cần chừa chỗ).
-        let s = max(120, min(leftRegion.width - 16, h - topEdge - bottomEdge + 8))
-        let cx = leftRegion.midX - s / 2, cy0 = h / 2 - s / 2
+        // Tên bài đã ẩn: bìa phóng to hết cỡ (chiều cao trừ lề an toàn, bề ngang nửa trái nới thêm chút).
+        let hid = infoHidden
+        let big = min(h - 2 * max(8, safe.bottom), leftRegion.width + 20)
+        let s = hid ? max(120, big) : max(120, min(leftRegion.width - 16, h - topEdge - bottomEdge + 8))
+        let cx = hid ? max(4, leftRegion.midX - s / 2) : leftRegion.midX - s / 2, cy0 = h / 2 - s / 2
         let radius = min(30, s * 0.085)
         let keepT = cover.transform
         cover.transform = .identity
@@ -178,17 +188,17 @@ final class LandscapeStage: UIView {
         cover.transform = keepT
         coverShadow.frame = cover.frame
         coverShadow.transform = keepT
-        coverShadow.layer.shadowPath = UIBezierPath(roundedRect: coverShadow.bounds, cornerRadius: radius).cgPath
+        setShadowPath(radius: radius, animate: animate)
 
         let colW = min(rightRegion.width - 32, 440)
         let colX = rightRegion.midX - colW / 2
-        let block: CGFloat = 50 + 26 + 56 + 24 + 22 + 14
+        let block: CGFloat = (hid ? 0 : 82) + 56 + 24 + 22 + 14
         var y = (h - block) / 2
         titleLabel.label.textAlignment = .center
         artistLabel.textAlignment = .center
         titleLabel.frame = CGRect(x: colX, y: y, width: colW, height: 26)
-        artistLabel.frame = CGRect(x: colX, y: y + 24, width: colW, height: 20)
-        y += 50 + 26
+        artistLabel.frame = CGRect(x: colX, y: y + 30, width: colW, height: 20)
+        y += hid ? 0 : 82
         let cy = y + 28, midX = colX + colW / 2
         let gap = min(86, max(56, colW / 4))
         playBtn.frame = CGRect(x: 0, y: 0, width: 56, height: 56); playBtn.center = CGPoint(x: midX, y: cy)
@@ -206,6 +216,20 @@ final class LandscapeStage: UIView {
             b.frame = CGRect(x: rx, y: max(safe.top, 8) + 8, width: 44, height: 44)
             rx -= 4
         }
+    }
+
+    /// Bóng đổ của bìa bám theo kích thước mới; đang animation thì chuyển dần cho khớp với bìa đang lớn lên.
+    private func setShadowPath(radius: CGFloat, animate: Bool) {
+        let path = UIBezierPath(roundedRect: coverShadow.bounds, cornerRadius: radius).cgPath
+        if animate, let old = coverShadow.layer.shadowPath {
+            let a = CABasicAnimation(keyPath: "shadowPath")
+            a.fromValue = old
+            a.toValue = path
+            a.duration = 0.6
+            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            coverShadow.layer.add(a, forKey: "shadowPath")
+        }
+        coverShadow.layer.shadowPath = path
     }
 
     func set(title: String, artist: String, image: UIImage?) {
@@ -238,5 +262,27 @@ final class LandscapeStage: UIView {
         controlsVisible = visible
         let apply = { self.topControls.forEach { $0.alpha = visible ? 1 : 0 } }
         if animated { UIView.animate(withDuration: 0.35, delay: 0, options: [.allowUserInteraction], animations: apply, completion: nil) } else { apply() }
+    }
+
+    /// Ẩn/hiện tên bài + nghệ sĩ: chữ mờ dần, bìa nở ra (hoặc co lại) bằng animation lò xo cùng bóng đổ.
+    func setInfo(hidden: Bool, animated: Bool) {
+        guard hidden != infoHidden else { return }
+        infoHidden = hidden
+        let a: CGFloat = hidden ? 0 : 1
+        setNeedsLayout()
+        guard animated else {
+            titleLabel.alpha = a; artistLabel.alpha = a
+            layoutIfNeeded()
+            return
+        }
+        animatingLayout = true
+        UIView.animate(withDuration: 0.3, delay: hidden ? 0 : 0.15, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            self.titleLabel.alpha = a
+            self.artistLabel.alpha = a
+        }, completion: nil)
+        UIView.animate(withDuration: 0.75, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.15,
+                       options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            self.layoutIfNeeded()
+        }, completion: nil)
     }
 }

@@ -53,6 +53,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         let rows: [Row]
     }
 
+    /// true khi mở từ màn khóa vào app: chỉ hiện mục cập nhật phần mềm.
+    var updateOnly = false
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private var sections: [Section] = []
     private var documentController: UIDocumentInteractionController?
@@ -65,6 +67,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         title = L("Cài đặt")
         navigationItem.largeTitleDisplayMode = .never
         view.backgroundColor = .clear
+        if updateOnly {
+            title = L("Cập nhật phần mềm")
+            view.backgroundColor = UIColor(white: 0.07, alpha: 1)
+            navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Xong"), style: .done, target: self, action: #selector(closeUpdateOnly))
+        }
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = .clear
@@ -93,6 +100,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         rebuild()
         tableView.reloadData()
     }
+
+    @objc private func closeUpdateOnly() { dismiss(animated: true, completion: nil) }
 
     @objc private func updateStateChanged() {
         rebuild()
@@ -136,6 +145,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 .credits
             ])
         ]
+        if updateOnly {
+            // Mở từ màn khóa vào app: chỉ có mục cập nhật (chọn kênh Ổn định/Nhà phát triển, kiểm tra bản mới) và giới thiệu/credit.
+            sections = sections.filter { $0.title == L("Cập nhật phần mềm") || $0.title == L("Giới thiệu") }
+        }
     }
 
     // MARK: - Bảng
