@@ -246,6 +246,7 @@ final class RootViewController: UIViewController {
 
     @objc private func searchCircleTapped() {
         Haptics.tap()
+        snow.shake(surfaceId: 2)   // tuyết đọng trên nút tìm kiếm rơi xuống
         setCompact(false)
         select(RootViewController.searchIndex, animated: true)
     }

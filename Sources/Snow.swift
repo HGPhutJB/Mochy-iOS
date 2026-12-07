@@ -419,6 +419,22 @@ final class SnowOverlayView: UIView {
         }
     }
 
+    /// Bấm vào một mặt phẳng (nút tìm kiếm…): tuyết đọng trên đó rơi xuống hết, văng nhẹ ra hai bên.
+    func shake(surfaceId id: Int) {
+        guard id >= 1, id <= 3, let s = surfaces.first(where: { $0.id == id }) else { return }
+        let mid = s.frame.midX
+        for c in heights[id].indices where heights[id][c] > 0.05 {
+            let x = colX(c)
+            guard let top = s.topY(at: x) else { continue }
+            let h = heights[id][c]
+            if h > 0.6 {
+                spawnDebris(x: x, y: top - h, vx: (x < mid ? -1 : 1) * CGFloat.random(in: 15...45), vy: CGFloat.random(in: 20...60), count: 1)
+            }
+            heights[id][c] = 0
+        }
+        pileDirty = true
+    }
+
     /// Ngón tay chạm/kéo gần lớp tuyết thì hất tuyết theo chiều kéo (kéo xuống thì tuyết rơi xuống).
     private func finger(at p: CGPoint, velocity v: CGPoint) {
         guard shouldRun, !surfaces.isEmpty else { return }
