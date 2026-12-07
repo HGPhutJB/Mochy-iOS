@@ -743,7 +743,28 @@ enum EnglishStrings {
 "Karaoke: tín hiệu đang giảm %@ dB": "Karaoke: signal reduced by %@ dB",
 "YouTube đang chặn tải nhạc về (chỉ cho nghe trực tuyến). Hãy thử lại sau.": "YouTube is blocking downloads right now (streaming only). Please try again later.",
 "YouTube đòi đăng nhập hoặc xác minh cho bài này (thường là bài giới hạn độ tuổi, hoặc IP/VPN bị nghi ngờ) và không tìm thấy bản khác của bài để phát.": "YouTube is asking for sign-in or verification for this song (often age-restricted, or a flagged IP/VPN), and no other version could be found to play.",
-"Đã thử %@ bản khác cùng tên, không bản nào phát được.": "Tried %@ other versions with the same title; none could be played."
+"Đã thử %@ bản khác cùng tên, không bản nào phát được.": "Tried %@ other versions with the same title; none could be played.",
+"Nguồn lời & ảnh": "Lyric & image sources",
+"%@ nguồn lời bật": "%@ lyric sources on",
+"Nguồn lời bài hát": "Lyric sources",
+"Ảnh bìa & ảnh nghệ sĩ": "Covers & artist photos",
+"Tất cả nguồn đều không cần tài khoản và được hỏi song song; app chọn bản tốt nhất (đồng bộ từng chữ > từng dòng > lời thường). Một số nguồn (Apple Music, BetterLyrics) đi qua máy chủ trung gian của bên thứ ba nên có thể ngừng hoạt động bất cứ lúc nào. Tắt nguồn nào thì app không hỏi nguồn đó nữa.": "No source needs an account and they are all queried in parallel; the app picks the best result (word-synced > line-synced > plain). Some sources (Apple Music, BetterLyrics) go through third-party intermediary servers and may stop working at any time. A source you switch off is no longer queried.",
+"Dùng khi tìm ảnh bìa playlist và để lấy ảnh nghệ sĩ. Không có ảnh từ các nguồn này thì dùng ảnh của YouTube như trước.": "Used when searching playlist covers and for artist photos. If these sources have no image, the YouTube image is used as before.",
+"TTML, đồng bộ từng chữ": "TTML, word-synced",
+"Qua lyrics.paxsenix.org, đồng bộ từng chữ": "Via lyrics.paxsenix.org, word-synced",
+"Đồng bộ từng dòng": "Line-synced",
+"Đồng bộ từng chữ": "Word-synced",
+"TTML theo ISRC, đồng bộ từng chữ": "TTML by ISRC, word-synced",
+"Theo mã video YouTube": "By YouTube video ID",
+"Cơ sở dữ liệu mở": "Open database",
+"Đồng bộ từng chữ khi có": "Word-synced when available",
+"Nhạc Hoa": "Chinese music",
+"Lời có sẵn của YouTube Music": "YouTube Music's own lyrics",
+"Phụ đề video; chỉ dùng khi không nguồn nào có lời": "Video captions; used only when no other source has lyrics",
+"Ảnh bìa và ảnh nghệ sĩ": "Covers and artist photos",
+"Tìm ảnh bìa": "Find cover",
+"Đang tìm…": "Searching…",
+"Không tìm thấy ảnh bìa. Kiểm tra nguồn đang bật trong Cài đặt ▸ Nguồn lời & ảnh.": "No cover found. Check the sources switched on in Settings ▸ Lyric & image sources.",
+"Tìm ảnh bìa (Apple Music, Deezer, YouTube Music)": "Find cover (Apple Music, Deezer, YouTube Music)"
 }
 """#
-}

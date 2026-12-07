@@ -96,7 +96,7 @@ final class LyricsService {
         if known { completion(nil); return }
         DispatchQueue.global(qos: .userInitiated).async {
             let duration = durationHint > 0 ? durationHint : LyricsService.seconds(song.duration)
-            // Hỏi song song cả 10 nguồn, chọn bản tốt nhất: đồng bộ từng chữ > từng dòng > lời thường.
+            // Hỏi song song mọi nguồn đang bật, chọn bản tốt nhất: đồng bộ từng chữ > từng dòng > lời thường.
             let sources: [(String, Int, () -> LyricsResult?)] = [
                 ("Spicy Lyrics", 0, { self.fromSpicyLyrics(song, duration: duration) }),
                 ("BiniLyrics", 1, { self.fromBiniLyrics(song, duration: duration) }),
@@ -108,8 +108,14 @@ final class LyricsService {
                 ("LRCLIB", 7, { self.fromLRCLIB(song, duration: duration) }),
                 ("QQ Music", 8, { self.fromQQMusic(song, duration: duration) }),
                 ("KuGou", 9, { self.fromKuGou(song, duration: duration) }),
-                ("Genius", 10, { self.fromGenius(song, duration: duration) })
-            ]
+                ("Genius", 10, { self.fromGenius(song, duration: duration) }),
+                ("BetterLyrics", 11, { self.fromBetterLyrics(song, duration: duration) }),
+                ("Apple Music", 12, { self.fromAppleMusic(song, duration: duration) }),
+                ("LRC.red", 13, { self.fromLrcRed(song, duration: duration) }),
+                ("Deezer", 14, { self.fromDeezer(song, duration: duration) }),
+                ("YouTube Lyrics", 15, { self.fromYouTubeLyrics(song) }),
+                ("YouTube Captions", 16, { self.fromYouTubeCaptions(song) })
+            ].filter { SourcePrefs.isOn($0.0) }
             let resultLock = NSLock()
             var found: [(Int, LyricsResult)] = []
             let group = DispatchGroup()
@@ -129,8 +135,12 @@ final class LyricsService {
             // Có bản đồng bộ từng chữ thì dừng đợi ngay; không thì đợi đủ các nguồn (tối đa 16 giây).
             _ = early.wait(timeout: .now() + 16)
             resultLock.lock()
-            let snapshot = found
+            var snapshot = found
             resultLock.unlock()
+            // Phụ đề YouTube hay nhận sai lời hát: chỉ dùng khi không nguồn nào khác có lời.
+            if snapshot.contains(where: { $0.1.source != "YouTube Captions" }) {
+                snapshot.removeAll { $0.1.source == "YouTube Captions" }
+            }
             func rank(_ r: LyricsResult) -> Int {
                 if r.synced.contains(where: { !$0.words.isEmpty }) { return 3 }
                 return r.synced.isEmpty ? 1 : 2
@@ -148,6 +158,11 @@ final class LyricsService {
             }
             DispatchQueue.main.async { completion(best) }
         }
+    }
+
+    /// Đổi nguồn bật/tắt thì bỏ bộ nhớ đệm lời và danh sách "không có lời" để hỏi lại theo bộ nguồn mới.
+    func forgetMisses() {
+        lock.lock(); cache.removeAll(); missed.removeAll(); lock.unlock()
     }
 
     /// Lấy lời ngay khi tải xong bài và lưu cạnh tệp nhạc.

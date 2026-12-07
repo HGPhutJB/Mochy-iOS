@@ -518,6 +518,16 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         if !list.songs.isEmpty {
             sheet.addAction(UIAlertAction(title: L("Dùng ảnh bìa của một bài hát"), style: .default) { [weak self] _ in self?.songCoverPicker() })
         }
+        sheet.addAction(UIAlertAction(title: L("Tìm ảnh bìa (Apple Music, Deezer, YouTube Music)"), style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            let first = list.songs.first
+            let picker = CoverPickerViewController(title: first?.title ?? list.name, artist: first?.artist ?? "") { [weak self] image in
+                Library.shared.setCustomCover(id: id, image: image)
+                self?.lastSignature = ""
+                self?.refresh()
+            }
+            self.navigationController?.pushViewController(picker, animated: true)
+        })
         if list.customCover != nil {
             sheet.addAction(UIAlertAction(title: L("Xoá ảnh bìa (về tự động)"), style: .destructive) { [weak self] _ in
                 Library.shared.clearCustomCover(id: id)

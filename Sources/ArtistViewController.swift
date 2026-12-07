@@ -334,6 +334,18 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
                         }, completion: nil)
                     }
                 }
+                // Ảnh nghệ sĩ đẹp hơn từ Apple Music / Deezer (nếu bật); không có thì giữ ảnh YouTube.
+                let shownName = p.name.isEmpty ? self.artistName : p.name
+                CoverArt.artistPhoto(name: shownName) { [weak self] url in
+                    guard let self = self, let url = url else { return }
+                    ImageLoader.shared.load(url) { [weak self] image in
+                        guard let self = self, let image = image else { return }
+                        self.heroURL = url
+                        UIView.transition(with: self.hero, duration: 0.35, options: .transitionCrossDissolve, animations: {
+                            self.hero.image = image
+                        }, completion: nil)
+                    }
+                }
                 self.tableView.reloadData()
                 self.tableView.animateRowsIn()
             case .failure(let error):

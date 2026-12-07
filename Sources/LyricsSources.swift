@@ -190,7 +190,7 @@ final class TTMLParser: NSObject, XMLParserDelegate {
 extension LyricsService {
     // MARK: - Tiện ích chung
 
-    fileprivate static func titleLike(_ a: String, _ b: String) -> Bool {
+    static func titleLike(_ a: String, _ b: String) -> Bool {
         let x = SongMatcher.normalize(SongMatcher.cleanTitle(a)), y = SongMatcher.normalize(SongMatcher.cleanTitle(b))
         if x.isEmpty || y.isEmpty { return false }
         if x == y || x.contains(y) || y.contains(x) { return true }
@@ -198,12 +198,12 @@ extension LyricsService {
         return Double(tx.intersection(ty).count) / Double(max(tx.count, ty.count)) >= 0.6
     }
 
-    fileprivate static func fits(_ lines: [LyricLine], duration: Double) -> Bool {
+    static func fits(_ lines: [LyricLine], duration: Double) -> Bool {
         guard duration > 0, let last = lines.last else { return true }
         return last.time <= duration + 12
     }
 
-    fileprivate static func dropCredits(_ lines: [LyricLine]) -> [LyricLine] {
+    static func dropCredits(_ lines: [LyricLine]) -> [LyricLine] {
         var out = lines
         let credit = "(作词|作詞|作曲|编曲|編曲|制作|製作|词|曲|lyricist|composer|arranger|producer|lyrics by|music by|written by|词：|曲：)"
         var n = 0
@@ -212,7 +212,7 @@ extension LyricsService {
         return out
     }
 
-    private static func build(_ lines: [LyricLine], plain: String? = nil, source: String, duration: Double) -> LyricsResult? {
+    static func build(_ lines: [LyricLine], plain: String? = nil, source: String, duration: Double) -> LyricsResult? {
         let sorted = lines.sorted { $0.time < $1.time }
         if !sorted.isEmpty && fits(sorted, duration: duration) {
             return LyricsResult(synced: sorted, plain: plain, source: source)
