@@ -120,7 +120,7 @@ final class LandscapeStage: UIView {
         let bottomEdge = max(safe.bottom, 10) + 12
         // Khối dưới bìa: tên/nghệ sĩ 46 + tiến trình 22 + giờ 14 + điều khiển 56 và các khoảng cách.
         // (tên bài ẩn thì khối tên/nghệ sĩ 59 biến mất và bìa được phóng to thế chỗ)
-        let rest: CGFloat = 168 - (infoHidden ? 59 : 0)
+        let rest: CGFloat = 102 + (infoHidden ? 0 : 59)
         let s = max(80, min(zoneW, h - topEdge - bottomEdge - rest))
         // Bìa vuông canh giữa vùng bên trái; tên bài, tiến trình và nút tua/phát dùng hết bề rộng vùng (rộng hơn bìa) để thoáng.
         let tw = zoneW
@@ -137,7 +137,7 @@ final class LandscapeStage: UIView {
         coverShadow.frame = CGRect(x: coverX, y: y, width: s, height: s)
         coverShadow.transform = keepT
         setShadowPath(radius: 12, animate: animate)
-        y += s + 12
+        y += s + 14
         titleLabel.frame = CGRect(x: x, y: y, width: tw, height: 26)
         artistLabel.frame = CGRect(x: x, y: y + 30, width: tw, height: 20)
         y += infoHidden ? 0 : 59
@@ -145,7 +145,7 @@ final class LandscapeStage: UIView {
         y += 22
         elapsed.frame = CGRect(x: x, y: y, width: tw / 2, height: 14)
         remaining.frame = CGRect(x: x + tw / 2, y: y, width: tw / 2, height: 14)
-        y += 25
+        y += 16   // giờ → hàng nút gần hơn trước (25 → 16) để cụm tiến trình + điều khiển cân với khoảng cách bìa → thanh
         // Hàng điều khiển canh giữa dưới thanh tiến trình: tua lùi – phát/dừng – tua tới.
         let cy = y + 28
         let mid = x + tw / 2
