@@ -29,6 +29,8 @@ final class TopResultCard: UIView {
         backgroundColor = Theme.placeholder
         bg.contentMode = .scaleAspectFill
         bg.clipsToBounds = true
+        bg.layer.minificationFilter = .trilinear
+        bg.layer.magnificationFilter = .linear
         bg.alpha = 1
         addSubview(bg)
         shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.18).cgColor, UIColor(white: 0, alpha: 0.38).cgColor, UIColor(white: 0, alpha: 0.7).cgColor]
@@ -96,15 +98,26 @@ final class TopResultCard: UIView {
         }
     }
 
-    /// Làm mờ bìa: thu nhỏ còn ~40px rồi phóng to lại (mờ mượt, rẻ), tăng nhẹ độ bão hòa để thấy màu bìa.
+    private static let ciContext = CIContext(options: nil)
+
+    /// Làm mờ bìa bằng Gaussian thật (trên bản thu nhỏ 128px cho nhẹ): mượt, không vỡ ô vuông như phóng to ảnh nhỏ.
     private static func blurred(_ image: UIImage?) -> UIImage? {
         guard let image = image else { return nil }
-        let small = CGSize(width: 40, height: 40)
+        let side: CGFloat = 128
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
-        return UIGraphicsImageRenderer(size: small, format: fmt).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: small))
+        let small = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { _ in
+            // Lấp đầy khung vuông (cắt giữa) để nền phủ kín thẻ.
+            let w = image.size.width, h = image.size.height
+            let k = max(side / max(w, 1), side / max(h, 1))
+            let dw = w * k, dh = h * k
+            image.draw(in: CGRect(x: (side - dw) / 2, y: (side - dh) / 2, width: dw, height: dh))
         }
+        guard let input = CIImage(image: small), let filter = CIFilter(name: "CIGaussianBlur") else { return small }
+        filter.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
+        filter.setValue(10.0, forKey: kCIInputRadiusKey)
+        guard let output = filter.outputImage, let cg = ciContext.createCGImage(output, from: input.extent) else { return small }
+        return UIImage(cgImage: cg)
     }
 
     // MARK: - Chọn kết quả hàng đầu (giống Mochy Android: bài khớp từ khoá nhất, hòa thì giữ thứ tự của YouTube)

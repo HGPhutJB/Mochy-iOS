@@ -445,7 +445,6 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     private func greetingText() -> String {
-        if let g = XmasFun.greeting() { return g }   // mùa Giáng sinh: lời chào Noel theo giờ
         let h = Calendar.current.component(.hour, from: Date())
         if h < 5 { return L("Chào buổi tối") }
         if h < 12 { return L("Chào buổi sáng") }
