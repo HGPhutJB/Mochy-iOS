@@ -23,7 +23,11 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private let messageLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private var songs: [Song] = []
-    private var mode: Mode = .recents
+    private var topSong: Song?
+    private let topCard = TopResultCard()
+    private var mode: Mode = .recents {
+        didSet { if mode != .results { tableView.tableHeaderView = nil; topSong = nil } }
+    }
     private var searchToken = 0
     private var suggestions: [String] = []
     private var suggestToken = 0
@@ -345,6 +349,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         let token = searchToken
         mode = .results
         songs = []
+        tableView.tableHeaderView = nil
+        topSong = nil
         tableView.reloadData()
         messageLabel.text = nil
         spinner.startAnimating()
@@ -354,15 +360,41 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             switch result {
             case .success(let found):
                 self.songs = found
+                self.showTopResult(query: query)
                 self.messageLabel.text = found.isEmpty ? Lf("Không tìm thấy kết quả cho \"%@\".", query) : nil
                 self.tableView.reloadData()
                 self.tableView.animateRowsIn()
             case .failure(let error):
                 self.songs = []
+                self.tableView.tableHeaderView = nil
                 self.tableView.reloadData()
                 self.messageLabel.text = Lf("Lỗi tìm kiếm:\n%@", error.localizedDescription)
             }
         }
+    }
+
+    /// Thẻ "Kết quả hàng đầu": bài khớp từ khoá nhất được kéo lên đầu, không lặp lại trong danh sách bên dưới.
+    private func showTopResult(query: String) {
+        guard let i = TopResultCard.pick(from: songs, query: query) else { tableView.tableHeaderView = nil; return }
+        let top = songs.remove(at: i)
+        topSong = top
+        topCard.configure(song: top)
+        topCard.onOpen = { [weak self] in
+            guard let self = self, let t = self.topSong else { return }
+            self.searchBar.resignFirstResponder()
+            PlayerEngine.shared.play(queue: [t] + self.songs, index: 0)
+        }
+        topCard.onPlay = { [weak self] in
+            guard let self = self, let t = self.topSong else { return }
+            if PlayerEngine.shared.currentSong == t { PlayerEngine.shared.togglePlayPause() }
+            else { PlayerEngine.shared.play(queue: [t] + self.songs, index: 0) }
+        }
+        let w = tableView.bounds.width
+        let box = UIView(frame: CGRect(x: 0, y: 0, width: w, height: TopResultCard.height + 16))
+        topCard.frame = CGRect(x: 16, y: 4, width: w - 32, height: TopResultCard.height)
+        topCard.autoresizingMask = [.flexibleWidth]
+        box.addSubview(topCard)
+        tableView.tableHeaderView = box
     }
 
     // MARK: - Bảng
