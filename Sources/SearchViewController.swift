@@ -26,7 +26,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var topSong: Song?
     private let topCard = TopResultCard()
     private var mode: Mode = .recents {
-        didSet { if mode != .results { tableView.tableHeaderView = nil; topSong = nil } }
+        didSet { if mode != .results { hideTopCard() } }
     }
     private var searchToken = 0
     private var suggestions: [String] = []
@@ -121,10 +121,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if abs(headerBox.frame.width - tableView.bounds.width) > 0.5 {
-            headerBox.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 98)
-            tableView.tableHeaderView = headerBox
-        }
+        layoutHeaderBox()
     }
 
     @objc private func scopeChanged() {
@@ -349,8 +346,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         let token = searchToken
         mode = .results
         songs = []
-        tableView.tableHeaderView = nil
-        topSong = nil
+        hideTopCard()
         tableView.reloadData()
         messageLabel.text = nil
         spinner.startAnimating()
@@ -366,7 +362,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
                 self.tableView.animateRowsIn()
             case .failure(let error):
                 self.songs = []
-                self.tableView.tableHeaderView = nil
+                self.hideTopCard()
                 self.tableView.reloadData()
                 self.messageLabel.text = Lf("Lỗi tìm kiếm:\n%@", error.localizedDescription)
             }
@@ -375,7 +371,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
 
     /// Thẻ "Kết quả hàng đầu": bài khớp từ khoá nhất được kéo lên đầu, không lặp lại trong danh sách bên dưới.
     private func showTopResult(query: String) {
-        guard let i = TopResultCard.pick(from: songs, query: query) else { tableView.tableHeaderView = nil; return }
+        guard let i = TopResultCard.pick(from: songs, query: query) else { hideTopCard(); return }
         let top = songs.remove(at: i)
         topSong = top
         topCard.configure(song: top)
@@ -389,12 +385,28 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             if PlayerEngine.shared.currentSong == t { PlayerEngine.shared.togglePlayPause() }
             else { PlayerEngine.shared.play(queue: [t] + self.songs, index: 0) }
         }
-        let w = tableView.bounds.width
-        let box = UIView(frame: CGRect(x: 0, y: 0, width: w, height: TopResultCard.height + 16))
-        topCard.frame = CGRect(x: 16, y: 4, width: w - 32, height: TopResultCard.height)
         topCard.autoresizingMask = [.flexibleWidth]
-        box.addSubview(topCard)
-        tableView.tableHeaderView = box
+        if topCard.superview !== headerBox { headerBox.addSubview(topCard) }
+        topCard.isHidden = false
+        layoutHeaderBox()
+    }
+
+    private func hideTopCard() {
+        topSong = nil
+        topCard.isHidden = true
+        layoutHeaderBox()
+    }
+
+    /// Ô tìm kiếm + bộ chọn luôn ở đầu bảng; thẻ "Kết quả hàng đầu" nằm ngay dưới chúng.
+    private func layoutHeaderBox() {
+        let w = tableView.bounds.width > 0 ? tableView.bounds.width : headerBox.frame.width
+        let extra: CGFloat = (topSong != nil && !topCard.isHidden) ? TopResultCard.height + 14 : 0
+        let frame = CGRect(x: 0, y: 0, width: w, height: 98 + extra)
+        topCard.frame = CGRect(x: 16, y: 98, width: w - 32, height: TopResultCard.height)
+        if headerBox.frame != frame {
+            headerBox.frame = frame
+            tableView.tableHeaderView = headerBox
+        }
     }
 
     // MARK: - Bảng

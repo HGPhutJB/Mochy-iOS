@@ -354,15 +354,36 @@ final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDele
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(stack)
+        // Cuộn được và giới hạn bề rộng/chiều cao: xoay ngang không còn bị cắt khỏi màn hình.
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.alwaysBounceVertical = false
+        scroll.showsVerticalScrollIndicator = false
+        card.clipsToBounds = true
+        card.addSubview(scroll)
+        scroll.addSubview(stack)
+        let safe = view.safeAreaLayoutGuide
+        let fitHeight = scroll.heightAnchor.constraint(equalTo: stack.heightAnchor, constant: 44)
+        fitHeight.priority = UILayoutPriority(750)
+        let fitWidth = card.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -24)
+        fitWidth.priority = UILayoutPriority(750)
         NSLayoutConstraint.activate([
-            card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            card.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 22),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 22),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -22),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -22)
+            card.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
+            fitWidth,
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 12),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -12),
+            card.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -10),
+            card.topAnchor.constraint(greaterThanOrEqualTo: safe.topAnchor, constant: 8),
+            scroll.topAnchor.constraint(equalTo: card.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            fitHeight,
+            stack.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 22),
+            stack.bottomAnchor.constraint(equalTo: scroll.bottomAnchor, constant: -22),
+            stack.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: 22),
+            stack.widthAnchor.constraint(equalTo: scroll.widthAnchor, constant: -44)
         ])
         updateValueLabel()
         updateEnabledLook()

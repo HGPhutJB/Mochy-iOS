@@ -12,7 +12,6 @@ import UIKit
 final class TopResultCard: UIView {
     static let height: CGFloat = 214
     private let bg = UIImageView()
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
     private let shade = GradientView()
     private let art = UIImageView()
     private let titleLabel = UILabel()
@@ -30,11 +29,9 @@ final class TopResultCard: UIView {
         backgroundColor = Theme.placeholder
         bg.contentMode = .scaleAspectFill
         bg.clipsToBounds = true
-        bg.alpha = 0.55
+        bg.alpha = 1
         addSubview(bg)
-        addSubview(blur)
-        blur.alpha = 0.9
-        shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.35).cgColor, UIColor(white: 0, alpha: 0.62).cgColor, UIColor(white: 0, alpha: 0.88).cgColor]
+        shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.18).cgColor, UIColor(white: 0, alpha: 0.38).cgColor, UIColor(white: 0, alpha: 0.7).cgColor]
         shade.gradientLayer.locations = [0, 0.55, 1]
         addSubview(shade)
         art.contentMode = .scaleAspectFill
@@ -71,7 +68,7 @@ final class TopResultCard: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        bg.frame = bounds; blur.frame = bounds; shade.frame = bounds
+        bg.frame = bounds; shade.frame = bounds
         art.frame = CGRect(x: 16, y: 16, width: 108, height: 108)
         let bottom = bounds.height - 16
         playButton.frame = CGRect(x: bounds.width - 16 - 46, y: bottom - 46, width: 46, height: 46)
@@ -94,8 +91,19 @@ final class TopResultCard: UIView {
             ImageLoader.shared.load(url) { [weak self] image in
                 guard let self = self, self.representedURL == url else { return }
                 self.art.image = image
-                self.bg.image = image
+                self.bg.image = TopResultCard.blurred(image)
             }
+        }
+    }
+
+    /// Làm mờ bìa: thu nhỏ còn ~40px rồi phóng to lại (mờ mượt, rẻ), tăng nhẹ độ bão hòa để thấy màu bìa.
+    private static func blurred(_ image: UIImage?) -> UIImage? {
+        guard let image = image else { return nil }
+        let small = CGSize(width: 40, height: 40)
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        return UIGraphicsImageRenderer(size: small, format: fmt).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: small))
         }
     }
 
