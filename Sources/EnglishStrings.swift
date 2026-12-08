@@ -816,6 +816,7 @@ enum EnglishStrings {
  "Dự phòng, có thể bị giới hạn bitrate": "Fallback, may be bitrate-limited",
  "Dự phòng cuối, dạng HLS": "Last fallback, HLS",
  "Về bản chính thức": "Back to the official version",
+ "Xem": "View",
  "Mở trang bản ổn định mới nhất để tải và cài thay cho bản Nhà phát triển. Dữ liệu được giữ nếu cài đè cùng Bundle ID.": "Opens the latest stable release page so you can install it over the Developer build. Your data is kept if it installs over the same Bundle ID."
 }
 """#

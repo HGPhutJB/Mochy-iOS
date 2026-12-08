@@ -151,7 +151,9 @@ final class HeroView: UIView {
     private let artistLabel = UILabel()
     private let playButton = GlassPillButton(frame: .zero)
     private var representedURL: URL?
+    private let viewButton = GlassPillButton(frame: .zero)
     var onPlay: (() -> Void)?
+    var onView: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -182,10 +184,23 @@ final class HeroView: UIView {
         playButton.titleLabel?.font = Theme.bold(16)
         playButton.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
         addSubview(playButton)
+
+        // Kiểu bản gốc: thêm nút "Xem" mở trang nghệ sĩ cạnh nút Phát.
+        viewButton.setTitle(L("Xem"), for: .normal)
+        viewButton.tintColor = UIColor.white
+        viewButton.setTitleColor(UIColor.white, for: .normal)
+        viewButton.titleLabel?.font = Theme.bold(16)
+        viewButton.addTarget(self, action: #selector(viewTapped), for: .touchUpInside)
+        addSubview(viewButton)
     }
 
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc private func viewTapped() {
+        Haptics.tap()
+        onView?()
     }
 
     @objc private func playTapped() {
@@ -200,6 +215,7 @@ final class HeroView: UIView {
         let pad: CGFloat = 20
         let width = bounds.width - pad * 2
         playButton.frame = CGRect(x: pad, y: bounds.height - pad - 40, width: 112, height: 40)
+        viewButton.frame = CGRect(x: playButton.frame.maxX + 10, y: playButton.frame.minY, width: 84, height: 40)
         let artistSize = artistLabel.sizeThatFits(CGSize(width: width, height: 30))
         artistLabel.frame = CGRect(x: pad, y: playButton.frame.minY - 12 - artistSize.height, width: width, height: artistSize.height)
         let titleSize = titleLabel.sizeThatFits(CGSize(width: width, height: 80))
@@ -404,6 +420,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         applyChipStyle()
 
         hero.onPlay = { [weak self] in self?.playHero() }
+        hero.onView = { [weak self] in
+            guard let self = self, let song = self.heroSong else { return }
+            self.navigationController?.pushViewController(ArtistViewController(id: song.artistId, name: song.artist), animated: true)
+        }
         headerContainer.addSubview(hero)
     }
 

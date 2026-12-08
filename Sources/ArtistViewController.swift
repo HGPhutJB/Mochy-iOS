@@ -163,6 +163,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
     private let topShade = GradientView()
     private let nameLabel = UILabel()
     private let infoLabel = UILabel()
+    private let avatar = UIImageView()
     private let playButton = GlassPillButton(frame: .zero)
     private let shuffleButton = GlassPillButton(frame: .zero)
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
@@ -250,6 +251,14 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         infoLabel.font = Theme.bold(14)
         infoLabel.textColor = Theme.secondaryText
         header.addSubview(infoLabel)
+        // Ảnh tròn nhỏ cạnh tên nghệ sĩ như bản gốc.
+        avatar.contentMode = .scaleAspectFill
+        avatar.clipsToBounds = true
+        avatar.backgroundColor = Theme.placeholder
+        avatar.layer.cornerRadius = 22
+        avatar.layer.borderWidth = 2
+        avatar.layer.borderColor = UIColor(white: 1, alpha: 0.85).cgColor
+        header.addSubview(avatar)
         playButton.setTitle(L("  Phát"), for: .normal)
         playButton.setImage(Icons.play(16), for: .normal)
         playButton.tintColor = UIColor.white
@@ -290,6 +299,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         hero.frame = CGRect(x: 0, y: 0, width: w, height: heroH)
         heroShade.frame = hero.frame
         topShade.frame = CGRect(x: 0, y: 0, width: w, height: 120)
+        avatar.frame = CGRect(x: 20, y: heroH - 28 - 46 - 54, width: 44, height: 44)
         infoLabel.frame = CGRect(x: 20, y: heroH - 28, width: w - 40, height: 20)
         nameLabel.frame = CGRect(x: 20, y: heroH - 28 - 46, width: w - 40, height: 44)
         let each = (w - 32 - 12) / 2
@@ -331,6 +341,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
                         guard let self = self, self.heroURL == url else { return }
                         UIView.transition(with: self.hero, duration: 0.35, options: .transitionCrossDissolve, animations: {
                             self.hero.image = image
+                            self.avatar.image = image
                         }, completion: nil)
                     }
                 }
