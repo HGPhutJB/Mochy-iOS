@@ -808,7 +808,7 @@ final class NowPlayingViewController: UIViewController {
         idleTimer?.invalidate()
         idleTimer = nil
         if isLandscape {
-            // Xoay ngang: sau 3 giây không chạm, hàng nút phía trên và tên bài + nghệ sĩ cùng ẩn (bìa phóng to);
+            // Xoay ngang: sau 3 giây không chạm, hàng nút phía trên ẩn; khi đang bật lời thì tên bài + nghệ sĩ cũng ẩn (bìa phóng to);
             // thanh tua/phát luôn hiện. Chạm màn hình thì hiện lại tất cả.
             if !stage.controlsVisible { stage.setControls(visible: true, animated: true) }
             if stage.infoHidden { stage.setInfo(hidden: false, animated: true) }
@@ -817,7 +817,8 @@ final class NowPlayingViewController: UIViewController {
                 // Đang kéo thanh tiến trình: đợi thêm, không ẩn giữa chừng.
                 if self.stage.progress.isDragging { self.scheduleIdle(); return }
                 self.stage.setControls(visible: false, animated: true)
-                self.stage.setInfo(hidden: true, animated: true)
+                // Tên bài + nghệ sĩ và bìa phóng to chỉ áp dụng khi đang bật lời bài hát; không lời thì giữ nguyên.
+                if self.landscapeLyrics { self.stage.setInfo(hidden: true, animated: true) }
             }
             return
         }

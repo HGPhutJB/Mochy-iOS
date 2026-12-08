@@ -210,7 +210,7 @@ final class RootViewController: UIViewController {
 
     /// Đổi trạng thái do cuộn: có thời gian nghỉ để hiệu ứng lò xo chạy xong, tránh nhấp nháy.
     private func requestCompact(_ value: Bool) {
-        guard !Mat.active, selectedIndex != RootViewController.searchIndex, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
+        guard !Mat.active, !landscape, selectedIndex != RootViewController.searchIndex, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
         lastToggle = Date()
         setCompact(value)
     }
@@ -219,10 +219,26 @@ final class RootViewController: UIViewController {
         guard value != compact else { return }
         compact = value
         tabBar.setCollapsed(value, animated: true)
-        mini.setCompact(value, animated: true)
-        if value {
+        applyRowMode(animated: true)
+    }
+
+    // MARK: - Xoay ngang: thanh dưới một hàng
+
+    /// Xoay ngang: thanh tab hẹp lại, các nút tua/phát chèn vào cùng hàng (thay cho thanh phát nhỏ riêng).
+    private var landscape = false
+    private static let landscapeTabWidth: CGFloat = 276
+
+    /// Hàng đơn: [thanh tab | thanh phát | Tìm kiếm]. Do cuộn thu gọn, hoặc do xoay ngang khi đang có bài.
+    private var rowMode: Bool { return compact || (landscape && miniVisible) }
+
+    private func applyRowMode(animated: Bool) {
+        guard !Mat.active else { return }
+        let row = rowMode
+        mini.setCompact(row, animated: animated, keepTitle: landscape && !compact)
+        if row {
             NSLayoutConstraint.deactivate(miniExpanded)
             tabTrailing.isActive = false
+            tabWidth.constant = compact ? FloatingTabBar.height : RootViewController.landscapeTabWidth
             tabWidth.isActive = true
             NSLayoutConstraint.activate(miniCompact)
         } else {
@@ -231,10 +247,35 @@ final class RootViewController: UIViewController {
             tabTrailing.isActive = true
             NSLayoutConstraint.activate(miniExpanded)
         }
-        UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.92, initialSpringVelocity: 0.2,
-                       options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.view.layoutIfNeeded()
-        }, completion: nil)
+        let changes = { self.view.layoutIfNeeded() }
+        if animated {
+            UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.92, initialSpringVelocity: 0.2,
+                           options: [.allowUserInteraction, .beginFromCurrentState], animations: changes, completion: nil)
+        } else {
+            changes()
+        }
+    }
+
+    private func setLandscape(_ value: Bool) {
+        let target = value && !Mat.active
+        guard target != landscape else { return }
+        landscape = target
+        if landscape && compact {
+            compact = false
+            tabBar.setCollapsed(false, animated: false)
+        }
+        applyRowMode(animated: false)
+        applyInsets(animated: false)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        setLandscape(view.bounds.width > view.bounds.height)
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: { _ in self.setLandscape(size.width > size.height) }, completion: nil)
     }
 
     /// Chuyển sang tab Tìm kiếm ở phạm vi "Sách" (nút "Tìm sách" ở tab Sách).
@@ -372,7 +413,7 @@ final class RootViewController: UIViewController {
     /// Chừa chỗ ở đáy cho thanh tab nổi (và thanh phát nhỏ) để danh sách không bị che.
     private func applyInsets(animated: Bool) {
         var bottom = Mat.active ? MaterialNavBar.contentHeight : FloatingTabBar.height + 16
-        if miniVisible { bottom += MiniPlayerView.height + 8 }
+        if miniVisible && !landscape { bottom += MiniPlayerView.height + 8 }
         let apply = {
             for nav in self.controllers {
                 nav.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 0, bottom: bottom, right: 0)
@@ -497,6 +538,7 @@ final class RootViewController: UIViewController {
                 self.mini.alpha = 0
             }, completion: { _ in self.mini.isHidden = true })
         }
+        applyRowMode(animated: true)
         applyInsets(animated: true)
     }
 

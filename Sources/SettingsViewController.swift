@@ -49,6 +49,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case autoCheck
         case checkNow
         case updateAvailable
+        case backToStable
         case info(String, String)
         case link(String, String, String)
     }
@@ -119,6 +120,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         if Updater.shared.available != nil {
             updateRows.append(.updateAvailable)
         }
+        if AppInfo.builtChannel == "dev" { updateRows.append(.backToStable) }
         let channelFooter: String
         if AppSettings.channel == .dev {
             channelFooter = L("Kênh Nhà phát triển nhận bản dựng mới nhất sau mỗi lần cập nhật mã nguồn, có thể còn lỗi. Bản cập nhật được kiểm tra chữ ký và SHA-256 trước khi cho cài.")
@@ -418,6 +420,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.accessoryView = toggle
             cell.selectionStyle = .none
 
+        case .backToStable:
+            cell = M3Cell(style: .subtitle, reuseIdentifier: nil)
+            cell.textLabel?.text = L("Về bản chính thức")
+            cell.detailTextLabel?.numberOfLines = 0
+            cell.detailTextLabel?.text = L("Mở trang bản ổn định mới nhất để tải và cài thay cho bản Nhà phát triển. Dữ liệu được giữ nếu cài đè cùng Bundle ID.")
+            cell.detailTextLabel?.textColor = Theme.secondaryText
         case .checkNow:
             cell = M3Cell(style: .subtitle, reuseIdentifier: nil)
             cell.textLabel?.text = L("Kiểm tra cập nhật ngay")
@@ -465,7 +473,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         if case .updateAvailable = row {} else { cell.textLabel?.font = Theme.regular(16) }
         cell.detailTextLabel?.font = Theme.regular(14)
         switch row {
-        case .checkNow, .updateAvailable, .clearDownloads, .clearHistory, .backup, .restore:
+        case .checkNow, .updateAvailable, .backToStable, .clearDownloads, .clearHistory, .backup, .restore:
             cell.textLabel?.textColor = keepColor
         default:
             break
@@ -519,6 +527,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             backupNow()
         case .restore:
             pickBackup()
+        case .backToStable:
+            open(UpdateConfig.releasesPage + "/latest")
         case .checkNow:
             Updater.shared.check(manual: true)
         case .updateAvailable:

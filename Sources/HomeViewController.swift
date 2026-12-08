@@ -462,7 +462,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let showHero = heroSong != nil
         hero.isHidden = !showHero
         if showHero {
-            let h = width * 0.95
+            // Xoay ngang: thẻ nổi bật thấp lại để thấy luôn các hàng bên dưới (không cao gần bằng cả màn hình).
+            let landscape = view.bounds.width > view.bounds.height
+            let h = landscape ? min(width * 0.95, max(230, view.bounds.height * 0.62)) : width * 0.95
             hero.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: h)
             y += h + 8
         }

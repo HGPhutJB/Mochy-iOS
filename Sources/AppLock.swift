@@ -19,6 +19,8 @@ enum AppLock {
     private static let kFails = "applock.fails", kUntil = "applock.until"
 
     private static var window: UIWindow?
+    /// Đang hiện màn khóa (bản Nhà phát triển). Logo khởi động chờ mở khóa rồi mới bay lên góc để người dùng thấy được.
+    static var isLocked: Bool { return window != nil }
     private static var leftAt: Date?
     private static var unlockedOnce = false
 
@@ -42,6 +44,7 @@ enum AppLock {
             UIView.animate(withDuration: 0.25, animations: { window?.alpha = 0 }, completion: { _ in
                 window?.isHidden = true
                 window = nil
+                NotificationCenter.default.post(name: .appUnlocked, object: nil)
             })
         }
         w.rootViewController = vc
@@ -200,4 +203,8 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         }
         return false
     }
+}
+
+extension Notification.Name {
+    static let appUnlocked = Notification.Name("MochyAppUnlocked")
 }

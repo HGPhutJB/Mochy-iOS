@@ -94,12 +94,24 @@ final class SplashView: UIView {
         addSubview(logo)
 
         NotificationCenter.default.addObserver(self, selector: #selector(homeLoaded), name: .homeLoaded, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(unlocked), name: .appUnlocked, object: nil)
         startPulse(from: side * 0.9)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { [weak self] in self?.tryFinish() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in self?.finish() }   // chờ tối đa 5 giây
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in self?.forceFinish() }   // chờ tối đa 5 giây
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
+
+    /// Hết thời gian chờ: nếu đang bị màn khóa che thì đợi mở khóa (không để logo bay lúc không ai thấy).
+    private func forceFinish() {
+        if AppLock.isLocked && !finishing {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.forceFinish() }
+            return
+        }
+        finish()
+    }
+
+    @objc private func unlocked() { tryFinish() }
 
     @objc private func homeLoaded() {
         homeReady = true
@@ -125,7 +137,7 @@ final class SplashView: UIView {
     }
 
     private func tryFinish() {
-        guard !finishing, homeReady, Date().timeIntervalSince(born) >= 1.3 else { return }
+        guard !finishing, homeReady, !AppLock.isLocked, Date().timeIntervalSince(born) >= 1.3 else { return }
         finish()
     }
 

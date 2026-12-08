@@ -120,6 +120,8 @@ final class MiniPlayerView: UIView {
         blur.contentView.addSubview(progressTrack)
         progressTrack.addSubview(progressFill)
 
+        stackToPlay = stack.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -6)
+        stackToPrev = stack.trailingAnchor.constraint(equalTo: prevButton.leadingAnchor, constant: -4)
         NSLayoutConstraint.activate([
             blur.leadingAnchor.constraint(equalTo: leadingAnchor),
             blur.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -130,7 +132,7 @@ final class MiniPlayerView: UIView {
             art.widthAnchor.constraint(equalToConstant: 40),
             art.heightAnchor.constraint(equalToConstant: 40),
             stack.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -6),
+            stackToPlay,
             stack.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),
             nextButton.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -10),
             nextButton.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),
@@ -239,9 +241,15 @@ final class MiniPlayerView: UIView {
     }
 
     /// Thu gọn (giữa hai nút tròn): bỏ tên bài + nghệ sĩ, thay bằng nút quay lại bài trước.
-    func setCompact(_ on: Bool, animated: Bool) {
+    private var stackToPlay: NSLayoutConstraint!
+    private var stackToPrev: NSLayoutConstraint!
+
+    /// `keepTitle`: xoay ngang có đủ chỗ nên giữ tên bài, chỉ thêm nút lùi ở cùng hàng.
+    func setCompact(_ on: Bool, animated: Bool, keepTitle: Bool = false) {
+        stackToPlay.isActive = !(on && keepTitle)
+        stackToPrev.isActive = on && keepTitle
         let changes = {
-            self.stackRef?.alpha = on ? 0 : 1
+            self.stackRef?.alpha = (on && !keepTitle) ? 0 : 1
             self.prevButton.alpha = on ? 1 : 0
         }
         prevButton.isUserInteractionEnabled = on

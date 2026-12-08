@@ -98,10 +98,11 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         tableView.separatorInset = UIEdgeInsets(top: 0, left: 78, bottom: 0, right: 0)
         tableView.tableFooterView = UIView()
         view.addSubview(tableView)
+        tableLeading = tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.topAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tableLeading,
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
 
@@ -193,7 +194,66 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         layoutHeader()
     }
 
+    private var tableLeading: NSLayoutConstraint!
+    private var twoPane = false
+
+    /// Xoay ngang (kiểu iPad): khung trái là ảnh playlist + tên + nút, khung phải là danh sách bài.
+    private func layoutTwoPane() {
+        let full = view.bounds.width
+        let paneX = view.safeAreaInsets.left
+        let paneW = min(max(full * 0.40, 300), 400)
+        if !twoPane {
+            twoPane = true
+            tableView.tableHeaderView = nil
+            header.clipsToBounds = true
+            view.insertSubview(header, belowSubview: tableView)
+        }
+        tableLeading.constant = paneX + paneW
+        let top = view.safeAreaInsets.top + 6
+        let emptyExtra: CGFloat = songs.isEmpty ? 90 : 0
+        let fixed: CGFloat = 8 + 58 + 22 + 16 + 44 + 16 + emptyExtra
+        let availH = view.bounds.height - top - fixed - max(view.safeAreaInsets.bottom, 12) - 12
+        let orbitSize = max(110, min(paneW - 40, availH))
+        header.frame = CGRect(x: paneX, y: 0, width: paneW, height: view.bounds.height)
+        let w = paneW
+        orbit.frame = CGRect(x: (w - orbitSize) / 2, y: top, width: orbitSize, height: orbitSize)
+        nameLabel.frame = CGRect(x: 16, y: orbit.frame.maxY + 8, width: w - 32, height: 58)
+        countLabel.frame = CGRect(x: 16, y: nameLabel.frame.maxY, width: w - 32, height: 22)
+        let rowY = countLabel.frame.maxY + 16
+        emptyLabel.frame = CGRect(x: 20, y: rowY + 44 + 12, width: w - 40, height: 70)
+        importButton.isHidden = !showsImport
+        if showsDownload || showsImport {
+            let avail = w - 32 - 12 - 44 - 12
+            let playW = floor(avail * 0.5)
+            playButton.frame = CGRect(x: 16, y: rowY, width: playW, height: 44)
+            shuffleButton.frame = CGRect(x: 16 + playW + 12, y: rowY, width: avail - playW, height: 44)
+            downloadButton.frame = CGRect(x: w - 16 - 44, y: rowY, width: 44, height: 44)
+            importButton.frame = downloadButton.frame
+        } else {
+            let bw = (w - 32 - 12) / 2
+            playButton.frame = CGRect(x: 16, y: rowY, width: bw, height: 44)
+            shuffleButton.frame = CGRect(x: 16 + bw + 12, y: rowY, width: bw, height: 44)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        tintGradient.frame = header.bounds
+        tintGradient.locations = [0, 0.35, 0.65, 1]
+        CATransaction.commit()
+    }
+
     private func layoutHeader() {
+        if view.bounds.width > view.bounds.height && view.bounds.width >= 640 {
+            layoutTwoPane()
+            return
+        }
+        if twoPane {
+            twoPane = false
+            header.removeFromSuperview()
+            header.clipsToBounds = false
+            tableLeading.constant = 0
+            tableView.tableHeaderView = header
+            header.frame = .zero
+        }
         let width = tableView.bounds.width
         guard width > 0 else { return }
         let orbitSize: CGFloat = min(width - 32, 330)
