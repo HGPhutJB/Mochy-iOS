@@ -805,6 +805,16 @@ enum EnglishStrings {
  "Chọn kết quả đo": "Choose a measurement",
  "Đang tải hiệu chỉnh…": "Loading correction…",
  "Không tải được hiệu chỉnh này": "Couldn't load this correction",
- "Equalizer, reverb, spatial, 8D, loudness": "Equalizer, reverb, spatial, 8D, loudness"
+ "Equalizer, reverb, spatial, 8D, loudness": "Equalizer, reverb, spatial, 8D, loudness",
+ "Thứ tự các luồng YouTube Music": "Order of YouTube Music streams",
+ "Thứ tự thử luồng": "Stream try order",
+ "Mochy thử lần lượt từng luồng từ trên xuống và chuyển sang luồng kế khi link lỗi hoặc bị cắt. Mọi luồng đều lấy từ YouTube Music, không cần tài khoản. Luôn phải bật ít nhất một luồng.": "Mochy tries each stream from top to bottom and moves to the next when a link fails or is cut off. All streams come from YouTube Music, no account needed. At least one stream must stay on.",
+ "Phải bật ít nhất một luồng phát": "At least one stream must stay on",
+ "Luồng chính, ổn định": "Main stream, stable",
+ "Dự phòng đầu tiên": "First fallback",
+ "Dự phòng cho bài bị chặn": "Fallback for blocked songs",
+ "Dự phòng, có thể bị giới hạn bitrate": "Fallback, may be bitrate-limited",
+ "Dự phòng cuối, dạng HLS": "Last fallback, HLS"
 }
 """#
+}

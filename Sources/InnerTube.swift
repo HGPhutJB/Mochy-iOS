@@ -263,9 +263,7 @@ final class InnerTube {
     func resolveStream(videoId: String, retried: Bool = false, rotate: Int = 0, forceHLS: Bool = false, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
         // Mỗi link được kiểm tra bằng cách xin byte cuối tệp (giống Mochy Music): link bị cắt sẽ bị từ chối ở đó,
         // khi đó chuyển sang client kế tiếp. Nếu không client nào qua kiểm tra, dùng link đầu tiên lấy được.
-        var clients: [PlayerClient] = [PlayerClient.visionOS(origin: "https://www.youtube.com"),
-                                       PlayerClient.androidVR161, PlayerClient.androidVR143,
-                                       PlayerClient.ios, PlayerClient.webSafariHLS]
+        var clients: [PlayerClient] = StreamSources.clients()
         // Link bị 403 thì lần thử sau đổi sang client khác (đưa client đã bị chặn xuống cuối).
         if rotate > 0 { let r = rotate % clients.count; clients = Array(clients[r...] + clients[..<r]) }
         if forceHLS { clients = clients.map { (original: PlayerClient) -> PlayerClient in var c = original; c.wantsHLS = true; return c } }

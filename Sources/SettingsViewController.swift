@@ -40,6 +40,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case advanced
         case sourceSwitches
         case audioLab
+        case streamSources
         case importList
         case recap
         case credits
@@ -135,7 +136,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                     rows: [.theme, .uiStyle, .dynamicAccent, .baseAccent, .appIcon, .snow, .lights, .deco, .bell, .liquidGlass, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên Mochy không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp."),
                     rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop, .tasteAutoplay]),
-            Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .audioLab, .sourceSwitches, .advanced]),
+            Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .audioLab, .streamSources, .sourceSwitches, .advanced]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
             Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ Mochy ▸ MochyBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở và trước khi cập nhật."),
                     rows: [.backup, .restore]),
@@ -286,7 +287,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
             cell.textLabel?.textColor = Theme.accent
 
-        case .accounts, .mochyAccount, .recap, .importList, .lastfm, .advanced, .sourceSwitches, .audioLab:
+        case .accounts, .mochyAccount, .recap, .importList, .lastfm, .advanced, .sourceSwitches, .audioLab, .streamSources:
             cell = M3Cell(style: .value1, reuseIdentifier: nil)
             switch row {
             case .accounts:
@@ -297,6 +298,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 cell.textLabel?.text = L("Tài khoản Mochy")
                 cell.detailTextLabel?.text = MochyCloud.shared.isLoggedIn ? "@" + (MochyCloud.shared.username ?? "") : L("Chưa đăng nhập")
             case .advanced: cell.textLabel?.text = L("Nguồn nâng cao (Canvas, Spicy Lyrics)")
+            case .streamSources:
+                cell.textLabel?.text = L("Nguồn phát")
+                cell.detailTextLabel?.text = L("Thứ tự các luồng YouTube Music")
             case .audioLab:
                 cell.textLabel?.text = "Audio Lab"
                 cell.detailTextLabel?.text = L("Equalizer, reverb, spatial, 8D, loudness")
@@ -499,6 +503,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             navigationController?.pushViewController(SourceSwitchesViewController(), animated: true)
         case .audioLab:
             navigationController?.pushViewController(AudioLabViewController(), animated: true)
+        case .streamSources:
+            navigationController?.pushViewController(StreamSourcesViewController(), animated: true)
         case .lastfm:
             navigationController?.pushViewController(LastFMViewController(), animated: true)
         case .credits:
