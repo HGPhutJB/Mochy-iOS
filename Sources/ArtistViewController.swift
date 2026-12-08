@@ -164,6 +164,13 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
     private let nameLabel = UILabel()
     private let infoLabel = UILabel()
     private let avatar = UIImageView()
+    // Thẻ "Phát hành mới" như bản gốc: lấy mục đầu của nhóm Album/Đĩa đơn.
+    private let releaseCard = UIControl()
+    private let releaseArt = UIImageView()
+    private let releaseKicker = UILabel()
+    private let releaseTitle = UILabel()
+    private let releaseSub = UILabel()
+    private var newRelease: BrowseCard?
     private let playButton = GlassPillButton(frame: .zero)
     private let shuffleButton = GlassPillButton(frame: .zero)
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
@@ -276,7 +283,49 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         }
         playButton.addTarget(self, action: #selector(playAll), for: .touchUpInside)
         shuffleButton.addTarget(self, action: #selector(shuffleAll), for: .touchUpInside)
+        releaseCard.backgroundColor = Theme.chip
+        releaseCard.layer.cornerRadius = 16
+        releaseCard.clipsToBounds = true
+        releaseCard.isHidden = true
+        releaseArt.contentMode = .scaleAspectFill
+        releaseArt.clipsToBounds = true
+        releaseArt.layer.cornerRadius = 8
+        releaseArt.backgroundColor = Theme.placeholder
+        releaseKicker.font = Theme.bold(11)
+        releaseKicker.textColor = Theme.accent
+        releaseKicker.text = L("PHÁT HÀNH MỚI")
+        releaseTitle.font = Theme.bold(16)
+        releaseTitle.textColor = Theme.primaryText
+        releaseSub.font = Theme.regular(13)
+        releaseSub.textColor = Theme.secondaryText
+        for v in [releaseArt, releaseKicker, releaseTitle, releaseSub] as [UIView] { v.isUserInteractionEnabled = false; releaseCard.addSubview(v) }
+        releaseCard.addTarget(self, action: #selector(openRelease), for: .touchUpInside)
+        header.addSubview(releaseCard)
         tableView.tableHeaderView = header
+    }
+
+    @objc private func openRelease() {
+        guard let card = newRelease else { return }
+        Haptics.tap()
+        CardRouter.open(card, from: self)
+    }
+
+    private func showNewRelease() {
+        let key = ["album", "single", "đĩa", "dia don", "phát hành"]
+        let card = page.sections.first(where: { s in
+            let t = s.title.lowercased()
+            return !s.cards.isEmpty && key.contains(where: { t.contains($0) })
+        })?.cards.first
+        newRelease = card
+        releaseCard.isHidden = card == nil
+        guard let c = card else { view.setNeedsLayout(); return }
+        releaseTitle.text = c.title
+        releaseSub.text = c.subtitle
+        releaseArt.image = nil
+        if let url = c.thumbnail {
+            ImageLoader.shared.load(url) { [weak self] image in self?.releaseArt.image = image }
+        }
+        view.setNeedsLayout()
     }
 
     @objc private func accentRefresh() {
@@ -291,7 +340,8 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         let w = view.bounds.width
         guard w > 0 else { return }
         let heroH = round(w * 0.86)
-        let height = heroH + 14 + 44 + 18
+        let releaseH: CGFloat = newRelease == nil ? 0 : 88 + 14
+        let height = heroH + 14 + 44 + 18 + releaseH
         if header.frame.width != w || header.frame.height != height {
             header.frame = CGRect(x: 0, y: 0, width: w, height: height)
             tableView.tableHeaderView = header
@@ -305,6 +355,12 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         let each = (w - 32 - 12) / 2
         playButton.frame = CGRect(x: 16, y: heroH + 14, width: each, height: 44)
         shuffleButton.frame = CGRect(x: 28 + each, y: heroH + 14, width: each, height: 44)
+        releaseCard.frame = CGRect(x: 16, y: heroH + 14 + 44 + 14, width: w - 32, height: 88)
+        releaseArt.frame = CGRect(x: 10, y: 10, width: 68, height: 68)
+        let tx: CGFloat = 90, tw = releaseCard.bounds.width - tx - 12
+        releaseKicker.frame = CGRect(x: tx, y: 14, width: tw, height: 14)
+        releaseTitle.frame = CGRect(x: tx, y: 31, width: tw, height: 22)
+        releaseSub.frame = CGRect(x: tx, y: 54, width: tw, height: 18)
         tableView.contentInset.bottom = view.safeAreaInsets.bottom
         tableView.scrollIndicatorInsets.bottom = view.safeAreaInsets.bottom
     }
@@ -357,6 +413,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
                         }, completion: nil)
                     }
                 }
+                self.showNewRelease()
                 self.tableView.reloadData()
                 self.tableView.animateRowsIn()
             case .failure(let error):

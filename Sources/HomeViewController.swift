@@ -327,6 +327,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(xmasChanged), name: XmasFun.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(recentChanged), name: .libraryChanged, object: nil)
         title = greetingText()
         let avatar = AccountAvatarButton()
         avatar.addTarget(self, action: #selector(openAccount), for: .touchUpInside)
@@ -537,7 +538,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private func reload(animated: Bool) {
         title = greetingText()
         let xmas = ChristmasFeed.shared.shelf.map { [$0] } ?? []   // "Giáng Sinh An Lành!" nằm trên cùng
-        let all = xmas + (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // rồi "Dành cho bạn" (theo gu)
+        let recentSongs = Library.shared.recentSongs(limit: 14)
+        let recent = recentSongs.count >= 3 ? [Shelf(title: L("Nghe gần đây"), songs: recentSongs, tag: "recent")] : []   // như "Recently Played" của bản gốc
+        let all = xmas + recent + (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // rồi "Dành cho bạn" (theo gu)
         shelves = filter.tag == nil ? all : all.filter { $0.tag == filter.tag || ($0.tag == ChristmasFeed.tag && filter == .global) }
         if let hero = HomeFeed.shared.heroSong(), filter == .all {
             heroSong = hero.song
@@ -556,6 +559,11 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             didAnimate = true
             tableView.animateRowsIn()
         }
+    }
+
+    @objc private func recentChanged() {
+        guard isViewLoaded, view.window != nil else { return }
+        reload(animated: false)
     }
 
     private func playHero() {
