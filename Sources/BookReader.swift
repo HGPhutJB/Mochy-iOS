@@ -7,8 +7,13 @@ import PDFKit
 enum ReaderPrefs {
     private static let d = UserDefaults.standard
     static var size: Int {
-        get { let v = d.integer(forKey: "reader.size"); return v == 0 ? 100 : min(220, max(70, v)) }
-        set { d.set(min(220, max(70, newValue)), forKey: "reader.size") }
+        get { let v = d.integer(forKey: "reader.size"); return v == 0 ? 88 : min(220, max(60, v)) }   // mặc định nhỏ gọn hơn (88%) để mỗi trang chứa được nhiều chữ
+        set { d.set(min(220, max(60, newValue)), forKey: "reader.size") }
+    }
+    /// Lật trang ngang (vuốt phải→trái để sang trang) hay cuộn dọc kiểu cũ.
+    static var paged: Bool {
+        get { return d.object(forKey: "reader.paged") as? Bool ?? true }
+        set { d.set(newValue, forKey: "reader.paged") }
     }
     static var family: Int {
         get { return min(families.count - 1, max(0, d.integer(forKey: "reader.family"))) }
@@ -52,13 +57,31 @@ enum ReaderPrefs {
     static var css: String {
         let p = palette
         let fam = families[family].css
-        return """
+        let common = """
         html{-webkit-text-size-adjust:\(size)% !important;background:\(p.bg) !important;}
-        body{background:\(p.bg) !important;color:\(p.fg) !important;font-family:\(fam) !important;line-height:1.65 !important;\
-        padding:12px 18px 40px 18px !important;margin:0 auto !important;max-width:42em !important;word-wrap:break-word;}
         body *{color:inherit !important;background-color:transparent !important;font-family:inherit !important;}
         a,a *{color:\(p.link) !important;}
-        img,svg,video{max-width:100% !important;height:auto !important;}
+        """
+        if !paged {
+            return common + """
+            body{background:\(p.bg) !important;color:\(p.fg) !important;font-family:\(fam) !important;line-height:1.5 !important;\
+            padding:12px 18px 40px 18px !important;margin:0 auto !important;max-width:42em !important;word-wrap:break-word;}
+            img,svg,video{max-width:100% !important;height:auto !important;}
+            """
+        }
+        // Lật trang: chia nội dung thành các cột rộng đúng bằng màn hình (mỗi cột = một trang), cuộn ngang từng trang.
+        return common + """
+        html{height:100% !important;}
+        body{background:\(p.bg) !important;color:\(p.fg) !important;font-family:\(fam) !important;line-height:1.5 !important;\
+        box-sizing:border-box !important;margin:0 0 0 18px !important;padding:10px 0 !important;max-width:none !important;\
+        width:calc(100vw - 36px) !important;height:100vh !important;\
+        -webkit-column-width:calc(100vw - 36px) !important;column-width:calc(100vw - 36px) !important;\
+        -webkit-column-gap:36px !important;column-gap:36px !important;-webkit-column-fill:auto !important;column-fill:auto !important;\
+        text-align:justify !important;-webkit-hyphens:auto !important;hyphens:auto !important;word-spacing:-0.04em !important;word-wrap:break-word;}
+        p{margin:0 0 .6em !important;orphans:2;widows:2;}
+        img,svg,video{max-width:100% !important;max-height:calc(100vh - 30px) !important;width:auto !important;height:auto !important;\
+        object-fit:contain;-webkit-column-break-inside:avoid;break-inside:avoid;}
+        h1,h2,h3,h4,h5,h6{-webkit-column-break-after:avoid;break-after:avoid;}
         """
     }
 }
@@ -348,7 +371,7 @@ final class ReaderSettingsViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.cellBackground
-        preferredContentSize = CGSize(width: 300, height: 260)
+        preferredContentSize = CGSize(width: 300, height: 310)
 
         let theme = UISegmentedControl(items: ReaderPrefs.themeNames.map { L($0) })
         theme.selectedSegmentIndex = ReaderPrefs.theme
@@ -382,7 +405,18 @@ final class ReaderSettingsViewController: UIViewController {
         langButton.addTarget(self, action: #selector(pickLanguage), for: .touchUpInside)
         updateLang()
 
-        let stack = UIStackView(arrangedSubviews: [theme, family, sizeRow, langButton])
+        let pagedLabel = UILabel()
+        pagedLabel.text = L("Lật trang (vuốt ngang)")
+        pagedLabel.font = Theme.bold(15)
+        pagedLabel.textColor = Theme.primaryText
+        let pagedSwitch = UISwitch()
+        pagedSwitch.isOn = ReaderPrefs.paged
+        pagedSwitch.onTintColor = Theme.accent
+        pagedSwitch.addTarget(self, action: #selector(pagedChanged(_:)), for: .valueChanged)
+        let pagedRow = UIStackView(arrangedSubviews: [pagedLabel, UIView(), pagedSwitch])
+        pagedRow.alignment = .center
+
+        let stack = UIStackView(arrangedSubviews: [theme, family, sizeRow, pagedRow, langButton])
         stack.axis = .vertical
         stack.spacing = 18
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -411,6 +445,7 @@ final class ReaderSettingsViewController: UIViewController {
         present(sheet, animated: true, completion: nil)
     }
 
+    @objc private func pagedChanged(_ s: UISwitch) { ReaderPrefs.paged = s.isOn; onChange?() }
     @objc private func themeChanged(_ s: UISegmentedControl) { ReaderPrefs.theme = s.selectedSegmentIndex; onChange?() }
     @objc private func familyChanged(_ s: UISegmentedControl) { ReaderPrefs.family = s.selectedSegmentIndex; onChange?() }
     @objc private func smallerTapped() { ReaderPrefs.size -= 10; updateSize(); onChange?() }
@@ -453,10 +488,21 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
         let config = WKWebViewConfiguration()
         config.userContentController.add(WeakScriptHandler(self), name: "prog")
         webView = WKWebView(frame: view.bounds, configuration: config)
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
         webView.isOpaque = false
+        webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
+        // Khung đọc nằm gọn giữa hai thanh (không để nội dung chui xuống dưới), để mỗi trang cao đúng bằng khung nhìn.
+        let g = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: g.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: g.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.panGestureRecognizer.addTarget(self, action: #selector(pageSwipe(_:)))
+        configurePaging()
 
         let closeItem = BookReader.iconItem(Icons.close(22), label: L("Đóng"), target: self, action: #selector(close))
         let markItem = BookReader.iconItem(Icons.bookmark(22), label: L("Đánh dấu"), target: self, action: #selector(addMark))
@@ -487,6 +533,38 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
         super.viewWillAppear(animated)
         navigationController?.setToolbarHidden(false, animated: false)
         applyTheme()
+    }
+
+    // MARK: Lật trang
+
+    private var swipeStart: (atStart: Bool, atEnd: Bool)?
+
+    private func configurePaging() {
+        let sv = webView.scrollView
+        let paged = ReaderPrefs.paged
+        sv.isPagingEnabled = paged
+        sv.alwaysBounceVertical = !paged
+        sv.alwaysBounceHorizontal = paged
+        sv.showsHorizontalScrollIndicator = false
+        sv.showsVerticalScrollIndicator = !paged
+        sv.isDirectionalLockEnabled = paged
+    }
+
+    /// Vuốt ngang quá mép chương: sang chương kế (vuốt phải→trái ở trang cuối) hoặc chương trước (vuốt trái→phải ở trang đầu).
+    @objc private func pageSwipe(_ g: UIPanGestureRecognizer) {
+        guard ReaderPrefs.paged else { return }
+        let sv = webView.scrollView
+        switch g.state {
+        case .began:
+            swipeStart = (sv.contentOffset.x <= 2, sv.contentOffset.x >= sv.contentSize.width - sv.bounds.width - 2)
+        case .ended:
+            defer { swipeStart = nil }
+            guard let st = swipeStart else { return }
+            let dx = g.translation(in: view).x, vx = g.velocity(in: view).x
+            if st.atEnd, dx < -50 || vx < -450 { go(to: chapter + 1) }
+            else if st.atStart, dx > 50 || vx > 450 { go(to: chapter - 1, fraction: 1) }
+        default: break
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -520,6 +598,7 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
         ucc.removeAllUserScripts()
         let start = """
         (function(){
+          window.mochyPaged=\(ReaderPrefs.paged ? "true" : "false");
           window.mochyApply=function(css){var s=document.getElementById('mochy-style');
             if(!s){s=document.createElement('style');s.id='mochy-style';(document.head||document.documentElement).appendChild(s);}
             s.textContent=css;};
@@ -541,9 +620,21 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
             for(var i=0;i<n.length;i++){n[i].parentNode.removeChild(n[i]);}
             var m=document.querySelectorAll('[data-tr]');for(var j=0;j<m.length;j++){m[j].removeAttribute('data-tr');}};
           var t=null;
-          function rep(){var h=document.documentElement.scrollHeight-window.innerHeight;
+          function rep(){
+            if(window.mochyPaged){var m=document.documentElement.scrollWidth-window.innerWidth;
+              window.webkit.messageHandlers.prog.postMessage(m>0?Math.min(1,Math.max(0,window.scrollX/m)):0);return;}
+            var h=document.documentElement.scrollHeight-window.innerHeight;
             window.webkit.messageHandlers.prog.postMessage(h>0?Math.min(1,Math.max(0,window.scrollY/h)):0);}
           window.addEventListener('scroll',function(){if(t)return;t=setTimeout(function(){t=null;rep();},250);},{passive:true});
+          // Chạm mép trái/phải trang để lật; ở trang đầu/cuối thì sang chương trước/sau.
+          document.addEventListener('click',function(e){
+            if(!window.mochyPaged)return;
+            if(window.getSelection&&String(window.getSelection()).length)return;
+            var n=e.target;while(n&&n!==document){if(n.tagName==='A')return;n=n.parentNode;}
+            var w=window.innerWidth,x=e.clientX,cur=Math.round(window.scrollX/w),pages=Math.max(1,Math.round(document.documentElement.scrollWidth/w));
+            if(x>w*0.72){if(cur<pages-1)window.scrollTo((cur+1)*w,0);else window.webkit.messageHandlers.prog.postMessage('next');}
+            else if(x<w*0.28){if(cur>0)window.scrollTo((cur-1)*w,0);else window.webkit.messageHandlers.prog.postMessage('prev');}
+          },false);
         })();
         """
         let end = """
@@ -558,7 +649,11 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
     private func settingsChanged() {
         installScripts()
         applyTheme()
-        webView.evaluateJavaScript("window.mochyApply && window.mochyApply(\(jsString(ReaderPrefs.css)))", completionHandler: nil)
+        configurePaging()
+        let f = fraction
+        webView.evaluateJavaScript("window.mochyPaged=\(ReaderPrefs.paged ? "true" : "false");window.mochyApply && window.mochyApply(\(jsString(ReaderPrefs.css)))", completionHandler: nil)
+        // Đổi cỡ chữ/kiểu làm số trang thay đổi: giữ nguyên vị trí đang đọc theo tỉ lệ.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.scrollToFraction(f) }
     }
 
     private func updateTitle() {
@@ -589,11 +684,11 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
     }
 
     private func scrollToAnchor(_ a: String) {
-        webView.evaluateJavaScript("(function(a){var e=document.getElementById(a)||document.getElementsByName(a)[0];if(e)e.scrollIntoView();})(\(jsString(a)))", completionHandler: nil)
+        webView.evaluateJavaScript("(function(a){var e=document.getElementById(a)||document.getElementsByName(a)[0];if(!e)return;if(window.mochyPaged){var w=window.innerWidth,r=e.getBoundingClientRect();window.scrollTo(Math.floor((r.left+window.scrollX)/w)*w,0);}else{e.scrollIntoView();}})(\(jsString(a)))", completionHandler: nil)
     }
 
     private func scrollToFraction(_ f: Double) {
-        webView.evaluateJavaScript("(function(f){var h=document.documentElement.scrollHeight-window.innerHeight;window.scrollTo(0,h>0?h*f:0);})(\(f))", completionHandler: nil)
+        webView.evaluateJavaScript("(function(f){if(window.mochyPaged){var w=window.innerWidth,n=Math.max(1,Math.round(document.documentElement.scrollWidth/w)),p=Math.min(n-1,Math.max(0,Math.round(f*(n-1))));window.scrollTo(p*w,0);return;}var h=document.documentElement.scrollHeight-window.innerHeight;window.scrollTo(0,h>0?h*f:0);})(\(f))", completionHandler: nil)
     }
 
     @objc private func close() {
@@ -663,7 +758,8 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
             var t=(e.innerText||'').replace(/\\s+/g,' ').trim();
             if(t.length<2)continue;
             var r=e.getBoundingClientRect();
-            if(r.bottom<0||r.top>H*2.5)continue;
+            if(window.mochyPaged){if(r.right<0||r.left>window.innerWidth*2.5)continue;}
+            else if(r.bottom<0||r.top>H*2.5)continue;
             e.setAttribute('data-tr','p');out.push([i,t]);}
           return JSON.stringify(out);})()
         """
@@ -757,6 +853,10 @@ final class WebReaderViewController: UIViewController, WKNavigationDelegate, WKS
     // MARK: WebKit
 
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "prog", let edge = message.body as? String {
+            if edge == "next" { go(to: chapter + 1) } else if edge == "prev" { go(to: chapter - 1, fraction: 1) }
+            return
+        }
         guard message.name == "prog", let f = (message.body as? NSNumber)?.doubleValue else { return }
         fraction = f
         BookStore.shared.setProgress(id: recordID, chapter: chapter, fraction: f)

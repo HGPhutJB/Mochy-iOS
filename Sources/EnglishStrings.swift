@@ -817,6 +817,7 @@ enum EnglishStrings {
  "Dự phòng cuối, dạng HLS": "Last fallback, HLS",
  "Về bản chính thức": "Back to the official version",
  "Xem": "View",
+ "Lật trang (vuốt ngang)": "Page turning (swipe)",
  "PHÁT HÀNH MỚI": "NEW RELEASE",
  "Nghe gần đây": "Recently played",
  "bởi %@": "by %@",

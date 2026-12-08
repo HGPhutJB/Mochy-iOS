@@ -479,6 +479,8 @@ final class RootViewController: UIViewController {
         lights.surfacesProvider = { [weak self] target in self?.snowSurfaces(in: target) ?? [] }
         view.addSubview(lights)
         view.addSubview(snow)
+        LiquidGlassEngine.shared.excludeFromCapture(lights)
+        LiquidGlassEngine.shared.excludeFromCapture(snow)
         snow.surfacesProvider = { [weak self] in
             guard let self = self else { return [] }
             return self.snowSurfaces(in: self.snow)

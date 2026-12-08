@@ -340,6 +340,12 @@ final class LiquidGlassEngine {
 
     /// Đặt true khi nền phía sau khối kính đổi liên tục nhưng không cần theo kịp (vd. đang chạy lời bài hát): giảm chụp nền xuống ~8 lần/giây.
     var lowRate = false
+
+    /// Lớp chuyển động liên tục nằm TRÊN kính (tuyết, đèn Noel): không cần có trong ảnh nền chụp cho kính.
+    /// Chụp cả chúng khiến mỗi khung hình đều "nền đã đổi" → máy chụp + vẽ lại liên tục (nguyên nhân giật dưới 10 fps).
+    /// Ẩn chúng lúc chụp: nhìn không khác (chúng vẫn hiện bình thường trên màn hình), nhưng nền đứng yên thì kính cũng được nghỉ.
+    private let captureExclusions = NSHashTable<UIView>.weakObjects()
+    func excludeFromCapture(_ v: UIView) { captureExclusions.add(v) }
     private var tickCounter = 0
 
     /// Chia các khối kính thành vài vùng chụp (đệm quanh mỗi khối, gộp các vùng chạm nhau).
@@ -404,7 +410,10 @@ final class LiquidGlassEngine {
         let activeInterval = costEMA < 22 ? 0.0 : 1.0 / 30.0 * 0.75
         // Chuyển động nền tự chạy (bong bóng playlist trôi) không cần chụp mỗi khung: hạ còn ~15 Hz khi không chạm/cuộn để nhẹ máy.
         let ambient = ambientMotion && RunLoop.main.currentMode != .tracking
-        let interval = lowRate ? 1.0 / 3.0 : (now < activeUntil ? (ambient ? 1.0 / 15.0 : activeInterval) : 1.0 / 12.0)
+        var interval = lowRate ? 1.0 / 3.0 : (now < activeUntil ? (ambient ? 1.0 / 15.0 : activeInterval) : 1.0 / 12.0)
+        // Ngân sách: việc chụp nền chỉ được chiếm tối đa ~40% thời gian luồng chính. Máy nhanh (chụp vài ms) không đổi gì;
+        // máy/khung cảnh nặng (chụp 30–60 ms) tự giãn nhịp chụp thay vì chiếm hết luồng chính làm cả app tụt dưới 10 fps.
+        if costEMA > 0 { interval = max(interval, costEMA * 2.5 / 1000) }
         var bgChanged = false
         if layoutChanged || anyDirty || now - lastCapture >= interval {
             lastCapture = now
@@ -571,6 +580,10 @@ final class LiquidGlassEngine {
             guard seen.insert(ObjectIdentifier(host.layer)).inserted else { continue }
             restore.append((host.layer, host.layer.isHidden))
             host.layer.isHidden = true
+        }
+        for v in captureExclusions.allObjects where !v.layer.isHidden {
+            restore.append((v.layer, false))
+            v.layer.isHidden = true
         }
         for (i, reg) in laid.enumerated() {
             if let o = only, o != i { continue }
