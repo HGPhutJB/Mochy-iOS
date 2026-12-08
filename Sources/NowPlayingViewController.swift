@@ -1148,6 +1148,12 @@ final class NowPlayingViewController: UIViewController {
             guard let self = self else { return }
             ReverbPanelViewController.present(from: self)
         })
+        sheet.addAction(UIAlertAction(title: "Audio Lab…", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            let nav = UINavigationController(rootViewController: AudioLabViewController())
+            nav.modalPresentationStyle = .pageSheet
+            self.present(nav, animated: true)
+        })
         sheet.addAction(UIAlertAction(title: L("Thiết bị phát (AirPlay)…"), style: .default) { [weak self] _ in
             self?.showRoutePicker()
         })

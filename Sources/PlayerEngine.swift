@@ -505,7 +505,7 @@ final class PlayerEngine: NSObject {
             }
         }
         guard let item = player?.currentItem else { return }
-        guard ReverbSettings.enabled || KaraokeSettings.enabled else {
+        guard AudioFX.needsTap else {
             if reverbItem === item { item.audioMix = nil }
             reverbItem = nil
             return
@@ -515,7 +515,7 @@ final class PlayerEngine: NSObject {
         let asset = item.asset
         asset.loadValuesAsynchronously(forKeys: ["tracks"]) { [weak self] in
             DispatchQueue.main.async {
-                guard let self = self, item === self.player?.currentItem, ReverbSettings.enabled || KaraokeSettings.enabled, self.reverbItem !== item else { return }
+                guard let self = self, item === self.player?.currentItem, AudioFX.needsTap, self.reverbItem !== item else { return }
                 guard asset.statusOfValue(forKey: "tracks", error: nil) == .loaded,
                       let track = asset.tracks(withMediaType: .audio).first else {
                     ReverbParams.shared.status = L("Không áp dụng được: không đọc được rãnh âm thanh của bài")
