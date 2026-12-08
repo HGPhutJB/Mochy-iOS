@@ -209,30 +209,34 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
             view.insertSubview(header, belowSubview: tableView)
         }
         tableLeading.constant = paneX + paneW
-        let top = view.safeAreaInsets.top + 6
-        let emptyExtra: CGFloat = songs.isEmpty ? 90 : 0
-        let fixed: CGFloat = 8 + 58 + 22 + 16 + 44 + 16 + emptyExtra
-        let availH = view.bounds.height - top - fixed - max(view.safeAreaInsets.bottom, 12) - 12
-        let orbitSize = max(110, min(paneW - 40, availH))
+        // Màn ngang thấp (iPhone cỡ nhỏ): gọn lại để cả cụm ảnh + tên + nút nằm trên thanh dưới, không bị che.
+        nameLabel.font = Theme.heavy(22)
+        nameLabel.numberOfLines = 1
+        let top: CGFloat = 12
+        let emptyExtra: CGFloat = songs.isEmpty ? 70 : 0
+        let fixed: CGFloat = 4 + 30 + 18 + 10 + 40 + 6 + emptyExtra
+        let bottomReserve = max(view.safeAreaInsets.bottom, FloatingTabBar.height + 24)
+        let availH = view.bounds.height - top - fixed - bottomReserve
+        let orbitSize = max(84, min(paneW - 40, availH))
         header.frame = CGRect(x: paneX, y: 0, width: paneW, height: view.bounds.height)
         let w = paneW
         orbit.frame = CGRect(x: (w - orbitSize) / 2, y: top, width: orbitSize, height: orbitSize)
-        nameLabel.frame = CGRect(x: 16, y: orbit.frame.maxY + 8, width: w - 32, height: 58)
-        countLabel.frame = CGRect(x: 16, y: nameLabel.frame.maxY, width: w - 32, height: 22)
-        let rowY = countLabel.frame.maxY + 16
-        emptyLabel.frame = CGRect(x: 20, y: rowY + 44 + 12, width: w - 40, height: 70)
+        nameLabel.frame = CGRect(x: 16, y: orbit.frame.maxY + 4, width: w - 32, height: 30)
+        countLabel.frame = CGRect(x: 16, y: nameLabel.frame.maxY, width: w - 32, height: 18)
+        let rowY = countLabel.frame.maxY + 10
+        emptyLabel.frame = CGRect(x: 20, y: rowY + 40 + 6, width: w - 40, height: 60)
         importButton.isHidden = !showsImport
         if showsDownload || showsImport {
-            let avail = w - 32 - 12 - 44 - 12
+            let avail = w - 32 - 12 - 40 - 12
             let playW = floor(avail * 0.5)
-            playButton.frame = CGRect(x: 16, y: rowY, width: playW, height: 44)
-            shuffleButton.frame = CGRect(x: 16 + playW + 12, y: rowY, width: avail - playW, height: 44)
-            downloadButton.frame = CGRect(x: w - 16 - 44, y: rowY, width: 44, height: 44)
+            playButton.frame = CGRect(x: 16, y: rowY, width: playW, height: 40)
+            shuffleButton.frame = CGRect(x: 16 + playW + 12, y: rowY, width: avail - playW, height: 40)
+            downloadButton.frame = CGRect(x: w - 16 - 40, y: rowY, width: 40, height: 40)
             importButton.frame = downloadButton.frame
         } else {
             let bw = (w - 32 - 12) / 2
-            playButton.frame = CGRect(x: 16, y: rowY, width: bw, height: 44)
-            shuffleButton.frame = CGRect(x: 16 + bw + 12, y: rowY, width: bw, height: 44)
+            playButton.frame = CGRect(x: 16, y: rowY, width: bw, height: 40)
+            shuffleButton.frame = CGRect(x: 16 + bw + 12, y: rowY, width: bw, height: 40)
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -248,6 +252,8 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         }
         if twoPane {
             twoPane = false
+            nameLabel.font = Theme.heavy(24)
+            nameLabel.numberOfLines = 2
             header.removeFromSuperview()
             header.clipsToBounds = false
             tableLeading.constant = 0

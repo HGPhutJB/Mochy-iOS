@@ -484,7 +484,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         if showHero {
             // Xoay ngang: thẻ nổi bật thấp lại để thấy luôn các hàng bên dưới (không cao gần bằng cả màn hình).
             let landscape = view.bounds.width > view.bounds.height
-            let h = landscape ? min(width * 0.95, max(230, view.bounds.height * 0.62)) : width * 0.95
+            // Ngang: banner tràn cả khung nhìn (chiều cao = phần màn hình nhìn thấy), cuộn xuống mới tới các hàng nhạc.
+            let visible = view.bounds.height - view.safeAreaInsets.top - (FloatingTabBar.height + 30) - y
+            let h = landscape ? max(210, visible) : width * 0.95
             hero.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: h)
             y += h + 8
         }
