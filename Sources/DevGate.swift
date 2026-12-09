@@ -24,8 +24,8 @@ import CommonCrypto
 ///  9. Chỉ nhận build cao hơn bản đang chạy (chống hạ cấp).
 /// 10. Không còn bản update.json dạng thường của kênh dev trên release, và app từ chối mọi gói không phải định dạng mã hóa.
 enum DevGate {
-    private static let localSalt = Data(base64Encoded: "ogaHrl5uxOi5ItMpIRP5JQ==")!
-    private static let localVerifier = "6b09234f623e415e6d56bca942c741ab3a72dbf862eedffe96769da3b55f146c"
+    private static let localSalt = Data(base64Encoded: "qwNT0OjSBUC66g2HvlWU0w==")!
+    private static let localVerifier = "294d05c8bf3724feb0328f4056bdb27a50100bdc7fda72e883ea38c2f2f90434"
     private static let rounds: UInt32 = 200_000
     private static let magic = Data("MCH1".utf8)
 

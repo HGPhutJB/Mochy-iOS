@@ -13,8 +13,8 @@ import UIKit
 /// Chỉ áp dụng cho bản dựng kênh Nhà phát triển (bản Ổn định không có khóa này).
 /// Hiện khi mở app mới và khi quay lại từ nền sau hơn 5 phút. Sai nhiều lần thì bị khóa tạm, tăng dần.
 enum AppLock {
-    private static let salt = Data(base64Encoded: "+yGkIKkKLtP2vUsUNKyWdg==")!
-    private static let verifier = "d0539dc4bfbfec36208de7513b30c9e41abf2927af3efe55af9b9ccbc7ac17ec"
+    private static let salt = Data(base64Encoded: "E5cz9dsJFZgePTgxhP+fbg==")!
+    private static let verifier = "4ba748707c47fffacf548287bfe6f9c63eaba757f1a8ffdfb23814fa85ca0673"
     private static let graceSeconds: TimeInterval = 300
     private static let kFails = "applock.fails", kUntil = "applock.until"
 
