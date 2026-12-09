@@ -113,7 +113,7 @@ final class FloatingTabBar: UIView {
             iconViews.append(iv)
             let lb = UILabel()
             lb.text = i < titles.count ? titles[i] : nil
-            lb.font = UIFont.systemFont(ofSize: 10.5, weight: .semibold)
+            lb.font = AppFont.system(10.5, .semibold)
             lb.textAlignment = .center
             lb.adjustsFontSizeToFitWidth = true
             lb.minimumScaleFactor = 0.8

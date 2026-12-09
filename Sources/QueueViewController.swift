@@ -56,7 +56,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
     /// Nút lặp 3 chế độ như Spotify: tắt → lặp cả danh sách → lặp một bài.
     private func setupRepeatHeader() {
         repeatButton.translatesAutoresizingMaskIntoConstraints = false
-        repeatButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        repeatButton.titleLabel?.font = AppFont.system(15, .semibold)
         repeatButton.layer.cornerRadius = 20
         repeatButton.layer.masksToBounds = true
         repeatButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 18, bottom: 0, right: 18)
@@ -85,7 +85,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
         }
         repeatButton.setTitle(title, for: .normal)
         // Độ rộng theo đúng chữ + biểu tượng (imageEdgeInsets không làm nút nở ra nên chữ trước đây bị cắt "Lặp l...ột bài").
-        let textW = ceil((title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]).width)
+        let textW = ceil((title as NSString).size(withAttributes: [.font: AppFont.system(15, .semibold)]).width)
         let maxW = max(160, view.bounds.width - 32)
         repeatWidth?.constant = min(maxW, 18 + 20 + 12 + textW + 18)
         repeatButton.setImage(icon.withRenderingMode(.alwaysTemplate), for: .normal)

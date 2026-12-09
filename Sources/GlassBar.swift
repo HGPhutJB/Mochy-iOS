@@ -39,11 +39,11 @@ enum GlassBar {
         if Mat.active { return UIBarButtonItem(title: title, style: accent ? .done : .plain, target: target, action: action) }
         let b = GlassPillButton(frame: .zero)
         b.setTitle(title, for: .normal)
-        b.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        b.titleLabel?.font = AppFont.system(15, .semibold)
         b.setTitleColor(accent ? Theme.accent : Theme.primaryText, for: .normal)
         b.followsAccent = accent
         b.addTarget(target, action: action, for: .touchUpInside)
-        let w = ceil((title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]).width) + 32
+        let w = ceil((title as NSString).size(withAttributes: [.font: AppFont.system(15, .semibold)]).width) + 32
         return item(b, width: max(54, w), height: height)
     }
 
@@ -72,7 +72,7 @@ enum GlassBar {
     static func setTitle(_ item: UIBarButtonItem?, _ title: String) {
         guard let box = item?.customView as? Box, let b = box.subviews.first as? UIButton else { item?.title = title; return }
         b.setTitle(title, for: .normal)
-        let w = ceil((title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]).width) + 32
+        let w = ceil((title as NSString).size(withAttributes: [.font: AppFont.system(15, .semibold)]).width) + 32
         box.size = CGSize(width: max(54, w), height: box.size.height)
     }
 }

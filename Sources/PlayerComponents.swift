@@ -462,7 +462,7 @@ final class InfoRow: UIView {
 
         explicitBadge.translatesAutoresizingMaskIntoConstraints = false
         explicitBadge.text = "E"
-        explicitBadge.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
+        explicitBadge.font = AppFont.system(11, .heavy)
         explicitBadge.textColor = UIColor(white: 0, alpha: 0.7)
         explicitBadge.textAlignment = .center
         explicitBadge.backgroundColor = UIColor(white: 1, alpha: 0.6)

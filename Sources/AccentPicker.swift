@@ -94,7 +94,7 @@ final class AccentPickerViewController: UIViewController {
             rows.addArrangedSubview(custom)
         }
         note.text = L("Dùng khi chưa phát bài nào, hoặc khi tắt \"Màu nhấn theo bài hát\". Nền gradient mặc định của app sinh từ màu này.")
-        note.font = UIFont.systemFont(ofSize: 13)
+        note.font = AppFont.system(13)
         note.textColor = Theme.secondaryText
         note.numberOfLines = 0
         note.translatesAutoresizingMaskIntoConstraints = false

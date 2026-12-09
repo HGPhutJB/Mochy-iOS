@@ -19,6 +19,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case crossfade
         case hidePast
         case language
+        case font
         case videoBackdrop
         case tasteAutoplay
         case dynamicAccent
@@ -135,7 +136,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         }
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối. Liquid Glass tự bật trên iOS 17 trở lên (dưới iOS 17 dùng kính mờ cũ) và tắt khi bật lời bài hát hoặc Chế độ nguồn điện thấp."),
-                    rows: [.theme, .uiStyle, .dynamicAccent, .baseAccent, .appIcon, .snow, .lights, .deco, .bell, .liquidGlass, .language]),
+                    rows: [.theme, .uiStyle, .dynamicAccent, .baseAccent, .font, .appIcon, .snow, .lights, .deco, .bell, .liquidGlass, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên Mochy không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp."),
                     rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop, .tasteAutoplay]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .audioLab, .streamSources, .sourceSwitches, .advanced]),
@@ -236,6 +237,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Ngôn ngữ")
             cell.detailTextLabel?.text = Lang.setting.title
+            cell.accessoryType = .disclosureIndicator
+
+        case .font:
+            cell = M3Cell(style: .value1, reuseIdentifier: nil)
+            cell.textLabel?.text = L("Phông chữ")
+            cell.detailTextLabel?.text = AppFont.title(for: AppFont.selectedId)
             cell.accessoryType = .disclosureIndicator
 
         case .crossfade:
@@ -451,7 +458,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 cell.detailTextLabel?.text = Lf("%@ · chạm để xem chi tiết và tải về", kind)
             }
             cell.textLabel?.textColor = Theme.accent
-            cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+            cell.textLabel?.font = AppFont.system(16, .semibold)
             cell.detailTextLabel?.textColor = Theme.secondaryText
             cell.accessoryType = .disclosureIndicator
 
@@ -501,6 +508,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             chooseHidePast()
         case .language:
             chooseLanguage()
+        case .font:
+            navigationController?.pushViewController(FontPickerViewController(), animated: true)
         case .recap:
             navigationController?.pushViewController(RecapViewController(), animated: true)
         case .importList:

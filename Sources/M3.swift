@@ -549,7 +549,7 @@ final class M3Segmented: UIControl {
     private let fill = UIView()
     private(set) var selectedSegmentIndex: Int
     private let titles: [String]
-    private let font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+    private let font = AppFont.system(13, .semibold)
 
     init(items: [String], selected: Int) {
         titles = items

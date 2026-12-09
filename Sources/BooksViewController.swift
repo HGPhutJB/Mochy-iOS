@@ -239,7 +239,7 @@ final class FeaturedCardCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        kicker.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        kicker.font = AppFont.system(13, .semibold)
         kicker.textColor = Theme.secondaryText
         kicker.text = L("BỘ SƯU TẬP NỔI BẬT")
         titleLabel.font = UIFont(name: "Georgia-Bold", size: 27) ?? Theme.heavy(27)
@@ -357,7 +357,7 @@ final class BookGridCell: UICollectionViewCell {
         authorLabel.font = Theme.regular(14)
         authorLabel.textColor = Theme.secondaryText
         pill.text = L("ĐỌC")
-        pill.font = UIFont.systemFont(ofSize: 13, weight: .heavy)
+        pill.font = AppFont.system(13, .heavy)
         pill.textAlignment = .center
         pill.layer.cornerRadius = 13
         pill.layer.borderWidth = 1.6

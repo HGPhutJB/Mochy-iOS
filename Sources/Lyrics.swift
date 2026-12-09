@@ -878,7 +878,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         table.estimatedSectionFooterHeight = 0
         table.translatesAutoresizingMaskIntoConstraints = false
         addSubview(table)
-        statusLabel.font = UIFont.systemFont(ofSize: 18, weight: .bold)
+        statusLabel.font = AppFont.system(18, .bold)
         statusLabel.textColor = UIColor.white.withAlphaComponent(0.6)
         statusLabel.textAlignment = .center
         statusLabel.numberOfLines = 0

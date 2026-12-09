@@ -168,7 +168,7 @@ final class DialogButton: UIControl {
         super.init(frame: .zero)
         layer.cornerRadius = 12
         label.text = title
-        label.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        label.font = AppFont.system(14, .semibold)
         label.textAlignment = .center
         label.isUserInteractionEnabled = false
         addSubview(label)
@@ -278,12 +278,12 @@ final class DeleteDialogViewController: UIViewController {
 
         dialog.addSubview(trash)
         titleLabel.text = titleText
-        titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .bold)
+        titleLabel.font = AppFont.system(17, .bold)
         titleLabel.textColor = Theme.primaryText
         titleLabel.numberOfLines = 0
         dialog.addSubview(titleLabel)
         messageLabel.text = messageText
-        messageLabel.font = UIFont.systemFont(ofSize: 13)
+        messageLabel.font = AppFont.system(13)
         messageLabel.textColor = Theme.secondaryText
         messageLabel.numberOfLines = 0
         dialog.addSubview(messageLabel)

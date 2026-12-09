@@ -458,7 +458,7 @@ final class MaterialNavBar: UIView, TabBarControl {
             icons.append(icon)
             let label = UILabel()
             label.text = title
-            label.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+            label.font = AppFont.system(12, .medium)
             label.textColor = Theme.secondaryText
             label.textAlignment = .center
             label.isUserInteractionEnabled = false
@@ -538,7 +538,7 @@ final class MaterialNavBar: UIView, TabBarControl {
                 let on = i == index
                 self.icons[i].tintColor = on ? ink : Theme.secondaryText
                 self.labels[i].textColor = on ? ink : Theme.secondaryText
-                self.labels[i].font = UIFont.systemFont(ofSize: 12, weight: on ? .bold : .medium)
+                self.labels[i].font = AppFont.system(12, on ? .bold : .medium)
             }
         }
         let pill = indicators[index]

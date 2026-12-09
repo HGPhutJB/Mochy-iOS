@@ -115,9 +115,9 @@ enum Theme {
         return .default
     }
 
-    static func heavy(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .heavy) }
-    static func bold(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .bold) }
-    static func regular(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .regular) }
+    static func heavy(_ size: CGFloat) -> UIFont { return AppFont.font(size, .heavy) }
+    static func bold(_ size: CGFloat) -> UIFont { return AppFont.font(size, .bold) }
+    static func regular(_ size: CGFloat) -> UIFont { return AppFont.font(size, .regular) }
 
     // MARK: - Áp dụng cho các thành phần hệ thống
 

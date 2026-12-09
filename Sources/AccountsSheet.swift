@@ -46,7 +46,7 @@ final class AccountButton: UIControl {
         icon.isUserInteractionEnabled = false
         addSubview(icon)
 
-        titleLabel.font = UIFont.systemFont(ofSize: 14.5, weight: .semibold)
+        titleLabel.font = AppFont.system(14.5, .semibold)
         titleLabel.textColor = fg
         titleLabel.textAlignment = .center
         titleLabel.isUserInteractionEnabled = false
@@ -79,7 +79,7 @@ final class AccountButton: UIControl {
         check.strokeEnd = 0
         statusHost.layer.addSublayer(check)
         for l in [busyLabel, okLabel] {
-            l.font = UIFont.systemFont(ofSize: 14.5, weight: .semibold)
+            l.font = AppFont.system(14.5, .semibold)
             l.textColor = fg
             statusHost.addSubview(l)
         }
@@ -261,11 +261,11 @@ final class AccountsSheetViewController: UIViewController {
         view.addSubview(card)
 
         titleLabel.text = L("Liên kết tài khoản nhạc")
-        titleLabel.font = UIFont.systemFont(ofSize: 22, weight: .bold)
+        titleLabel.font = AppFont.system(22, .bold)
         titleLabel.textColor = Theme.primaryText
         card.addSubview(titleLabel)
         noteLabel.text = L("Đăng nhập thật bằng trang của từng dịch vụ để Mochy truy cập tài khoản, tự tạo playlist \"Bài hát đã thích\" và các playlist của bạn, ảnh bìa là biểu tượng dịch vụ. Tự đồng bộ mỗi khi mở app.")
-        noteLabel.font = UIFont.systemFont(ofSize: 13)
+        noteLabel.font = AppFont.system(13)
         noteLabel.textColor = Theme.secondaryText
         noteLabel.numberOfLines = 0
         card.addSubview(noteLabel)
@@ -282,7 +282,7 @@ final class AccountsSheetViewController: UIViewController {
         }
         for (b, title) in [(syncButton, L("Đồng bộ ngay")), (removeButton, L("Ngắt kết nối")), (closeButton, L("Xong"))] {
             b.setTitle(title, for: .normal)
-            b.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+            b.titleLabel?.font = AppFont.system(14, .semibold)
             b.setTitleColor(M3.primary, for: .normal)
             card.addSubview(b)
         }

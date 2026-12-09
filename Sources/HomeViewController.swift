@@ -168,7 +168,7 @@ final class HeroView: UIView {
         shade.gradientLayer.locations = [0.35, 1.0]
         addSubview(shade)
 
-        kickerLabel.font = UIFont.systemFont(ofSize: 12, weight: .heavy)
+        kickerLabel.font = AppFont.system(12, .heavy)
         kickerLabel.textColor = UIColor(white: 1, alpha: 0.78)
         titleLabel.font = Theme.heavy(28)
         titleLabel.textColor = UIColor.white
@@ -506,7 +506,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
                 ctx.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
             }
             let glyph = "\u{2665}\u{FE0E}" as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 58, weight: .bold), .foregroundColor: UIColor.white]
+            let attrs: [NSAttributedString.Key: Any] = [.font: AppFont.system(58, .bold), .foregroundColor: UIColor.white]
             let gs = glyph.size(withAttributes: attrs)
             glyph.draw(at: CGPoint(x: (size.width - gs.width) / 2, y: (size.height - gs.height) / 2), withAttributes: attrs)
         }
