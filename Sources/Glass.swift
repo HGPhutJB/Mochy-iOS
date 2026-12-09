@@ -354,7 +354,7 @@ final class GlassCircleButton: UIControl {
     @objc private func accentRefresh() { setLook(light: currentLight) }
 
     private var liquid: LiquidGlassView?
-    private var currentLight = !Theme.isDark
+    private(set) var currentLight = !Theme.isDark
 
     /// Bật Liquid Glass (Metal) thay cho blur + viền khi được phép.
     @objc private func refreshLiquid() {

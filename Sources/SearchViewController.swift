@@ -63,9 +63,9 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         scope.frame = CGRect(x: 320 - 16 - 168, y: 58, width: 168, height: 36)
         scope.autoresizingMask = [.flexibleLeftMargin]
         scope.tintColor = Theme.accent
-        setGlassBar(right: [Mat.active
-            ? UIBarButtonItem(image: Icons.mic(22).withRenderingMode(.alwaysTemplate), style: .plain, target: self, action: #selector(micTapped))
-            : GlassBar.circle(icon: Icons.mic(22), target: self, action: #selector(micTapped))])
+        if Mat.active {
+            setGlassBar(right: [UIBarButtonItem(image: Icons.mic(22).withRenderingMode(.alwaysTemplate), style: .plain, target: self, action: #selector(micTapped))])
+        }
         scope.addTarget(self, action: #selector(scopeChanged), for: .valueChanged)
         headerBox.frame = CGRect(x: 0, y: 0, width: 320, height: 98)
         headerBox.addSubview(searchBar)
@@ -85,6 +85,12 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         tableView.estimatedSectionHeaderHeight = 0
         tableView.estimatedSectionFooterHeight = 0
         view.addSubview(tableView)
+
+        if !Mat.active {
+            // Nút Shazam nổi: góc phải, ngang dòng tiêu đề "Tìm kiếm" (vị trí cập nhật theo thanh điều hướng khi cuộn).
+            shazam.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
+            shazam.accessibilityLabel = L("Nhận diện bài hát")
+        }
 
         messageLabel.translatesAutoresizingMaskIntoConstraints = false
         messageLabel.numberOfLines = 0
@@ -122,7 +128,53 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         layoutHeaderBox()
+        positionShazam()
     }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        positionShazam()
+    }
+
+    // MARK: - Nút Shazam nổi
+
+    private let shazam = GlassCircleButton(icon: Icons.mic(22))
+    private var shazamShown = true
+    private static let shazamSize: CGFloat = 44
+
+    /// Đặt nút ngang dòng tiêu đề: tiêu đề lớn nằm cách đáy thanh điều hướng ~26pt, tiêu đề nhỏ ~22pt; nội suy theo chiều cao thanh khi cuộn.
+    private func positionShazam() {
+        guard !Mat.active, let nav = navigationController, let host = shazam.superview, view.window != nil else { return }
+        let r = host.convert(nav.navigationBar.bounds, from: nav.navigationBar)
+        let t = min(1, max(0, (r.height - 44) / 52))
+        let cy = r.maxY - (22 + 5 * t)
+        let size = SearchViewController.shazamSize
+        shazam.frame = CGRect(x: host.bounds.width - 16 - host.safeAreaInsets.right - size, y: (cy - size / 2).rounded(), width: size, height: size)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard !Mat.active else { return }
+        (navigationController as? GlassNavigationController)?.addFloatingOverlay(shazam)
+        shazam.isHidden = false
+        positionShazam()
+    }
+
+    /// Thanh tab thu gọn ở trang này thì Shazam chuyển xuống góc phải dưới (Root đảm nhiệm), nút trên đầu trang ẩn đi.
+    func setTopShazamVisible(_ visible: Bool, animated: Bool) {
+        guard !Mat.active, visible != shazamShown else { return }
+        shazamShown = visible
+        shazam.isUserInteractionEnabled = visible
+        let changes = { self.shazam.alpha = visible ? 1 : 0 }
+        if animated { UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: changes, completion: nil) } else { changes() }
+    }
+
+    func setShazamLook(light: Bool) { if !Mat.active { shazam.setLook(light: light) } }
+
+    /// Cho nút Shazam ở Root dùng chung đường nhận diện.
+    func toggleRecognition() { micTapped() }
+
+    /// Ảnh sóng âm đang nghe (nil = dừng): đồng bộ cho cả nút trên đầu trang lẫn nút ở Root.
+    var onListeningImage: ((UIImage?) -> Void)?
 
     @objc private func scopeChanged() {
         searchToken += 1
@@ -260,7 +312,11 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             guard let self = self else { return }
             phase += 0.55
             let image = Icons.wave(26, phase: phase).withRenderingMode(.alwaysTemplate)
-            if let b = self.micButton { b.setImage(image, for: .normal); b.tintColor = Theme.accent }
+            if !Mat.active {
+                self.shazam.iconView.image = image
+                self.shazam.iconView.tintColor = Theme.accent
+                self.onListeningImage?(image)
+            } else if let b = self.micButton { b.setImage(image, for: .normal); b.tintColor = Theme.accent }
             else { item?.image = image; item?.tintColor = Theme.accent }
         }
     }
@@ -270,12 +326,17 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         waveTimer = nil
         let image = Icons.mic(22).withRenderingMode(.alwaysTemplate)
         let item = micItem
-        if let b = micButton { b.setImage(image, for: .normal); b.tintColor = Theme.primaryText }
+        if !Mat.active {
+            shazam.iconView.image = image
+            shazam.setLook(light: shazam.currentLight)
+            onListeningImage?(nil)
+        } else if let b = micButton { b.setImage(image, for: .normal); b.tintColor = Theme.primaryText }
         else { item?.image = image; item?.tintColor = nil }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        if !Mat.active { shazam.isHidden = true }
         if MusicRecognizer.shared.isListening { MusicRecognizer.shared.cancel() }
         stopWave()
     }

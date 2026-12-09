@@ -380,6 +380,14 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
     private let buttonLayer = PassthroughView()
     private var backdropScroll: NSKeyValueObservation?
     private weak var trackedVC: UIViewController?
+    /// Nút nổi của một màn hình (ví dụ Shazam ở Tìm kiếm): nằm trên thanh điều hướng nên không bị thanh che hay nuốt chạm.
+    private var floatingOverlays: [UIView] = []
+
+    func addFloatingOverlay(_ v: UIView) {
+        guard !floatingOverlays.contains(where: { $0 === v }) else { return }
+        floatingOverlays.append(v)
+        view.addSubview(v)
+    }
 
     private static func firstScroll(in v: UIView) -> UIScrollView? {
         if let s = v as? UIScrollView { return s }
@@ -523,6 +531,7 @@ final class GlassNavigationController: UINavigationController, UINavigationContr
         if let cy = compactTitleCenterY() { top = (cy - 22).rounded() }
         buttonLayer.frame = CGRect(x: 0, y: top, width: view.bounds.width, height: 44)
         view.bringSubviewToFront(buttonLayer)
+        for v in floatingOverlays { view.bringSubviewToFront(v) }
         for c in buttonLayer.subviews { c.frame = CGRect(origin: .zero, size: buttonLayer.bounds.size) }
     }
 }

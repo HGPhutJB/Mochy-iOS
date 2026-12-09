@@ -239,6 +239,23 @@ final class FloatingTabBar: UIView {
 
     private var appliedBlurLight: Bool?
 
+    /// Thân thanh tab trong suốt ~65%: chỉ làm mờ lớp nền (blur, nhuộm, kính Metal), không đụng tới nút và viên chọn nằm trong contentView.
+    static let bodyOpacity: CGFloat = 0.35
+
+    private func applyBodyOpacity() {
+        let a = FloatingTabBar.bodyOpacity
+        for v in glass.subviews where v !== glass.contentView {
+            if NSStringFromClass(type(of: v)).contains("EffectSubview") { continue }   // lớp phủ xám đã tắt ở stripTint
+            v.alpha = a
+        }
+        for b in [preBlur, preBlur2] { b.alpha = a }
+        tint.alpha = a
+        liquid?.alpha = a
+    }
+
+    /// Thu gọn mà không có tab nào được chọn (đang ở Tìm kiếm): hiện biểu tượng của tab trước đó cho khỏi trống.
+    var collapsedFallbackIndex = 0 { didSet { if collapsed { layoutItems() } } }
+
     /// Đổi kiểu blur không qua hoạt ảnh và chỉ khi thật sự đổi: gán effect trong khối animate hay gán lặp làm lớp blur chớp rồi mất.
     private func setBlurStyle(light: Bool) {
         guard appliedBlurLight != light else { return }
@@ -275,6 +292,7 @@ final class FloatingTabBar: UIView {
         liquid?.cornerRadius = bounds.height / 2
         glass.layer.cornerRadius = bounds.height / 2
         glass.layer.masksToBounds = true
+        applyBodyOpacity()
         // Lớp ánh sáng/viên chọn nằm trong contentView là hình chữ nhật: cắt cùng bán kính để góc không bị lòi ra (lệch ở góc trên trái).
         glass.contentView.layer.cornerRadius = bounds.height / 2
         glass.contentView.layer.masksToBounds = true
@@ -309,7 +327,7 @@ final class FloatingTabBar: UIView {
         for (i, button) in buttons.enumerated() {
             if collapsed {
                 button.frame = bounds
-                button.alpha = i == selectedIndex ? 1 : 0
+                button.alpha = i == (selectedIndex >= 0 ? selectedIndex : collapsedFallbackIndex) ? 1 : 0
                 iconViews[i].frame = button.bounds
                 labelViews[i].alpha = 0
             } else {
@@ -361,8 +379,9 @@ final class FloatingTabBar: UIView {
             // Bản tối đo từ ảnh thật: nền thanh #1F1F1F phẳng, viên chọn #0A0A0A.
             self.tint.backgroundColor = self.glassTint(light: light)
             // Viên chọn ở giao diện tối: xám nhẹ để dễ thấy trên nền gradient.
-            self.lensFill = light ? UIColor(white: 0, alpha: 0.09) : UIColor(white: 1, alpha: 0.20)
-            self.lensPressedFill = light ? UIColor(white: 0, alpha: 0.17) : UIColor(white: 1, alpha: 0.30)
+            // Nền mục đang chọn: đen mờ (tối hơn thân thanh) để biểu tượng màu nhấn nổi hẳn lên.
+            self.lensFill = light ? UIColor(white: 0, alpha: 0.22) : UIColor(white: 0, alpha: 0.50)
+            self.lensPressedFill = light ? UIColor(white: 0, alpha: 0.32) : UIColor(white: 0, alpha: 0.62)
             self.lens.backgroundColor = self.lensLifted ? (self.liquidActive ? .clear : self.lensPressedFill) : self.lensFill
             let top: CGFloat = light ? 0.55 : 0.13, bottom: CGFloat = light ? 0.45 : 0.12
             self.sheen.colors = [UIColor(white: 1, alpha: top).cgColor, UIColor(white: 1, alpha: top * 0.35).cgColor, UIColor(white: 1, alpha: 0).cgColor]

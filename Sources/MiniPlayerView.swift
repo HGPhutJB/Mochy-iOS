@@ -30,6 +30,10 @@ final class MiniPlayerView: UIView {
     private var stackRef: UIStackView?
     private let progressTrack = UIView()
     private let progressFill = UIView()
+    /// Thu nhỏ: tiến trình chạy ngay trên nền của thanh phát (lấp đầy từ trái sang), không dùng nền đen đặc.
+    private let backFill = UIView()
+    private var isCompactMode = false
+    private static let barHeight: CGFloat = 4   // dày gấp đôi bản cũ (2pt)
     private var shownVideoId: String?
     private let rim = CAGradientLayer()
     private let glassTint = UIView()
@@ -116,7 +120,13 @@ final class MiniPlayerView: UIView {
 
         progressTrack.translatesAutoresizingMaskIntoConstraints = false
         progressTrack.backgroundColor = Theme.chip
+        progressTrack.layer.cornerRadius = MiniPlayerView.barHeight / 2
+        progressTrack.clipsToBounds = true
         progressFill.backgroundColor = Theme.accent
+        backFill.isUserInteractionEnabled = false
+        backFill.backgroundColor = Theme.accent.withAlphaComponent(0.42)
+        backFill.alpha = 0
+        blur.contentView.insertSubview(backFill, at: Mat.active ? 0 : 1)   // trên lớp nhuộm kính, dưới ảnh bìa và chữ
         blur.contentView.addSubview(progressTrack)
         progressTrack.addSubview(progressFill)
 
@@ -149,7 +159,7 @@ final class MiniPlayerView: UIView {
             progressTrack.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 16),
             progressTrack.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -16),
             progressTrack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor),
-            progressTrack.heightAnchor.constraint(equalToConstant: 2)
+            progressTrack.heightAnchor.constraint(equalToConstant: MiniPlayerView.barHeight)
         ])
 
         elastic = ElasticTouch(attachedTo: self, pressedScale: 1.04, reach: 16, stretch: 0.07)
@@ -171,6 +181,7 @@ final class MiniPlayerView: UIView {
     @objc private func accentChanged() {
         UIView.animate(withDuration: Theme.accentFade) {
             self.progressFill.backgroundColor = Theme.accent
+            self.backFill.backgroundColor = Theme.accent.withAlphaComponent(0.42)
             if Mat.active { self.blur.backgroundColor = self.tonalColor() }
             else {
                 self.glassTint.backgroundColor = GlassRim.tint(light: self.lookLight)
@@ -248,10 +259,14 @@ final class MiniPlayerView: UIView {
     func setCompact(_ on: Bool, animated: Bool, keepTitle: Bool = false) {
         stackToPlay.isActive = !(on && keepTitle)
         stackToPrev.isActive = on && keepTitle
+        isCompactMode = on
         let changes = {
             self.stackRef?.alpha = (on && !keepTitle) ? 0 : 1
             self.prevButton.alpha = on ? 1 : 0
+            self.backFill.alpha = on ? 1 : 0
+            self.progressTrack.alpha = on ? 0 : 1
         }
+        updateProgress()
         prevButton.isUserInteractionEnabled = on
         if animated { UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction], animations: changes, completion: nil) } else { changes() }
     }
@@ -290,7 +305,8 @@ final class MiniPlayerView: UIView {
     private func updateProgress() {
         let engine = PlayerEngine.shared
         let fraction = engine.duration > 0 ? CGFloat(min(1, max(0, engine.currentTime / engine.duration))) : 0
-        progressFill.frame = CGRect(x: 0, y: 0, width: progressTrack.bounds.width * fraction, height: 2)
+        progressFill.frame = CGRect(x: 0, y: 0, width: progressTrack.bounds.width * fraction, height: MiniPlayerView.barHeight)
+        backFill.frame = CGRect(x: 0, y: 0, width: blur.bounds.width * fraction, height: blur.bounds.height)
     }
 
     func update() {
@@ -311,7 +327,10 @@ final class MiniPlayerView: UIView {
                 }, completion: nil)
             }
             if let tone = image.songTone() {
-                UIView.animate(withDuration: 0.4) { self.progressFill.backgroundColor = tone }
+                UIView.animate(withDuration: 0.4) {
+                    self.progressFill.backgroundColor = tone
+                    self.backFill.backgroundColor = tone.withAlphaComponent(0.42)
+                }
             }
         }
         updateProgress()

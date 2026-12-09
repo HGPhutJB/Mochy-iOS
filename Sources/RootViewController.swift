@@ -28,6 +28,8 @@ final class RootViewController: UIViewController {
     /// Nút Tìm kiếm tròn riêng bên phải, luôn hiện (thanh tab | Tìm kiếm; khi thu gọn: Trang chủ tròn | thanh phát | Tìm kiếm).
     static let searchIndex = 4
     private let searchCircle = GlassCircleButton(icon: Icons.search(25))
+    /// Nút Shazam: khi thanh tab thu gọn ở trang Tìm kiếm, nó thay chỗ nút tìm kiếm ở góc phải dưới.
+    private let shazamCircle = GlassCircleButton(icon: Icons.mic(22))
     private let mini = MiniPlayerView()
     private var controllers: [UINavigationController] = []
     private(set) var selectedIndex = 0
@@ -47,6 +49,7 @@ final class RootViewController: UIViewController {
     init(selectedIndex: Int = 0) {
         super.init(nibName: nil, bundle: nil)
         self.selectedIndex = selectedIndex
+        if selectedIndex != RootViewController.searchIndex { lastTabIndex = selectedIndex }
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -106,7 +109,23 @@ final class RootViewController: UIViewController {
         searchCircle.isHidden = Mat.active   // Material: tìm kiếm là mục thứ 5 của thanh điều hướng
         searchCircle.addTarget(self, action: #selector(searchCircleTapped), for: .touchUpInside)
         view.addSubview(searchCircle)
-        (tabBar as? FloatingTabBar)?.onLookChanged = { [weak self] light in self?.searchCircle.setLook(light: light) }
+        shazamCircle.translatesAutoresizingMaskIntoConstraints = false
+        shazamCircle.isHidden = Mat.active
+        shazamCircle.alpha = 0
+        shazamCircle.isUserInteractionEnabled = false
+        shazamCircle.addTarget(self, action: #selector(shazamCircleTapped), for: .touchUpInside)
+        view.addSubview(shazamCircle)
+        (tabBar as? FloatingTabBar)?.onLookChanged = { [weak self] light in
+            self?.searchCircle.setLook(light: light)
+            self?.shazamCircle.setLook(light: light)
+            self?.searchController?.setShazamLook(light: light)
+        }
+        searchController?.onListeningImage = { [weak self] image in
+            guard let self = self else { return }
+            self.shazamCircle.iconView.image = image ?? Icons.mic(22).withRenderingMode(.alwaysTemplate)
+            if image != nil { self.shazamCircle.iconView.tintColor = Theme.accent }
+            else { self.shazamCircle.setLook(light: self.shazamCircle.currentLight) }
+        }
 
         mini.translatesAutoresizingMaskIntoConstraints = false
         mini.alpha = 0
@@ -133,7 +152,11 @@ final class RootViewController: UIViewController {
             searchCircle.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
             searchCircle.centerYAnchor.constraint(equalTo: tabBar.centerYAnchor),
             searchCircle.widthAnchor.constraint(equalToConstant: FloatingTabBar.height),
-            searchCircle.heightAnchor.constraint(equalToConstant: FloatingTabBar.height)
+            searchCircle.heightAnchor.constraint(equalToConstant: FloatingTabBar.height),
+            shazamCircle.trailingAnchor.constraint(equalTo: searchCircle.trailingAnchor),
+            shazamCircle.centerYAnchor.constraint(equalTo: searchCircle.centerYAnchor),
+            shazamCircle.widthAnchor.constraint(equalTo: searchCircle.widthAnchor),
+            shazamCircle.heightAnchor.constraint(equalTo: searchCircle.heightAnchor)
         ])
         if Mat.active {
             NSLayoutConstraint.activate([
@@ -205,12 +228,13 @@ final class RootViewController: UIViewController {
     // MARK: - Thu gọn thanh tab khi cuộn
 
     private var compact = false
+    private var lastTabIndex = 0
     private var travel: CGFloat = 0
     private var lastToggle = Date.distantPast
 
     /// Đổi trạng thái do cuộn: có thời gian nghỉ để hiệu ứng lò xo chạy xong, tránh nhấp nháy.
     private func requestCompact(_ value: Bool) {
-        guard !Mat.active, !landscape, selectedIndex != RootViewController.searchIndex, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
+        guard !Mat.active, !landscape, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
         lastToggle = Date()
         setCompact(value)
     }
@@ -220,6 +244,31 @@ final class RootViewController: UIViewController {
         compact = value
         tabBar.setCollapsed(value, animated: true)
         applyRowMode(animated: true)
+        updateShazamSwap(animated: true)
+    }
+
+    private var searchController: SearchViewController? {
+        return controllers[RootViewController.searchIndex].viewControllers.first as? SearchViewController
+    }
+
+    /// Trang Tìm kiếm + thanh tab thu gọn: Shazam (góc phải dưới) thay nút tìm kiếm, nút Shazam trên đầu trang ẩn đi.
+    private func updateShazamSwap(animated: Bool) {
+        guard !Mat.active else { return }
+        let swap = compact && selectedIndex == RootViewController.searchIndex
+        (tabBar as? FloatingTabBar)?.collapsedFallbackIndex = lastTabIndex
+        shazamCircle.isUserInteractionEnabled = swap
+        searchCircle.isUserInteractionEnabled = !swap
+        searchController?.setTopShazamVisible(!swap, animated: animated)
+        let changes = {
+            self.searchCircle.alpha = swap ? 0 : 1
+            self.shazamCircle.alpha = swap ? 1 : 0
+        }
+        if animated { UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: changes, completion: nil) } else { changes() }
+    }
+
+    @objc private func shazamCircleTapped() {
+        Haptics.tap()
+        searchController?.toggleRecognition()
     }
 
     // MARK: - Xoay ngang: thanh dưới một hàng
@@ -345,10 +394,12 @@ final class RootViewController: UIViewController {
         let old = controllers[selectedIndex]
         let new = controllers[index]
         selectedIndex = index
+        if index != RootViewController.searchIndex { lastTabIndex = index }
         tabBar.select(index == RootViewController.searchIndex && !Mat.active ? -1 : index, animated: animated)
         searchCircle.setSelected(index == RootViewController.searchIndex)
         applyInsets(animated: false)
         setCompact(false)
+        updateShazamSwap(animated: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             self?.attachScrollObserver()
             self?.tabBar.adaptToBackdrop()
@@ -466,6 +517,7 @@ final class RootViewController: UIViewController {
         }
         add(1, tabBar, radius: Mat.active ? 0 : tabBar.bounds.height / 2, maxHeight: 14)
         add(2, searchCircle, radius: searchCircle.bounds.height / 2, maxHeight: 9)
+        add(2, shazamCircle, radius: shazamCircle.bounds.height / 2, maxHeight: 9)   // chỉ một trong hai nút hiện tại mỗi lúc
         add(3, mini, radius: Mat.active ? min(24, mini.bounds.height / 2) : mini.bounds.height / 2, maxHeight: 9)   // bo góc thật nằm ở lớp mờ bên trong (layer của mini luôn 0) nên phải tính đúng như MiniPlayerView.layoutSubviews
         return list
     }
