@@ -466,7 +466,7 @@ final class RootViewController: UIViewController {
         }
         add(1, tabBar, radius: Mat.active ? 0 : tabBar.bounds.height / 2, maxHeight: 14)
         add(2, searchCircle, radius: searchCircle.bounds.height / 2, maxHeight: 9)
-        add(3, mini, radius: min(mini.layer.cornerRadius, mini.bounds.height / 2), maxHeight: 9)
+        add(3, mini, radius: Mat.active ? min(24, mini.bounds.height / 2) : mini.bounds.height / 2, maxHeight: 9)   // bo góc thật nằm ở lớp mờ bên trong (layer của mini luôn 0) nên phải tính đúng như MiniPlayerView.layoutSubviews
         return list
     }
 

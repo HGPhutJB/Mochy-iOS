@@ -113,7 +113,7 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
             guard let self = self, self.field.window != nil else { return [] }
             let f = self.snow.convert(self.field.bounds, from: self.field)
             guard f.width > 20 else { return [] }
-            return [SnowSurface(id: 1, frame: f, radius: 12, maxHeight: 8)]
+            return [SnowSurface(id: 1, frame: f, radius: self.field.layer.cornerRadius, maxHeight: 8)]
         }
         view.addSubview(snow)
 

@@ -366,7 +366,7 @@ final class NowPlayingViewController: UIViewController {
                 guard !self.stage.isHidden else { return [] }
                 let f = self.stage.cover.convert(self.stage.cover.bounds, to: target)
                 guard f.width > 40 else { return [] }
-                return [SnowSurface(id: 1, frame: f, radius: 12, maxHeight: 0)]
+                return [SnowSurface(id: 1, frame: f, radius: self.stage.cover.layer.cornerRadius, maxHeight: 0)]
             }
             guard self.mode == .cover, self.artView.bounds.width > 40 else { return [] }
             let a = self.artView.convert(self.artView.bounds, to: target)
