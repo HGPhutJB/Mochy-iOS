@@ -66,6 +66,59 @@ final class WarpBackgroundView: UIView {
         return ctx.makeImage()
     }
 
+    /// Ảnh bìa cho shader kiểu Kawarp (MIT, github.com/better-lyrics/kawarp): thu về 128x128 rồi làm mờ Kawase 8 lượt
+    /// (bốn điểm lấy mẫu song tuyến lệch (i + 0.5) texel mỗi lượt), đúng như thư viện gốc. Việc uốn cong và nhịp "thở" làm trong shader.
+    static func kawarpImage(from image: UIImage) -> CGImage? {
+        guard let cg = image.cgImage else { return nil }
+        let n = 128
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        let drew: Bool = px.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .high
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+            return true
+        }
+        guard drew else { return nil }
+        var a = [Float](repeating: 0, count: n * n * 3)
+        for i in 0..<(n * n) { for c in 0..<3 { a[i * 3 + c] = Float(px[i * 4 + c]) / 255 } }
+        var b = a
+        func tap(_ src: [Float], _ fx: Float, _ fy: Float, _ out: inout (Float, Float, Float)) {
+            let cx = min(Float(n - 1), max(0, fx)), cy = min(Float(n - 1), max(0, fy))
+            let x0 = Int(cx), y0 = Int(cy), x1 = min(n - 1, x0 + 1), y1 = min(n - 1, y0 + 1)
+            let tx = cx - Float(x0), ty = cy - Float(y0)
+            for c in 0..<3 {
+                let top = src[(y0 * n + x0) * 3 + c] * (1 - tx) + src[(y0 * n + x1) * 3 + c] * tx
+                let bot = src[(y1 * n + x0) * 3 + c] * (1 - tx) + src[(y1 * n + x1) * 3 + c] * tx
+                let v = top * (1 - ty) + bot * ty
+                if c == 0 { out.0 += v } else if c == 1 { out.1 += v } else { out.2 += v }
+            }
+        }
+        for pass in 0..<8 {
+            let off = Float(pass) + 0.5
+            for y in 0..<n {
+                for x in 0..<n {
+                    var acc: (Float, Float, Float) = (0, 0, 0)
+                    let fx = Float(x), fy = Float(y)
+                    tap(a, fx - off, fy - off, &acc); tap(a, fx + off, fy - off, &acc)
+                    tap(a, fx - off, fy + off, &acc); tap(a, fx + off, fy + off, &acc)
+                    let i = (y * n + x) * 3
+                    b[i] = acc.0 * 0.25; b[i + 1] = acc.1 * 0.25; b[i + 2] = acc.2 * 0.25
+                }
+            }
+            swap(&a, &b)
+        }
+        for i in 0..<(n * n) {
+            for c in 0..<3 { px[i * 4 + c] = UInt8(max(0, min(255, a[i * 3 + c] * 255 + 0.5))) }
+            px[i * 4 + 3] = 255
+        }
+        return px.withUnsafeMutableBytes { buf -> CGImage? in
+            guard let ctx = CGContext(data: buf.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            return ctx.makeImage()
+        }
+    }
+
     /// Chưa có bài hát: dùng đúng kiểu nền của lúc có bài, với bảng màu sinh từ màu nhấn (5 tông lân cận, xoay hue nhẹ).
     static func defaultImage(accent: UIColor) -> CGImage? {
         // Màu nhấn Giáng sinh: dùng bảng nhiều sắc độ của bộ màu đã chọn để nền gradient có nhiều lớp màu.

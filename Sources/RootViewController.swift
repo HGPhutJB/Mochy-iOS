@@ -492,7 +492,7 @@ final class RootViewController: UIViewController {
         ambient.fadeToBase = (Float(br), Float(bg), Float(bb), Theme.isDark ? 0.35 : 0.55)
         proxyVeil.backgroundColor = Theme.background.withAlphaComponent(Theme.isDark ? 0.35 : 0.55)
         DispatchQueue.global(qos: .userInitiated).async {
-            let image = art.flatMap { WarpBackgroundView.blobImage(ArtPalette.swatches(from: $0)) } ?? WarpBackgroundView.defaultImage(accent: tint)
+            let image = art.flatMap { WarpBackgroundView.kawarpImage(from: $0) } ?? WarpBackgroundView.defaultImage(accent: tint)
             DispatchQueue.main.async {
                 guard mine == self.ambientToken, let image = image else { return }
                 self.ambient.setImage(image)

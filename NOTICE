@@ -15,6 +15,10 @@ Credits (please keep this file):
   Boidushya, Monochrome Music, AutoEq. Each one belongs to its own authors.
 - InnerTube wrapper ideas come from RiMusic / InnerTube by fast4x, as credited in Mochy Music.
 
+- The animated gradient background follows the approach of Kawarp by Better Lyrics (MIT License, © 2026 Better Lyrics,
+  https://github.com/better-lyrics/kawarp): Kawase-blurred cover art, simplex-noise domain warping, vignette and saturation.
+  Ported to Swift/Metal; it is the same technique that Spicy Lyrics uses for its background. No Spicy Lyrics (AGPL-3.0) code is used.
+
 License: GPL-3.0 (see LICENSE). If you distribute a modified version, keep the notices
 above and publish your source.
 

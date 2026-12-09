@@ -1516,7 +1516,7 @@ final class FluidBackgroundView: UIView {
         DispatchQueue.global(qos: .userInitiated).async {
             let colors = FluidBackgroundView.makePalette(image)
             let soft = FluidBackgroundView.makeAmbient(image)
-            let blobs = WarpBackgroundView.blobImage(ArtPalette.swatches(from: image))
+            let blobs = WarpBackgroundView.kawarpImage(from: image)
             DispatchQueue.main.async {
                 guard mine == self.token else { return }
                 self.apply(colors)
