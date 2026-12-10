@@ -255,7 +255,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         row.alignment = .center
         row.spacing = 6
         let uname = (cloud.username ?? "").lowercased()
-        let tickCount = uname == "zepew.music" ? 10 : (uname == "taojb" ? 1 : 0)
+        let tickCount = uname == "zepew.music" ? 10 : ((uname == "taojb" || uname == "thanhmehack") ? 1 : 0)
         if tickCount > 0 {
             // Tài khoản đặc biệt: taojb tick vàng, zepew.music nhiều tick xanh sau tên (nhiều tick thì thu nhỏ cho vừa màn hình).
             let side: CGFloat = tickCount > 3 ? 16 : 24

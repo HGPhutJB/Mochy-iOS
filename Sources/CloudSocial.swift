@@ -219,7 +219,7 @@ final class CloudSocial {
     static func tick(for username: String, badges: [String]) -> UIImage? {
         let n = username.lowercased()
         if n == "taojb" { return AccountAvatarButton.verifiedTick(size: 16, color: AccountAvatarButton.goldTick) }
-        if n == "zepew.music" || (badges.contains("blue") && !badges.contains("verified")) {
+        if n == "zepew.music" || n == "thanhmehack" || (badges.contains("blue") && !badges.contains("verified")) {
             return AccountAvatarButton.verifiedTick(size: 16, color: AccountAvatarButton.blueTick)
         }
         if badges.contains("verified") { return AccountAvatarButton.verifiedTick(size: 16, color: Theme.isDark ? .white : .black) }
