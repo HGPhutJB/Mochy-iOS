@@ -125,6 +125,10 @@
 		<string>Fonts/SF-Pro-Rounded-Bold.otf</string>
 		<string>Fonts/SF-Pro-Rounded-Heavy.otf</string>
 		<string>Fonts/SF-Pro-Rounded-Black.otf</string>
+		<string>Fonts/Inter-Regular.ttf</string>
+		<string>Fonts/Inter-Medium.ttf</string>
+		<string>Fonts/Inter-SemiBold.ttf</string>
+		<string>Fonts/Inter-Bold.ttf</string>
 	</array>
 	<key>MinimumOSVersion</key>
 	<string>12.2</string>

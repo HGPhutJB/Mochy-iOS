@@ -29,3 +29,7 @@ Liquid Glass research note:
 - The shape of the glass edge profile (circular bezel), the screen-blended edge highlight and the chromatic-dispersion approach were studied from
   "liquidass" by winaviation-tweaks (CC BY-NC 4.0, https://github.com/winaviation-tweaks/liquidass). No code from that project is copied;
   Mochy's Metal renderer is an independent implementation (that tweak's license is not compatible with GPL-3.0 for code reuse).
+
+Fonts and look:
+- Inter (Rasmus Andersson, SIL Open Font License 1.1) is bundled in app/Resources/Fonts for the "Mochy Android" appearance.
+  The Android look (colors, type, shapes, motion values) follows realidkroo/mochy-music (GPL-3.0).

@@ -61,6 +61,9 @@ enum AppFont {
 
     static func font(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont {
         let id = current
+        // Kiểu Android: Inter, mọi kiểu chữ đều SemiBold như Typography của bản Android (đậm hơn thì Bold).
+        if id == systemId, UIStyle.android,
+           let inter = UIFont(name: weight >= .bold ? "Inter24pt-Bold" : "Inter24pt-SemiBold", size: size) { return inter }
         if id == systemId { return UIFont.systemFont(ofSize: size, weight: weight) }
         if let f = families.first(where: { $0.id == id }) {
             var name = weight >= .semibold ? f.bold : f.regular

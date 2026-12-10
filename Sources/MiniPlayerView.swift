@@ -11,7 +11,7 @@ import UIKit
 /// Thanh phát nhỏ nổi phía trên thanh tab: ảnh bìa, tên bài, nút phát/tạm dừng và bài kế tiếp. Chạm hoặc vuốt lên để mở màn hình đang phát.
 final class MiniPlayerView: UIView {
     private var elastic: ElasticTouch?
-    static let height: CGFloat = 62
+    static var height: CGFloat { return UIStyle.android ? 64 : 62 }
 
     var onTap: (() -> Void)?
 

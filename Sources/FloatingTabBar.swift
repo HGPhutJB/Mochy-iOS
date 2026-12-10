@@ -12,7 +12,7 @@ import UIKit
 /// "thấu kính" chọn tab trượt bằng lò xo và co giãn như giọt nước, chạm thì nảy, kéo ngón tay để lướt qua các tab.
 /// Khi cuộn xuống thanh thu gọn thành viên tròn chỉ còn icon tab đang chọn.
 final class FloatingTabBar: UIView {
-    static let height: CGFloat = 58
+    static var height: CGFloat { return UIStyle.android ? 64 : 58 }
 
     var onSelect: ((Int) -> Void)?
     var onTapWhileCollapsed: (() -> Void)?
@@ -382,6 +382,10 @@ final class FloatingTabBar: UIView {
             // Nền mục đang chọn: đen mờ (tối hơn thân thanh) để biểu tượng màu nhấn nổi hẳn lên.
             self.lensFill = light ? UIColor(white: 0, alpha: 0.22) : UIColor(white: 0, alpha: 0.50)
             self.lensPressedFill = light ? UIColor(white: 0, alpha: 0.32) : UIColor(white: 0, alpha: 0.62)
+            if UIStyle.android {   // viên tab sáng: trắng 10%, nhấc lên sáng thêm 70% (ChromeHighlightColor của bản Android)
+                self.lensFill = light ? UIColor(white: 0, alpha: 0.10) : UIColor(white: 1, alpha: 0.10)
+                self.lensPressedFill = light ? UIColor(white: 0, alpha: 0.17) : UIColor(white: 1, alpha: 0.17)
+            }
             self.lens.backgroundColor = self.lensLifted ? (self.liquidActive ? .clear : self.lensPressedFill) : self.lensFill
             let top: CGFloat = light ? 0.55 : 0.13, bottom: CGFloat = light ? 0.45 : 0.12
             self.sheen.colors = [UIColor(white: 1, alpha: top).cgColor, UIColor(white: 1, alpha: top * 0.35).cgColor, UIColor(white: 1, alpha: 0).cgColor]

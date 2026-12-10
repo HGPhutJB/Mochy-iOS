@@ -27,6 +27,7 @@ final class TopResultCard: UIView {
         super.init(frame: frame)
         layer.cornerRadius = UIStyle.radius(16)
         clipsToBounds = true
+        if UIStyle.android { Press3D.attach(to: self) }
         backgroundColor = Theme.placeholder
         bg.contentMode = .scaleAspectFill
         bg.clipsToBounds = true
@@ -71,6 +72,7 @@ final class TopResultCard: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if UIStyle.android { applyCorner(UIStyle.radius(16)) }
         bg.frame = bounds; shade.frame = bounds
         art.frame = CGRect(x: 16, y: 16, width: 108, height: 108)
         let bottom = bounds.height - 16

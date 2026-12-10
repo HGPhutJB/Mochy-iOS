@@ -701,6 +701,7 @@ extension Theme {
     /// Nền chọn của một hàng: viên thuốc bo tròn ở Material 3, hình chữ nhật mờ ở giao diện gốc.
     static func selectionView() -> UIView {
         if Mat.active { return MaterialSelectionView() }
+        if UIStyle.android { return AndroidSelectionView() }
         let v = UIView()
         v.backgroundColor = chip
         return v
