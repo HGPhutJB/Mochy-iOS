@@ -183,3 +183,115 @@ enum AndroidReveal {
 
     static func reset() { seen.removeAll() }
 }
+
+// MARK: - Thẻ thư viện (LibraryCategoryCard)
+
+/// Một thẻ danh mục: cao 78, bo 16, nền #121214; tên 15 đậm, số lượng 34 đậm màu phụ, hai bìa xếp chồng nghiêng ở góc dưới phải.
+final class LibraryCategoryCardView: UIControl {
+    private let titleLabel = UILabel()
+    private let countLabel = UILabel()
+    private let back = UIImageView()
+    private let front = UIImageView()
+    private let glyph = UIImageView()
+    private var urls: [URL] = []
+
+    init(title: String, count: Int, covers: [URL], glyphIcon: UIImage?, tint: UIColor, round: Bool = false) {
+        super.init(frame: .zero)
+        backgroundColor = Theme.isDark ? UIColor(red: 0.071, green: 0.071, blue: 0.078, alpha: 1) : UIColor(white: 0.941, alpha: 1)
+        clipsToBounds = true
+        titleLabel.attributedText = Theme.tracked(title, font: Theme.bold(15), em: -0.03, color: Theme.primaryText)
+        countLabel.attributedText = Theme.tracked(String(count), font: Theme.bold(34), em: -0.03, color: Theme.secondaryText)
+        let tileColor = Theme.isDark ? UIColor(red: 0.110, green: 0.110, blue: 0.122, alpha: 1) : UIColor(white: 0.88, alpha: 1)
+        for v in [back, front] {
+            v.contentMode = .scaleAspectFill
+            v.clipsToBounds = true
+            v.backgroundColor = tileColor
+            addSubview(v)
+        }
+        back.alpha = 0.55
+        glyph.contentMode = .scaleAspectFit
+        glyph.tintColor = tint
+        glyph.image = glyphIcon?.withRenderingMode(.alwaysTemplate)
+        addSubview(glyph)
+        addSubview(titleLabel)
+        addSubview(countLabel)
+        urls = covers
+        for (i, url) in covers.prefix(2).enumerated() {
+            ImageLoader.shared.load(url) { [weak self] image in
+                guard let self = self else { return }
+                (i == 0 ? self.front : self.back).image = image
+            }
+        }
+        back.isHidden = covers.count < 2
+        front.isHidden = covers.isEmpty
+        glyph.isHidden = !covers.isEmpty
+        self.round = round
+        if UIStyle.android { Press3D.attach(to: self) }
+        addTarget(self, action: #selector(touchDown), for: .touchDown)
+    }
+
+    private var round = false
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    @objc private func touchDown() { Haptics.tap() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applyCorner(UIStyle.radius(16))
+        titleLabel.frame = CGRect(x: 14, y: 11, width: bounds.width - 26, height: 18)
+        countLabel.frame = CGRect(x: 14, y: 29, width: bounds.width * 0.5, height: 38)
+        let tile: CGFloat = 46
+        // Hai bìa chồng nhau (sau mờ 55%, nghiêng -9°; trước nghiêng 7°), thò ra ngoài góc dưới phải 10 / 12pt.
+        let rightEdge = bounds.width + 10
+        let top = bounds.height + 12 - tile
+        for v in [front, back] { v.transform = .identity }
+        front.frame = CGRect(x: rightEdge - tile, y: top, width: tile, height: tile)
+        back.frame = CGRect(x: rightEdge - tile * 1.55, y: top, width: tile, height: tile)
+        let corner = round ? tile / 2 : tile * 0.22
+        front.layer.cornerRadius = corner
+        back.layer.cornerRadius = corner
+        front.transform = CGAffineTransform(rotationAngle: round ? 0 : 7 * .pi / 180)
+        back.transform = CGAffineTransform(rotationAngle: round ? 0 : -9 * .pi / 180)
+        glyph.frame = CGRect(x: bounds.width - 14 - 30, y: bounds.height - 12 - 30, width: 30, height: 30)
+    }
+}
+
+/// Hàng chứa lưới 2×2 thẻ danh mục của trang Thư viện.
+final class LibraryCardGridCell: UITableViewCell {
+    static let reuseId = "LibraryCardGridCell"
+    static let rowHeight: CGFloat = 78 * 2 + 10 + 12
+    private var cards: [LibraryCategoryCardView] = []
+    var onTap: ((Int) -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    func configure(cards new: [LibraryCategoryCardView]) {
+        cards.forEach { $0.removeFromSuperview() }
+        cards = new
+        for (i, card) in cards.enumerated() {
+            card.tag = i
+            card.addTarget(self, action: #selector(tapped(_:)), for: .touchUpInside)
+            contentView.addSubview(card)
+        }
+        setNeedsLayout()
+    }
+
+    @objc private func tapped(_ sender: UIControl) { onTap?(sender.tag) }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let inset: CGFloat = 24, gap: CGFloat = 10
+        let w = (contentView.bounds.width - inset * 2 - gap) / 2
+        for (i, card) in cards.enumerated() {
+            let col = CGFloat(i % 2), row = CGFloat(i / 2)
+            card.frame = CGRect(x: inset + col * (w + gap), y: 6 + row * (78 + gap), width: w, height: 78)
+        }
+    }
+}

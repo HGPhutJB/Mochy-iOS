@@ -111,6 +111,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(LibraryRowCell.self, forCellReuseIdentifier: LibraryRowCell.reuseId)
+        tableView.register(LibraryCardGridCell.self, forCellReuseIdentifier: LibraryCardGridCell.reuseId)
         tableView.rowHeight = 72
         tableView.separatorColor = Theme.separator
         tableView.separatorInset = UIEdgeInsets(top: 0, left: 82, bottom: 0, right: 0)
@@ -153,10 +154,17 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        if UIStyle.android && section == 0 { return 1 }
         return section == 0 ? 4 : Library.shared.playlists.count
     }
 
+    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        if UIStyle.android && indexPath.section == 0 { return LibraryCardGridCell.rowHeight }
+        return 72
+    }
+
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        if UIStyle.android { return section == 1 && !Library.shared.playlists.isEmpty ? 64 : 0.01 }
         return section == 1 && !Library.shared.playlists.isEmpty ? 44 : 0.01
     }
 
@@ -169,6 +177,15 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         label.font = Theme.heavy(20)
         label.textColor = Theme.primaryText
         label.frame = CGRect(x: 16, y: 12, width: 200, height: 28)
+        if UIStyle.android {
+            // LibraryRule + LibrarySectionTitle (20 đậm) của bản Android, lề 24.
+            let rule = UIView(frame: CGRect(x: 24, y: 8, width: tableView.bounds.width - 48, height: 1))
+            rule.backgroundColor = Theme.isDark ? UIColor(white: 0.137, alpha: 1) : UIColor(white: 0, alpha: 0.1)
+            rule.autoresizingMask = [.flexibleWidth]
+            container.addSubview(rule)
+            label.attributedText = Theme.tracked("Playlist", font: Theme.bold(20), em: -0.03, color: Theme.primaryText)
+            label.frame = CGRect(x: 24, y: 24, width: 200, height: 28)
+        }
         container.addSubview(label)
         return container
     }
@@ -182,6 +199,22 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if UIStyle.android && indexPath.section == 0 {
+            let grid = tableView.dequeueReusableCell(withIdentifier: LibraryCardGridCell.reuseId, for: indexPath) as! LibraryCardGridCell
+            let lib = Library.shared
+            func covers(_ songs: [Song]) -> [URL] { return Array(songs.compactMap { $0.thumbnailURL }.prefix(2)) }
+            grid.configure(cards: [
+                LibraryCategoryCardView(title: L("Yêu thích"), count: lib.liked.count, covers: covers(lib.liked), glyphIcon: Icons.heart(26, filled: true), tint: Theme.accent),
+                LibraryCategoryCardView(title: L("Đã tải xuống"), count: lib.downloads.count, covers: covers(lib.downloads), glyphIcon: Icons.download(26), tint: Theme.secondaryText),
+                LibraryCategoryCardView(title: L("Nhạc đã nhập"), count: lib.allImported.count, covers: covers(lib.allImported), glyphIcon: Icons.imported(26), tint: Theme.secondaryText),
+                LibraryCategoryCardView(title: L("Lịch sử nghe"), count: lib.history.count, covers: covers(lib.history.map { $0.song }), glyphIcon: Icons.clock(26), tint: Theme.secondaryText)
+            ])
+            grid.onTap = { [weak self] i in
+                guard let self = self else { return }
+                self.tableView(self.tableView, didSelectRowAt: IndexPath(row: i, section: 0))
+            }
+            return grid
+        }
         let cell = tableView.dequeueReusableCell(withIdentifier: LibraryRowCell.reuseId, for: indexPath) as! LibraryRowCell
         let library = Library.shared
         if indexPath.section == 0 {
