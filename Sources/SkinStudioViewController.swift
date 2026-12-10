@@ -20,8 +20,14 @@ final class SkinStudioViewController: UIViewController, UITableViewDataSource, U
         view.addSubview(tableView)
     }
 
-    private func apply() {
-        NotificationCenter.default.post(name: .themeChanged, object: nil)
+    private func apply(loading: Bool = false) {
+        if loading && !UIAccessibility.isReduceMotionEnabled {
+            SkinSwitchOverlay.run(title: L("Đang áp dụng giao diện…")) {
+                NotificationCenter.default.post(name: .themeChanged, object: nil)
+            }
+        } else {
+            NotificationCenter.default.post(name: .themeChanged, object: nil)
+        }
     }
 
     // MARK: - Bảng
@@ -102,7 +108,7 @@ final class SkinStudioViewController: UIViewController, UITableViewDataSource, U
             let skin = skins[indexPath.row]
             guard skin != UIStyle.skin else { return }
             UIStyle.skin = skin
-            apply()
+            apply(loading: true)
         case 1:
             chooseOverride(for: SkinScreen.allCases[indexPath.row], from: tableView.cellForRow(at: indexPath))
         default:
@@ -137,5 +143,50 @@ final class SkinStudioViewController: UIViewController, UITableViewDataSource, U
     @objc private func sliderChanged(_ sender: UISlider) {
         if sender.tag == 1 { UIStyle.cornerScale = CGFloat(sender.value) } else { UIStyle.surfaceOpacity = CGFloat(sender.value) }
         apply()
+    }
+}
+
+/// Màn chờ ngắn khi đổi kiểu giao diện: phủ mờ + vòng quay + chữ, dựng lại app bên dưới rồi mờ dần (có Giảm chuyển động thì chỉ mờ nhanh).
+enum SkinSwitchOverlay {
+    private static var running = false
+
+    static func run(title: String, apply: @escaping () -> Void) {
+        guard !running, let window = (UIApplication.shared.delegate as? AppDelegate)?.window else { apply(); return }
+        running = true
+        let overlay = UIView(frame: window.bounds)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.alpha = 0
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: Theme.blurStyle))
+        blur.frame = overlay.bounds
+        blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.addSubview(blur)
+        let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
+        spinner.startAnimating()
+        spinner.center = CGPoint(x: overlay.bounds.midX, y: overlay.bounds.midY - 16)
+        spinner.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+        overlay.addSubview(spinner)
+        let label = UILabel()
+        label.text = title
+        label.font = Theme.bold(15)
+        label.textColor = Theme.primaryText
+        label.textAlignment = .center
+        label.frame = CGRect(x: 0, y: overlay.bounds.midY + 12, width: overlay.bounds.width, height: 22)
+        label.autoresizingMask = [.flexibleWidth, .flexibleTopMargin, .flexibleBottomMargin]
+        overlay.addSubview(label)
+        window.addSubview(overlay)
+        overlay.isUserInteractionEnabled = true
+
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut], animations: { overlay.alpha = 1 }, completion: { _ in
+            apply()
+            // Giữ lớp phủ trên cùng (apply chèn ảnh chụp cũ lên trên).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { window.bringSubviewToFront(overlay) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+                window.bringSubviewToFront(overlay)
+                UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseInOut], animations: { overlay.alpha = 0 }, completion: { _ in
+                    overlay.removeFromSuperview()
+                    running = false
+                })
+            }
+        })
     }
 }
