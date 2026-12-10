@@ -125,23 +125,8 @@ extension LyricsService {
             var lines: [LyricLine] = []
             var plainLines: [String] = []
             for item in content {
-                let isBg = (item["background"] as? Bool) == true
+                if (item["background"] as? Bool) == true { continue }
                 let pieces = (item["text"] as? [[String: Any]]) ?? []
-                if isBg {
-                    // Lời phụ: gắn vào dòng chính ngay trước (chỉ khi có thời gian từng từ).
-                    guard type == "Syllable", !lines.isEmpty else { continue }
-                    var bw: [LyricWord] = []
-                    for p in pieces {
-                        let t = ((p["text"] as? String) ?? "").replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
-                        if t.trimmingCharacters(in: .whitespaces).isEmpty { continue }
-                        let st = LyricsFmt.ms(p["timestamp"])
-                        bw.append(LyricWord(text: t, start: st, end: max(LyricsFmt.ms(p["endtime"]), st + 0.05)))
-                    }
-                    if let last = bw.last { bw[bw.count - 1] = LyricWord(text: last.text.trimmingCharacters(in: .whitespaces), start: last.start, end: last.end) }
-                    let bgText = bw.map { $0.text }.joined().trimmingCharacters(in: .whitespaces)
-                    if !bgText.isEmpty { lines[lines.count - 1].bgWords = bw; lines[lines.count - 1].bgText = bgText }
-                    continue
-                }
                 var words: [LyricWord] = []
                 var text = ""
                 for p in pieces {
@@ -157,7 +142,6 @@ extension LyricsService {
                     var line = LyricLine(time: start, text: clean)
                     if let last = words.last { words[words.count - 1] = LyricWord(text: last.text.trimmingCharacters(in: .whitespaces), start: last.start, end: last.end) }
                     line.words = words
-                    line.right = (item["oppositeTurn"] as? Bool) ?? false
                     lines.append(line)
                 }
             }

@@ -25,10 +25,6 @@ struct StoredLine: Codable {
     let time: Double
     let text: String
     let words: [StoredWord]
-    var end: Double? = nil
-    var right: Bool? = nil
-    var bg: String? = nil
-    var bgWords: [StoredWord]? = nil
 }
 
 struct StoredLyrics: Codable {
@@ -40,10 +36,7 @@ struct StoredLyrics: Codable {
 extension LyricsResult {
     var stored: StoredLyrics {
         let lines = synced.map { line in
-            StoredLine(time: line.time, text: line.text, words: line.words.map { StoredWord(t: $0.text, s: $0.start, e: $0.end) },
-                       end: line.end, right: line.right ? true : nil,
-                       bg: line.bgText.isEmpty ? nil : line.bgText,
-                       bgWords: line.bgWords.isEmpty ? nil : line.bgWords.map { StoredWord(t: $0.text, s: $0.start, e: $0.end) })
+            StoredLine(time: line.time, text: line.text, words: line.words.map { StoredWord(t: $0.text, s: $0.start, e: $0.end) })
         }
         return StoredLyrics(lines: lines, plain: plain, source: source)
     }
@@ -52,10 +45,6 @@ extension LyricsResult {
         let lines = stored.lines.map { line -> LyricLine in
             var l = LyricLine(time: line.time, text: line.text)
             l.words = line.words.map { LyricWord(text: $0.t, start: $0.s, end: $0.e) }
-            l.end = line.end
-            l.right = line.right ?? false
-            l.bgText = line.bg ?? ""
-            l.bgWords = (line.bgWords ?? []).map { LyricWord(text: $0.t, start: $0.s, end: $0.e) }
             return l
         }
         self.init(synced: lines, plain: stored.plain, source: stored.source)
