@@ -817,6 +817,7 @@ enum EnglishStrings {
  "Dự phòng cuối, dạng HLS": "Last fallback, HLS",
  "Về bản chính thức": "Back to the official version",
  "Xem": "View",
+ "Dán": "Paste",
  "Phông chữ": "Font",
  "Mặc định (SF Pro)": "Default (SF Pro)",
  "Font tuỳ chỉnh": "Custom font",

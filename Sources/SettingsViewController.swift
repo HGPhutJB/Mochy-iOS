@@ -728,14 +728,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 self?.startDownload(file)
             })
         }
-        if AppInfo.isJailbreakInstall && info.channel == "stable" {
-            alert.addAction(UIAlertAction(title: L("Mở Sileo (nguồn repo)"), style: .default) { [weak self] _ in
-                self?.open("sileo://package/\(UpdateConfig.appId)")
-            })
-        }
-        alert.addAction(UIAlertAction(title: L("Xem trên GitHub"), style: .default) { [weak self] _ in
-            self?.open(UpdateConfig.releasesPage)
-        })
         alert.addAction(UIAlertAction(title: L("Để sau"), style: .cancel, handler: nil))
         present(alert, animated: true, completion: nil)
     }

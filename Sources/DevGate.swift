@@ -139,24 +139,117 @@ enum DevGate {
     /// Hiện hộp thoại; nếu màn hình đang chuyển cảnh/chưa sẵn sàng thì thử lại, quá số lần thì báo huỷ để vòng xoay không treo mãi.
     private static func present(attempt: Int, completion: @escaping (String?) -> Void) {
         guard let top = topController(), top.view.window != nil, !top.isBeingPresented, !top.isBeingDismissed,
-              !(top is UIAlertController) else {
+              !(top is UIAlertController), !(top is PasswordPromptViewController) else {
             if attempt >= 12 { completion(nil); return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { present(attempt: attempt + 1, completion: completion) }
             return
         }
-        let alert = UIAlertController(title: L("Kênh Nhà phát triển"),
-                                      message: L("Chỗ đây cho dev, không phải thì đi ra chỗ khác nhoa."), preferredStyle: .alert)
-        alert.addTextField { tf in
-            tf.isSecureTextEntry = true
-            tf.autocapitalizationType = .none
-            tf.autocorrectionType = .no
-            tf.placeholder = L("Mật khẩu")
+        let vc = PasswordPromptViewController(title: L("Kênh Nhà phát triển"),
+                                              message: L("Chỗ đây cho dev, không phải thì đi ra chỗ khác nhoa."),
+                                              completion: completion)
+        top.present(vc, animated: true, completion: nil)
+    }
+}
+
+
+/// Hộp nhập mật khẩu tự vẽ (thay cho UIAlertController): có nút "Dán" bấm được ngay cả khi menu Dán của hệ thống bị cửa sổ khác che,
+/// Enter xác nhận được, và đóng hộp rồi mới trả kết quả để không kẹt giao diện.
+final class PasswordPromptViewController: UIViewController, UITextFieldDelegate {
+    private let titleText: String, messageText: String
+    private var completion: ((String?) -> Void)?
+    private let field = UITextField()
+    private let card = UIView()
+
+    init(title: String, message: String, completion: @escaping (String?) -> Void) {
+        titleText = title; messageText = message; self.completion = completion
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .overFullScreen
+        modalTransitionStyle = .crossDissolve
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(white: 0, alpha: 0.55)
+        card.backgroundColor = UIColor(white: 0.13, alpha: 1)
+        card.layer.cornerRadius = 16
+        card.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(card)
+
+        let title = UILabel()
+        title.text = titleText; title.textColor = .white; title.textAlignment = .center
+        title.font = .systemFont(ofSize: 17, weight: .semibold); title.numberOfLines = 0
+        let message = UILabel()
+        message.text = messageText; message.textColor = UIColor(white: 1, alpha: 0.65); message.textAlignment = .center
+        message.font = .systemFont(ofSize: 13); message.numberOfLines = 0
+
+        field.isSecureTextEntry = true
+        field.autocapitalizationType = .none; field.autocorrectionType = .no; field.spellCheckingType = .no
+        field.returnKeyType = .go; field.delegate = self
+        field.textColor = .white; field.tintColor = .white
+        field.backgroundColor = UIColor(white: 1, alpha: 0.12); field.layer.cornerRadius = 10
+        field.attributedPlaceholder = NSAttributedString(string: L("Mật khẩu"), attributes: [.foregroundColor: UIColor(white: 1, alpha: 0.4)])
+        field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 1)); field.leftViewMode = .always
+        let paste = UIButton(type: .system)
+        paste.setTitle(L("Dán"), for: .normal)
+        paste.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+        paste.tintColor = .white
+        paste.frame = CGRect(x: 0, y: 0, width: 60, height: 44)
+        paste.addTarget(self, action: #selector(pasteTapped), for: .touchUpInside)
+        field.rightView = paste; field.rightViewMode = .always
+
+        let cancel = UIButton(type: .system)
+        cancel.setTitle(L("Hủy"), for: .normal)
+        cancel.titleLabel?.font = .systemFont(ofSize: 16)
+        cancel.tintColor = UIColor(white: 1, alpha: 0.8)
+        cancel.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
+        let ok = UIButton(type: .system)
+        ok.setTitle(L("Xác nhận"), for: .normal)
+        ok.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        ok.tintColor = .white
+        ok.addTarget(self, action: #selector(confirmTapped), for: .touchUpInside)
+        let buttons = UIStackView(arrangedSubviews: [cancel, ok])
+        buttons.distribution = .fillEqually
+
+        let stack = UIStackView(arrangedSubviews: [title, message, field, buttons])
+        stack.axis = .vertical; stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -70),
+            card.widthAnchor.constraint(equalToConstant: 300),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 20),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -8),
+            field.heightAnchor.constraint(equalToConstant: 44),
+            buttons.heightAnchor.constraint(equalToConstant: 44),
+        ])
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        field.becomeFirstResponder()
+    }
+
+    @objc private func pasteTapped() {
+        if let s = UIPasteboard.general.string {
+            field.text = s.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        alert.addAction(UIAlertAction(title: L("Hủy"), style: .cancel) { _ in completion(nil) })
-        alert.addAction(UIAlertAction(title: L("Xác nhận"), style: .default) { [weak alert] _ in
-            let text = alert?.textFields?.first?.text ?? ""
-            completion(text.isEmpty ? nil : text)
-        })
-        top.present(alert, animated: true, completion: nil)
+    }
+    @objc private func cancelTapped() { finish(nil) }
+    @objc private func confirmTapped() {
+        let text = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        finish(text.isEmpty ? nil : text)
+    }
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool { confirmTapped(); return false }
+
+    /// Đóng hộp trước, rồi mới trả kết quả (tránh bắt đầu việc nặng/hộp thoại khác khi màn hình đang chuyển cảnh).
+    private func finish(_ value: String?) {
+        guard let done = completion else { return }
+        completion = nil
+        field.resignFirstResponder()
+        dismiss(animated: true) { done(value) }
     }
 }

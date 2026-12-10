@@ -104,6 +104,15 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         field.backgroundColor = UIColor(white: 1, alpha: 0.12)
         field.layer.cornerRadius = 12
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1)); field.leftViewMode = .always
+        field.spellCheckingType = .no
+        // Nút "Dán" riêng: menu Dán của hệ thống có thể bị cửa sổ khóa (mức rất cao) che mất nên không bấm được.
+        let paste = UIButton(type: .system)
+        paste.setTitle(L("Dán"), for: .normal)
+        paste.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+        paste.tintColor = UIColor(white: 1, alpha: 0.85)
+        paste.frame = CGRect(x: 0, y: 0, width: 60, height: 48)
+        paste.addTarget(self, action: #selector(pasteTapped), for: .touchUpInside)
+        field.rightView = paste; field.rightViewMode = .always
         field.attributedPlaceholder = NSAttributedString(string: L("Mật khẩu"), attributes: [.foregroundColor: UIColor(white: 1, alpha: 0.4)])
 
         snow.frame = view.bounds
@@ -176,17 +185,25 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         }
     }
 
+    @objc private func pasteTapped() {
+        if let s = UIPasteboard.general.string { field.text = s.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        guard !busy, let text = textField.text, !text.isEmpty else { return false }
+        let text = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, !text.isEmpty else { return false }
         busy = true
-        field.isEnabled = false
+        // Không tắt ô nhập khi đang là first responder (dễ làm bàn phím/giao diện kẹt trên iOS 12): chỉ chặn chạm và hạ bàn phím.
+        field.resignFirstResponder()
+        view.isUserInteractionEnabled = false
+        message.text = L("Đang kiểm tra…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let ok = AppLock.verify(text)
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.busy = false
+                self.view.isUserInteractionEnabled = true
                 if ok {
-                    self.field.resignFirstResponder()
                     self.onUnlock?()
                 } else {
                     self.field.text = ""
@@ -196,8 +213,7 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
                     self.field.layer.add(a, forKey: "shake")
                     self.message.text = L("Sai mật khẩu.")
                     self.tick()
-                    self.field.isEnabled = AppLock.lockedRemaining == 0
-                    if self.field.isEnabled { self.field.becomeFirstResponder() }
+                    if AppLock.lockedRemaining == 0 { self.field.becomeFirstResponder() }
                 }
             }
         }
