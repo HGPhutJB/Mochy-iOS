@@ -56,7 +56,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         searchBar.autocapitalizationType = .none
         searchBar.returnKeyType = .search
         searchBar.delegate = self
-        searchBar.frame = CGRect(x: 0, y: 0, width: 320, height: 56)
+        searchBar.frame = CGRect(x: 0, y: 0, width: 320, height: UIStyle.android ? 64 : 56)
         searchBar.autoresizingMask = [.flexibleWidth]
         Theme.style(searchBar: searchBar)
         scope.selectedSegmentIndex = 0
@@ -341,6 +341,14 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         stopWave()
     }
 
+    func searchBarTextDidBeginEditing(_ searchBar: UISearchBar) {
+        if UIStyle.android { Theme.styleAndroid(searchBar: searchBar, focused: true) }
+    }
+
+    func searchBarTextDidEndEditing(_ searchBar: UISearchBar) {
+        if UIStyle.android { Theme.styleAndroid(searchBar: searchBar, focused: false) }
+    }
+
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
         searchBar.resignFirstResponder()
         let query = (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -462,8 +470,14 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private func layoutHeaderBox() {
         let w = tableView.bounds.width > 0 ? tableView.bounds.width : headerBox.frame.width
         let extra: CGFloat = (topSong != nil && !topCard.isHidden) ? TopResultCard.height + 14 : 0
-        let frame = CGRect(x: 0, y: 0, width: w, height: 98 + extra)
-        topCard.frame = CGRect(x: 16, y: 98, width: w - 32, height: TopResultCard.height)
+        let top: CGFloat = UIStyle.android ? 106 : 98
+        let side: CGFloat = UIStyle.android ? 24 : 16
+        let frame = CGRect(x: 0, y: 0, width: w, height: top + extra)
+        if UIStyle.android {
+            searchBar.frame = CGRect(x: 16, y: 0, width: w - 32, height: 64)
+            scope.frame = CGRect(x: w - side - 168, y: 66, width: 168, height: 36)
+        }
+        topCard.frame = CGRect(x: side, y: top, width: w - side * 2, height: TopResultCard.height)
         if headerBox.frame != frame {
             headerBox.frame = frame
             tableView.tableHeaderView = headerBox
@@ -558,12 +572,21 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         label.font = Theme.heavy(20)
         label.textColor = Theme.primaryText
         label.frame = CGRect(x: 16, y: 10, width: 200, height: 28)
+        if UIStyle.android {
+            // SearchSectionHeader của bản Android: vạch kẻ 1pt, cách 18pt rồi tiêu đề 22 đậm; lề 24.
+            let rule = UIView(frame: CGRect(x: 24, y: 0, width: tableView.bounds.width - 48, height: 1))
+            rule.backgroundColor = Theme.isDark ? UIColor(white: 0.137, alpha: 1) : UIColor(white: 0, alpha: 0.1)
+            rule.autoresizingMask = [.flexibleWidth]
+            container.addSubview(rule)
+            label.attributedText = Theme.tracked(L("Tìm gần đây"), font: Theme.bold(22), em: -0.05, color: Theme.primaryText)
+            label.frame = CGRect(x: 24, y: 19, width: 200, height: 28)
+        }
         container.addSubview(label)
         let clear = UIButton(type: .system)
         clear.setTitle(L("Xoá"), for: .normal)
         clear.titleLabel?.font = Theme.bold(15)
         clear.tintColor = Theme.accent
-        clear.frame = CGRect(x: tableView.bounds.width - 76, y: 8, width: 60, height: 32)
+        clear.frame = CGRect(x: tableView.bounds.width - 76, y: UIStyle.android ? 17 : 8, width: 60, height: 32)
         clear.autoresizingMask = [.flexibleLeftMargin]
         clear.addTarget(self, action: #selector(clearRecents), for: .touchUpInside)
         container.addSubview(clear)
@@ -575,7 +598,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        return (mode == .recents && !AppSettings.recentSearches.isEmpty) ? 46 : 0.01
+        return (mode == .recents && !AppSettings.recentSearches.isEmpty) ? (UIStyle.android ? 62 : 46) : 0.01
     }
 
     @objc private func clearRecents() {

@@ -168,6 +168,29 @@ enum Theme {
         bar.barStyle = isDark ? .black : .default
         bar.keyboardAppearance = isDark ? .dark : .light
         bar.tintColor = accent
+        if UIStyle.android { styleAndroid(searchBar: bar, focused: false) }
+    }
+
+    /// Ô tìm kiếm kiểu Android: viên thuốc cao 48, nền #141416 (đang gõ #1E1E21), chữ 15, gợi ý #77777D, không viền.
+    static func styleAndroid(searchBar bar: UISearchBar, focused: Bool) {
+        let fill: UIColor
+        if isDark { fill = focused ? UIColor(red: 0.118, green: 0.118, blue: 0.129, alpha: 1) : UIColor(red: 0.078, green: 0.078, blue: 0.086, alpha: 1) }
+        else { fill = focused ? UIColor(white: 0.90, alpha: 1) : UIColor(white: 0.941, alpha: 1) }
+        let side: CGFloat = 48
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            fill.setFill()
+            UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: side), cornerRadius: side / 2).fill()
+        }.resizableImage(withCapInsets: UIEdgeInsets(top: side / 2, left: side / 2, bottom: side / 2, right: side / 2), resizingMode: .stretch)
+        bar.setSearchFieldBackgroundImage(image, for: .normal)
+        bar.searchTextPositionAdjustment = UIOffset(horizontal: 4, vertical: 0)
+        if let field = bar.value(forKey: "searchField") as? UITextField {
+            field.font = AppFont.font(15, .semibold)
+            field.textColor = primaryText
+            field.attributedPlaceholder = NSAttributedString(string: bar.placeholder ?? "", attributes: [
+                .font: AppFont.font(15, .semibold),
+                .foregroundColor: UIColor(red: 0.467, green: 0.467, blue: 0.490, alpha: 1)
+            ])
+        }
     }
 
     static func style(cell: UITableViewCell, grouped: Bool) {
