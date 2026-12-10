@@ -87,14 +87,20 @@ final class HeartTotemView: UIView {
     private(set) static var isPlaying = false
 
     /// `button` là nút đang chứa trái tim; `hover` là chỗ trái tim dừng lại ở giữa. `onLand` chạy lúc tim vừa về tới nút.
-    static func play(in host: UIView, from button: UIView, hover: CGPoint, onLand: @escaping () -> Void) {
+    enum Kind { case like, unlike }
+
+    static func play(in host: UIView, from button: UIView, hover: CGPoint, kind: Kind = .like, onLand: @escaping () -> Void) {
         guard !UIAccessibility.isReduceMotionEnabled, !isPlaying, let parent = button.superview else { onLand(); return }
         let start = parent.convert(button.center, to: host)
         isPlaying = true
         let v = HeartTotemView(covering: host.bounds)
         v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         host.addSubview(v)
-        v.run(start: start, hover: hover, host: host, onLand: onLand)
+        if kind == .like {
+            v.run(start: start, hover: hover, host: host, onLand: onLand)
+        } else {
+            v.runBreak(start: start, hover: hover, host: host, onLand: onLand)
+        }
     }
 
     private init(covering frame: CGRect) {
@@ -134,6 +140,138 @@ final class HeartTotemView: UIView {
             let pos = CGPoint(x: start.x + (hover.x - start.x) * lift, y: start.y + (hover.y - start.y) * lift)
             return (pos, Totem.transform(scale: scale, spin: 4 * .pi * lift, tilt: Totem.wobble(u, amount: lift)))
         }
+        CATransaction.commit()
+    }
+
+    /// Bỏ thích: trái tim bay lên giữa màn hình như totem, nứt theo đường zíc zắc ở giữa, hai nửa tách ra, xoay, rơi xuống và mờ đi.
+    private func runBreak(start: CGPoint, hover: CGPoint, host: UIView, onLand: @escaping () -> Void) {
+        let base: CGFloat = 100
+        let box = CGRect(x: 0, y: 0, width: base, height: base)
+        let container = CALayer()
+        container.bounds = box
+        layer.addSublayer(container)
+
+        // Đường nứt chạy từ trên xuống dưới qua giữa trái tim (các điểm theo tỉ lệ 0…1 của khung tim).
+        let crack: [CGPoint] = [CGPoint(x: 0.52, y: 0.08), CGPoint(x: 0.44, y: 0.3), CGPoint(x: 0.57, y: 0.46),
+                                CGPoint(x: 0.45, y: 0.63), CGPoint(x: 0.55, y: 0.78), CGPoint(x: 0.5, y: 0.96)]
+        func pt(_ p: CGPoint) -> CGPoint { return CGPoint(x: p.x * base, y: p.y * base) }
+        func half(left: Bool) -> CAShapeLayer {
+            let h = CAShapeLayer()
+            h.bounds = box
+            let anchor = CGPoint(x: left ? 0.32 : 0.68, y: 0.55)
+            h.anchorPoint = anchor
+            h.position = CGPoint(x: anchor.x * base, y: anchor.y * base)
+            h.path = HeartShape.path(in: box).cgPath
+            h.fillColor = HeartTotemView.red.cgColor
+            h.strokeColor = UIColor.white.cgColor
+            h.lineWidth = 3
+            h.lineJoin = .round
+            // Mặt nạ: nửa trái hoặc nửa phải của khung, cắt theo đường nứt.
+            let poly = UIBezierPath()
+            let edge: CGFloat = left ? -20 : base + 20
+            poly.move(to: CGPoint(x: edge, y: -20))
+            for p in crack { poly.addLine(to: pt(p)) }
+            poly.addLine(to: CGPoint(x: edge, y: base + 20))
+            poly.close()
+            let m = CAShapeLayer()
+            m.path = poly.cgPath
+            h.mask = m
+            return h
+        }
+        let leftHalf = half(left: true)
+        let rightHalf = half(left: false)
+        container.addSublayer(leftHalf)
+        container.addSublayer(rightHalf)
+        container.shadowColor = HeartTotemView.red.cgColor
+        container.shadowOpacity = 0.45
+        container.shadowRadius = 16
+        container.shadowOffset = .zero
+
+        let line = CAShapeLayer()
+        line.bounds = box
+        line.position = CGPoint(x: base / 2, y: base / 2)
+        let path = UIBezierPath()
+        path.move(to: pt(crack[0]))
+        for p in crack.dropFirst() { path.addLine(to: pt(p)) }
+        line.path = path.cgPath
+        line.fillColor = nil
+        line.strokeColor = UIColor(white: 0.1, alpha: 0.9).cgColor
+        line.lineWidth = 3.5
+        line.lineCap = .round
+        line.lineJoin = .round
+        line.strokeEnd = 0
+        container.addSublayer(line)
+
+        let dur: CFTimeInterval = 1.7
+        let s0: CGFloat = 22 / base
+        let peak: CGFloat = max(110, min(150, host.bounds.width * 0.34)) / base
+        let now = CACurrentMediaTime()
+        let tCrack: CFTimeInterval = 0.68, crackDraw: CFTimeInterval = 0.16
+        let tSplit = tCrack + crackDraw, splitDur: CFTimeInterval = 0.62
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            self?.removeFromSuperview()
+            HeartTotemView.isPlaying = false
+            onLand()
+        }
+        Totem.run(on: container, duration: dur, key: "totem") { u in
+            let lift = Totem.lift(u)
+            let scale = s0 + (peak - s0) * lift
+            let pos = CGPoint(x: start.x + (hover.x - start.x) * lift, y: start.y + (hover.y - start.y) * lift)
+            return (pos, Totem.transform(scale: scale, spin: 4 * .pi * lift, tilt: Totem.wobble(u, amount: lift)))
+        }
+
+        // Vết nứt vẽ dần từ trên xuống.
+        let draw = CABasicAnimation(keyPath: "strokeEnd")
+        draw.fromValue = 0
+        draw.toValue = 1
+        draw.duration = crackDraw
+        draw.beginTime = now + tCrack
+        draw.fillMode = .both
+        draw.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        line.strokeEnd = 1
+        line.add(draw, forKey: "draw")
+        let lineFade = CABasicAnimation(keyPath: "opacity")
+        lineFade.fromValue = 1
+        lineFade.toValue = 0
+        lineFade.duration = 0.12
+        lineFade.beginTime = now + tSplit
+        lineFade.fillMode = .both
+        line.opacity = 0
+        line.add(lineFade, forKey: "lineFade")
+
+        // Hai nửa tách ra: trượt ngang ra hai bên, rơi xuống nhanh dần, xoay ngược chiều nhau và mờ đi.
+        func fall(_ h: CALayer, dir: CGFloat) {
+            let dx = CABasicAnimation(keyPath: "transform.translation.x")
+            dx.fromValue = 0
+            dx.toValue = dir * 34
+            dx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            let dy = CABasicAnimation(keyPath: "transform.translation.y")
+            dy.fromValue = 0
+            dy.toValue = 120
+            dy.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, 0, 0.9, 0.6)
+            let rot = CABasicAnimation(keyPath: "transform.rotation.z")
+            rot.fromValue = 0
+            rot.toValue = dir * 0.6
+            rot.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 1
+            fade.toValue = 0
+            fade.beginTime = splitDur * 0.45
+            fade.duration = splitDur * 0.55
+            fade.fillMode = .both
+            let g = CAAnimationGroup()
+            g.animations = [dx, dy, rot, fade]
+            g.duration = splitDur
+            g.beginTime = now + tSplit
+            g.fillMode = .both
+            g.isRemovedOnCompletion = false
+            h.opacity = 0
+            h.add(g, forKey: "split")
+        }
+        fall(leftHalf, dir: -1)
+        fall(rightHalf, dir: 1)
         CATransaction.commit()
     }
 }

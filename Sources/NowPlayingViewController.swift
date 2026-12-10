@@ -1131,18 +1131,18 @@ final class NowPlayingViewController: UIViewController {
         Haptics.tap()
         let nowLiked = Library.shared.toggleLike(song)
         LastFM.shared.love(song, loved: nowLiked)
-        if nowLiked { playHeartTotem(from: sender) }
+        playHeartTotem(from: sender, kind: nowLiked ? .like : .unlike)
     }
 
-    /// Thích bài: trái tim bay từ nút lên giữa màn hình, chạy totem rồi bay về đúng chỗ nút (xem TotemAnimation.swift).
-    private func playHeartTotem(from button: UIButton) {
+    /// Thích bài: trái tim bay từ nút lên giữa màn hình, chạy totem rồi bay về đúng chỗ nút. Bỏ thích: tim chạy totem rồi nứt làm đôi (xem TotemAnimation.swift).
+    private func playHeartTotem(from button: UIButton, kind: HeartTotemView.Kind) {
         guard !UIAccessibility.isReduceMotionEnabled, !HeartTotemView.isPlaying, button.window != nil else { return }
         // Giấu trái tim thật trong nút trong lúc bay; nút cũng được dọn lại nếu người dùng bấm bỏ thích giữa chừng.
         let icon = button.imageView
         icon?.layer.removeAllAnimations()
         icon?.alpha = 0
         let hover = CGPoint(x: view.bounds.midX, y: view.bounds.height * (isLandscape ? 0.5 : 0.36))
-        HeartTotemView.play(in: view, from: button, hover: hover) {
+        HeartTotemView.play(in: view, from: button, hover: hover, kind: kind) {
             icon?.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
             icon?.alpha = 1
             UIView.animate(withDuration: 0.55, delay: 0, usingSpringWithDamping: 0.42, initialSpringVelocity: 6,

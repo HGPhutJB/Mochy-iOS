@@ -555,7 +555,7 @@ final class LyricCell: UITableViewCell {
     static var font: UIFont { return RoundedFont.font(landscape ? 23 : 30, index: AppSettings.lyricWeight) }
     static var inactiveScale: CGFloat { return landscape ? 0.94 : 0.78 }
     static var sideInset: CGFloat { return landscape ? 20 : 26 }
-    static let vPad: CGFloat = 11
+    static let vPad: CGFloat = 17   // khoảng cách giữa hai câu = 2 × vPad (kiểu Apple Music: thoáng, rõ từng câu)
     static let blurPad: CGFloat = 44   // đủ rộng để vầng mờ lan hết, không bị cắt
 
     static func attributes(font: UIFont, color: UIColor) -> [NSAttributedString.Key: Any] {
