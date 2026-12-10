@@ -117,7 +117,7 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
 
         snow.frame = view.bounds
         snow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        snow.extraEnabled = XmasFun.decoActive
+        snow.extraEnabled = false   // tạm tắt tuyết ở màn khóa để loại trừ nó khỏi nguyên nhân gây đơ khi gõ mật khẩu
         snow.surfacesProvider = { [weak self] in
             guard let self = self, self.field.window != nil else { return [] }
             let f = self.snow.convert(self.field.bounds, from: self.field)

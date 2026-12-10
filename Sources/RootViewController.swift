@@ -89,7 +89,7 @@ final class RootViewController: UIViewController {
         view.addSubview(contentView)
         ambient.frame = view.bounds
         ambient.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        ambient.isCovered = { [weak self] in self?.presentedViewController != nil }
+        ambient.isCovered = { [weak self] in self?.presentedViewController != nil || AppLock.isLocked }
         ambient.alpha = 0
         for v in [ambientProxy, proxyVeil] {
             v.frame = view.bounds

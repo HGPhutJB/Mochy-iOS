@@ -292,6 +292,8 @@ final class SnowOverlayView: UIView {
 
     @objc private func step(_ link: CADisplayLink) {
         guard bounds.width > 10 else { return }
+        // Đang có màn khóa che phía trên: các lớp tuyết của app phía sau không cần chạy (tránh giành CPU với việc gõ mật khẩu).
+        if AppLock.isLocked, let w = window, w.windowLevel < UIWindow.Level.alert { return }
         let now = link.timestamp
         let dt = CGFloat(min(0.05, lastTime == 0 ? 1.0 / 60 : now - lastTime))
         lastTime = now

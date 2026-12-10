@@ -241,6 +241,7 @@ final class XmasLightsView: UIView {
 
     @objc private func tick() {
         guard !isHidden, window != nil, bounds.width > 10 else { return }
+        if AppLock.isLocked, let w = window, w.windowLevel < UIWindow.Level.alert { return }
         let surfaces = surfacesProvider?(self) ?? []
         let frames = surfaces.map { $0.frame }
         if frames.count == lastFrames.count && lastSize == bounds.size {
