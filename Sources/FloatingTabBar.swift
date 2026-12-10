@@ -239,8 +239,8 @@ final class FloatingTabBar: UIView {
 
     private var appliedBlurLight: Bool?
 
-    /// Thân thanh tab trong suốt ~65%: chỉ làm mờ lớp nền (blur, nhuộm, kính Metal), không đụng tới nút và viên chọn nằm trong contentView.
-    static let bodyOpacity: CGFloat = 0.35
+    /// Độ đặc của thân thanh tab (blur, nhuộm, kính Metal; không đụng tới nút và viên chọn trong contentView). 1 = như ban đầu, không làm mờ bớt.
+    static let bodyOpacity: CGFloat = 1
 
     private func applyBodyOpacity() {
         let a = FloatingTabBar.bodyOpacity
