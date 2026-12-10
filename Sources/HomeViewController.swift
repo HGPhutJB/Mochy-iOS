@@ -11,12 +11,14 @@ import UIKit
 /// Thẻ vuông trong một hàng ngang: ảnh bìa + tên + nghệ sĩ.
 final class SongCardCell: UICollectionViewCell {
     static let reuseId = "SongCardCell"
-    static let size = CGSize(width: 142, height: 200)
+    /// Bản Android: ảnh vuông 137, dưới là hai dòng chữ (8 + 17 + 15).
+    static var size: CGSize { return UIStyle.android ? CGSize(width: 137, height: 137 + 8 + 17 + 15 + 4) : CGSize(width: 142, height: 200) }
 
     private let art = UIImageView()
     private let titleLabel = UILabel()
     private let artistLabel = UILabel()
     private var representedURL: URL?
+    private let highlightBox = UIView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -24,6 +26,7 @@ final class SongCardCell: UICollectionViewCell {
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
         art.layer.cornerRadius = Mat.active ? 24 : 14
+        if UIStyle.android { highlightBox.isHidden = true; highlightBox.backgroundColor = UIColor(white: Theme.isDark ? 1 : 0, alpha: Theme.isDark ? 0.12 : 0.08); highlightBox.alpha = 0; contentView.insertSubview(highlightBox, at: 0) }
         art.backgroundColor = Theme.placeholder
         contentView.addSubview(art)
         titleLabel.font = Theme.bold(14)
@@ -56,9 +59,23 @@ final class SongCardCell: UICollectionViewCell {
         art.image = nil
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard UIStyle.android else { return }
+        art.applyCorner(UIStyle.radius(25))
+        // Nền sáng khi bấm: to hơn thẻ 7pt mỗi phía, bo = góc ảnh + 6 (HomeCardHighlight của bản Android).
+        highlightBox.frame = contentView.bounds.insetBy(dx: -7, dy: -7)
+        highlightBox.applyCorner(UIStyle.radius(25) + 6)
+    }
+
     func configure(song: Song) {
-        titleLabel.text = song.title
-        artistLabel.text = song.artist
+        if UIStyle.android {
+            titleLabel.attributedText = Theme.tracked(song.title, font: AppFont.font(14, .semibold), em: -0.03, color: Theme.primaryText.withAlphaComponent(0.92))
+            artistLabel.attributedText = Theme.tracked(song.artist, font: AppFont.font(12, .medium), em: -0.02, color: Theme.primaryText.withAlphaComponent(0.5))
+        } else {
+            titleLabel.text = song.title
+            artistLabel.text = song.artist
+        }
         representedURL = song.thumbnailURL
         art.image = nil
         if let url = song.thumbnailURL {
@@ -74,6 +91,13 @@ final class SongCardCell: UICollectionViewCell {
     override var isHighlighted: Bool {
         didSet {
             let pressed = isHighlighted
+            if UIStyle.android {
+                highlightBox.isHidden = false
+                UIView.animate(withDuration: pressed ? 0.12 : 0.28, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                    self.highlightBox.alpha = pressed ? 1 : 0
+                }, completion: nil)
+                return
+            }
             UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: {
                 self.transform = pressed ? CGAffineTransform(scaleX: 0.94, y: 0.94) : CGAffineTransform.identity
@@ -90,13 +114,15 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
     private var songs: [Song] = []
     var onSelect: ((Int) -> Void)?
     var onMore: ((Song, UIView) -> Void)?
+    var revealKey = ""
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
         layout.itemSize = SongCardCell.size
-        layout.minimumLineSpacing = 14
-        layout.sectionInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        layout.minimumLineSpacing = UIStyle.android ? 15 : 14
+        let inset: CGFloat = UIStyle.android ? 36 : 16
+        layout.sectionInset = UIEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
@@ -134,6 +160,11 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: SongCardCell.reuseId, for: indexPath) as! SongCardCell
         cell.configure(song: songs[indexPath.item])
         return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        // Thẻ lần đầu hiện ra: nối đuôi nhau, mỗi thẻ chậm 60 ms (tối đa 4 bậc) như HomeCardRow của bản Android.
+        AndroidReveal.run(cell.contentView, key: revealKey + "/" + String(indexPath.item), delay: Double(min(indexPath.item, 4)) * 0.06)
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -587,10 +618,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        return 48
+        return UIStyle.android ? 44 : 48
     }
 
-    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return 0.01 }
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return UIStyle.android ? 22 : 0.01 }
 
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
 
@@ -602,6 +633,11 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         label.textColor = Theme.primaryText
         label.text = shelves[section].title
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
+        if UIStyle.android {
+            // Tiêu đề mục kiểu Android: 16 đậm, trắng 69%, giãn chữ -0,06em, lùi vào 36.
+            label.attributedText = Theme.tracked(shelves[section].title, font: Theme.bold(16), em: -0.06, color: Theme.primaryText.withAlphaComponent(0.69))
+            label.frame = CGRect(x: 36, y: 14, width: tableView.bounds.width - 72, height: 22)
+        }
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
         if shelves[section].title == ChristmasFeed.title {
@@ -650,6 +686,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
         let shelf = shelves[indexPath.section]
         let songs = shelf.songs
+        cell.revealKey = shelf.title
         cell.configure(songs: songs)
         cell.onSelect = { index in
             HomeFeed.shared.play(queue: songs, index: index, context: shelf.title)

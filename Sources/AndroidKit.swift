@@ -141,3 +141,45 @@ final class AndroidSelectionView: UIView {
         box.applyCorner(16)
     }
 }
+
+// MARK: - Chữ có giãn (letterSpacing của bản Android tính theo em)
+
+extension Theme {
+    /// Chuỗi có giãn chữ `em` × cỡ chữ (âm = chữ sát lại), như `letterSpacing = (-0.06).em` của Compose.
+    static func tracked(_ text: String, font: UIFont, em: CGFloat, color: UIColor) -> NSAttributedString {
+        return NSAttributedString(string: text, attributes: [.font: font, .kern: em * font.pointSize, .foregroundColor: color])
+    }
+}
+
+// MARK: - RevealOnAppear
+
+/// Mục xuất hiện lần đầu thì mờ dần + trượt lên 20pt trong 0,52 s (đường cong 0,2 / 0 / 0 / 1), mỗi khóa chỉ chạy một lần như `revealOnAppear` của bản Android.
+enum AndroidReveal {
+    private static var seen = Set<String>()
+    private static var burstStart: CFTimeInterval = 0
+    private static var burstCount = 0
+
+    static func run(_ view: UIView, key: String, delay: TimeInterval? = nil) {
+        guard UIStyle.android, !UIAccessibility.isReduceMotionEnabled, !seen.contains(key) else { return }
+        seen.insert(key)
+        // Các mục xuất hiện cùng lúc nối đuôi nhau, mỗi mục chậm 60 ms (tối đa 6 bậc).
+        var wait = delay ?? 0
+        if delay == nil {
+            let now = CACurrentMediaTime()
+            if now - burstStart > 0.12 { burstStart = now; burstCount = 0 }
+            wait = Double(min(burstCount, 6)) * 0.06
+            burstCount += 1
+        }
+        view.alpha = 0
+        view.transform = CGAffineTransform(translationX: 0, y: 20)
+        let timing = UICubicTimingParameters(controlPoint1: CGPoint(x: 0.2, y: 0), controlPoint2: CGPoint(x: 0, y: 1))
+        let animator = UIViewPropertyAnimator(duration: 0.52, timingParameters: timing)
+        animator.addAnimations {
+            view.alpha = 1
+            view.transform = .identity
+        }
+        animator.startAnimation(afterDelay: wait)
+    }
+
+    static func reset() { seen.removeAll() }
+}
