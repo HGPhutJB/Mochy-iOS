@@ -186,7 +186,20 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
     }
 
     @objc private func pasteTapped() {
-        if let s = UIPasteboard.general.string { field.text = s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // Đọc clipboard ở luồng nền: nếu dữ liệu đến từ thiết bị khác (Universal Clipboard) mà chậm thì app vẫn không bị đứng.
+        message.text = L("Đang dán…")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let s = UIPasteboard.general.string
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+                    self.field.text = s
+                    self.message.text = L("Đã dán. Bấm Enter để vào.")
+                } else {
+                    self.message.text = L("Clipboard đang trống. Hãy sao chép mật khẩu rồi bấm Dán lại.")
+                }
+            }
+        }
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -197,6 +210,8 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         field.resignFirstResponder()
         view.isUserInteractionEnabled = false
         message.text = L("Đang kiểm tra…")
+        snow.removeFromSuperview()   // dừng tuyết trong lúc kiểm tra để loại trừ nó khỏi nguyên nhân gây đơ
+        let began = CACurrentMediaTime()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let ok = AppLock.verify(text)
             DispatchQueue.main.async {
@@ -204,6 +219,7 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
                 self.busy = false
                 self.view.isUserInteractionEnabled = true
                 if ok {
+                    self.message.text = Lf("Đúng (%@ ms), đang mở…", Int((CACurrentMediaTime() - began) * 1000))
                     self.onUnlock?()
                 } else {
                     self.field.text = ""

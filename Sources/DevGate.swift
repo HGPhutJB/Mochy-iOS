@@ -159,6 +159,7 @@ final class PasswordPromptViewController: UIViewController, UITextFieldDelegate 
     private var completion: ((String?) -> Void)?
     private let field = UITextField()
     private let card = UIView()
+    private let status = UILabel()
 
     init(title: String, message: String, completion: @escaping (String?) -> Void) {
         titleText = title; messageText = message; self.completion = completion
@@ -211,7 +212,9 @@ final class PasswordPromptViewController: UIViewController, UITextFieldDelegate 
         let buttons = UIStackView(arrangedSubviews: [cancel, ok])
         buttons.distribution = .fillEqually
 
-        let stack = UIStackView(arrangedSubviews: [title, message, field, buttons])
+        status.textColor = UIColor(white: 1, alpha: 0.7); status.textAlignment = .center
+        status.font = .systemFont(ofSize: 12); status.numberOfLines = 0
+        let stack = UIStackView(arrangedSubviews: [title, message, field, status, buttons])
         stack.axis = .vertical; stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(stack)
@@ -234,8 +237,18 @@ final class PasswordPromptViewController: UIViewController, UITextFieldDelegate 
     }
 
     @objc private func pasteTapped() {
-        if let s = UIPasteboard.general.string {
-            field.text = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        status.text = L("Đang dán…")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let s = UIPasteboard.general.string
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+                    self.field.text = s
+                    self.status.text = L("Đã dán. Bấm Xác nhận hoặc Enter.")
+                } else {
+                    self.status.text = L("Clipboard đang trống. Hãy sao chép mật khẩu rồi bấm Dán lại.")
+                }
+            }
         }
     }
     @objc private func cancelTapped() { finish(nil) }
