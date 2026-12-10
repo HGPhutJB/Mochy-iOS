@@ -157,7 +157,7 @@ enum DevGate {
 final class PasswordPromptViewController: UIViewController, UITextFieldDelegate {
     private let titleText: String, messageText: String
     private var completion: ((String?) -> Void)?
-    private let field = UITextField()
+    private let field = MaskedTextField()
     private let card = UIView()
     private let status = UILabel()
 
@@ -184,8 +184,6 @@ final class PasswordPromptViewController: UIViewController, UITextFieldDelegate 
         message.text = messageText; message.textColor = UIColor(white: 1, alpha: 0.65); message.textAlignment = .center
         message.font = .systemFont(ofSize: 13); message.numberOfLines = 0
 
-        field.isSecureTextEntry = true
-        field.autocapitalizationType = .none; field.autocorrectionType = .no; field.spellCheckingType = .no
         field.returnKeyType = .go; field.delegate = self
         field.textColor = .white; field.tintColor = .white
         field.backgroundColor = UIColor(white: 1, alpha: 0.12); field.layer.cornerRadius = 10
@@ -243,7 +241,7 @@ final class PasswordPromptViewController: UIViewController, UITextFieldDelegate 
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
-                    self.field.text = s
+                    self.field.setSecret(s)
                     self.status.text = L("Đã dán. Bấm Xác nhận hoặc Enter.")
                 } else {
                     self.status.text = L("Clipboard đang trống. Hãy sao chép mật khẩu rồi bấm Dán lại.")
@@ -253,10 +251,13 @@ final class PasswordPromptViewController: UIViewController, UITextFieldDelegate 
     }
     @objc private func cancelTapped() { finish(nil) }
     @objc private func confirmTapped() {
-        let text = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = field.secret.trimmingCharacters(in: .whitespacesAndNewlines)
         finish(text.isEmpty ? nil : text)
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { confirmTapped(); return false }
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        return field.applyEdit(range: range, replacement: string)
+    }
 
     /// Đóng hộp trước, rồi mới trả kết quả (tránh bắt đầu việc nặng/hộp thoại khác khi màn hình đang chuyển cảnh).
     private func finish(_ value: String?) {
@@ -264,5 +265,46 @@ final class PasswordPromptViewController: UIViewController, UITextFieldDelegate 
         completion = nil
         field.resignFirstResponder()
         dismiss(animated: true) { done(value) }
+    }
+}
+
+/// Ô nhập mật khẩu KHÔNG dùng `isSecureTextEntry`: chế độ bàn phím bảo mật của iOS 12 trên máy jailbreak từng làm cả app đứng
+/// (khi mở bàn phím, khi bấm Dán/Enter/Cài đặt). Ô này giữ mật khẩu thật trong `secret` và chỉ hiện dấu chấm.
+final class MaskedTextField: UITextField {
+    private(set) var secret = ""
+    private static let dot: Character = "\u{2022}"
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isSecureTextEntry = false
+        autocapitalizationType = .none
+        autocorrectionType = .no
+        spellCheckingType = .no
+        keyboardType = .asciiCapable
+        if #available(iOS 11.0, *) { smartQuotesType = .no; smartDashesType = .no; smartInsertDeleteType = .no }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    func setSecret(_ value: String) {
+        secret = value
+        text = String(repeating: String(MaskedTextField.dot), count: value.count)
+    }
+
+    func clear() { setSecret("") }
+
+    /// Gọi từ `textField(_:shouldChangeCharactersIn:replacementString:)`; luôn trả về false vì ô tự cập nhật.
+    func applyEdit(range: NSRange, replacement: String) -> Bool {
+        var chars = Array(secret)
+        let loc = max(0, min(range.location, chars.count))
+        let len = max(0, min(range.length, chars.count - loc))
+        chars.replaceSubrange(loc..<(loc + len), with: Array(replacement))
+        setSecret(String(chars))
+        // Đặt con trỏ sau đoạn vừa gõ.
+        let caret = loc + replacement.count
+        if let pos = position(from: beginningOfDocument, offset: min(caret, chars.count)) {
+            selectedTextRange = textRange(from: pos, to: pos)
+        }
+        return false
     }
 }

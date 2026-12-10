@@ -76,7 +76,7 @@ enum AppLock {
 
 final class AppLockViewController: UIViewController, UITextFieldDelegate {
     var onUnlock: (() -> Void)?
-    private let field = UITextField()
+    private let field = MaskedTextField()
     private let message = UILabel()
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
     private let snow = SnowOverlayView()   // tuyết rơi và đọng trên ô nhập mật khẩu (mùa Giáng sinh)
@@ -96,15 +96,12 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         title.textColor = .white; title.textAlignment = .center
         title.font = .systemFont(ofSize: 20, weight: .semibold)
 
-        field.isSecureTextEntry = true
         field.placeholder = L("Mật khẩu")
         field.textColor = .white; field.tintColor = .white
-        field.autocapitalizationType = .none; field.autocorrectionType = .no
         field.returnKeyType = .go; field.delegate = self
         field.backgroundColor = UIColor(white: 1, alpha: 0.12)
         field.layer.cornerRadius = 12
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1)); field.leftViewMode = .always
-        field.spellCheckingType = .no
         // Nút "Dán" riêng: menu Dán của hệ thống có thể bị cửa sổ khóa (mức rất cao) che mất nên không bấm được.
         let paste = UIButton(type: .system)
         paste.setTitle(L("Dán"), for: .normal)
@@ -193,7 +190,7 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
-                    self.field.text = s
+                    self.field.setSecret(s)
                     self.message.text = L("Đã dán. Bấm Enter để vào.")
                 } else {
                     self.message.text = L("Clipboard đang trống. Hãy sao chép mật khẩu rồi bấm Dán lại.")
@@ -202,8 +199,12 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         }
     }
 
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        return field.applyEdit(range: range, replacement: string)
+    }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        let text = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = field.secret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, !text.isEmpty else { return false }
         busy = true
         // Không tắt ô nhập khi đang là first responder (dễ làm bàn phím/giao diện kẹt trên iOS 12): chỉ chặn chạm và hạ bàn phím.
@@ -222,7 +223,7 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
                     self.message.text = Lf("Đúng (%@ ms), đang mở…", Int((CACurrentMediaTime() - began) * 1000))
                     self.onUnlock?()
                 } else {
-                    self.field.text = ""
+                    self.field.clear()
                     UINotificationFeedbackGenerator().notificationOccurred(.error)
                     let a = CAKeyframeAnimation(keyPath: "transform.translation.x")
                     a.values = [0, -10, 10, -8, 8, -4, 4, 0]; a.duration = 0.4
