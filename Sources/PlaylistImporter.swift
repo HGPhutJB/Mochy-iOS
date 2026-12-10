@@ -21,6 +21,7 @@ struct ImportedCollection {
     var source: String
     var truncated: Bool = false   // nguồn chỉ cho lấy một phần (ví dụ embed Spotify tối đa 100 bài)
     var directSongs: [Song] = []  // nguồn YouTube: đã có sẵn bài, khỏi ghép
+    var coverURL: URL? = nil      // ảnh bìa gốc của playlist/album từ nguồn
 }
 
 enum ImportSource: String {
@@ -71,6 +72,19 @@ enum Web {
         return regex.matches(in: html, options: [], range: NSRange(location: 0, length: ns.length)).map {
             (ns.substring(with: $0.range(at: 1)), ns.substring(with: $0.range(at: 2)))
         }
+    }
+
+    /// Ảnh og:image của trang (dự phòng lấy bìa).
+    static func ogImage(_ html: String) -> URL? {
+        let patterns = ["<meta[^>]*property=[\"']og:image[\"'][^>]*content=[\"']([^\"']+)[\"']",
+                        "<meta[^>]*content=[\"']([^\"']+)[\"'][^>]*property=[\"']og:image[\"']"]
+        for pattern in patterns {
+            if let raw = firstMatch(pattern, in: html) {
+                let clean = raw.replacingOccurrences(of: "&amp;", with: "&")
+                if let url = URL(string: clean), url.scheme?.hasPrefix("http") == true { return url }
+            }
+        }
+        return nil
     }
 
     static func firstMatch(_ pattern: String, in text: String) -> String? {
@@ -175,6 +189,13 @@ final class PlaylistImporter {
         if tracks.isEmpty { return .failure(UpdateError(L("Không thấy bài nào trong link Spotify (playlist riêng tư hoặc trống)."))) }
         var collection = ImportedCollection(name: name, tracks: tracks, source: ImportSource.spotify.rawValue)
         collection.truncated = kind == "playlist" && tracks.count >= 100
+        let sources = ((entity["coverArt"] as? [String: Any])?["sources"] as? [[String: Any]])
+            ?? ((entity["images"] as? [[String: Any]]))
+            ?? ((entity["visualIdentity"] as? [String: Any])?["image"] as? [[String: Any]]) ?? []
+        let best = sources.max { (($0["width"] as? Int) ?? 0) < (($1["width"] as? Int) ?? 0) } ?? sources.first
+        if let raw = best?["url"] as? String, let u = URL(string: raw) { collection.coverURL = u }
+        else if let img = entity["image"] as? String, let u = URL(string: img) { collection.coverURL = u }
+        else { collection.coverURL = Web.ogImage(page.text) }
         return .success(collection)
     }
 
@@ -214,7 +235,16 @@ final class PlaylistImporter {
                 let artist = names(t["byArtist"]).isEmpty ? albumArtist : names(t["byArtist"])
                 tracks.append(ImportedTrack(title: title, artist: artist, duration: PlaylistImporter.isoDuration(t["duration"] as? String)))
             }
-            if !tracks.isEmpty { return .success(ImportedCollection(name: name, tracks: tracks, source: ImportSource.appleMusic.rawValue)) }
+            if !tracks.isEmpty {
+                var c = ImportedCollection(name: name, tracks: tracks, source: ImportSource.appleMusic.rawValue)
+                if let img = root["image"] as? String, let u = URL(string: img) { c.coverURL = u }
+                else { c.coverURL = Web.ogImage(page.text) }
+                if let u = c.coverURL {   // Apple trả ảnh nhỏ/đuôi tuỳ biến: xin bản vuông 600px
+                    let big = u.absoluteString.replacingOccurrences(of: "{w}x{h}", with: "600x600")
+                    c.coverURL = URL(string: big) ?? u
+                }
+                return .success(c)
+            }
         }
         return .failure(UpdateError(L("Không đọc được danh sách bài từ Apple Music (cần link playlist/album/bài công khai).")))
     }
@@ -256,7 +286,11 @@ final class PlaylistImporter {
             }
         }
         if tracks.isEmpty { return .failure(UpdateError(L("Link Deezer không có bài nào."))) }
-        return .success(ImportedCollection(name: name, tracks: tracks, source: ImportSource.deezer.rawValue))
+        var c = ImportedCollection(name: name, tracks: tracks, source: ImportSource.deezer.rawValue)
+        let art = (info["cover_xl"] as? String) ?? (info["picture_xl"] as? String) ?? (info["cover_big"] as? String) ?? (info["picture_big"] as? String)
+            ?? (((info["album"] as? [String: Any])?["cover_xl"]) as? String)
+        c.coverURL = art.flatMap { URL(string: $0) }
+        return .success(c)
     }
 
     // MARK: SoundCloud (dữ liệu nhúng trong trang + API công khai)
@@ -282,11 +316,13 @@ final class PlaylistImporter {
         var name = "SoundCloud"
         var tracks: [ImportedTrack] = []
         var missingIds: [Int] = []
+        var artwork: String?
         for item in hydration {
             guard let kind = item["hydratable"] as? String, let data = item["data"] as? [String: Any] else { continue }
             if kind == "sound", let t = track(data) { name = t.title; tracks = [t] }
             if kind == "playlist" {
                 name = (data["title"] as? String) ?? name
+                artwork = data["artwork_url"] as? String
                 for t in (data["tracks"] as? [[String: Any]]) ?? [] {
                     if let item = track(t) { tracks.append(item) } else if let id = t["id"] as? Int { missingIds.append(id) }
                 }
@@ -307,6 +343,8 @@ final class PlaylistImporter {
         if tracks.isEmpty { return .failure(UpdateError(L("Không đọc được bài nào từ SoundCloud (cần link công khai)."))) }
         var collection = ImportedCollection(name: name, tracks: tracks, source: ImportSource.soundCloud.rawValue)
         collection.truncated = !missingIds.isEmpty && tracks.count < missingIds.count
+        if let a = artwork?.replacingOccurrences(of: "-large.", with: "-t500x500."), let u = URL(string: a) { collection.coverURL = u }
+        else { collection.coverURL = Web.ogImage(page.text) }
         return .success(collection)
     }
 

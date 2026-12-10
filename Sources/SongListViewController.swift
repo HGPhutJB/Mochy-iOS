@@ -390,7 +390,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
             shownCover = nil
             cover.image = custom
             updateTintGradient()
-        } else if let url = list.first?.largeThumbnailURL {
+        } else if let url = list.first(where: { $0.thumbnailURL != nil })?.largeThumbnailURL {
             if shownCover != url {
                 shownCover = url
                 ImageLoader.shared.load(url) { [weak self] image in

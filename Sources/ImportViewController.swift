@@ -136,6 +136,7 @@ final class ImportViewController: UIViewController {
             return
         }
         let result = Library.shared.importPlaylist(name: collection.name, songs: songs, sourceURL: link)
+        attachCover(collection.coverURL, to: result.playlist)
         var text = Lf("Xong: playlist “%@” – thêm %@ bài (từ %@).", result.playlist.name, result.added, collection.source)
         if collection.truncated { text += L("\nLưu ý: nguồn này chỉ cho lấy tối đa khoảng 100 bài đầu.") }
         if !missed.isEmpty {
@@ -144,6 +145,19 @@ final class ImportViewController: UIViewController {
             missedView.isHidden = false
         }
         finish(text)
+    }
+
+    /// Tải ảnh bìa gốc của nguồn và đặt làm bìa playlist (chỉ khi playlist chưa có bìa riêng).
+    private func attachCover(_ url: URL?, to playlist: Playlist) {
+        guard let url = url, playlist.customCover == nil else { return }
+        let id = playlist.id
+        DispatchQueue.global(qos: .utility).async {
+            guard let r = Web.get(url), let image = UIImage(data: r.data) else { return }
+            DispatchQueue.main.async {
+                guard let current = Library.shared.playlist(id: id), current.customCover == nil else { return }
+                Library.shared.setCustomCover(id: id, image: image)
+            }
+        }
     }
 
     private func finish(_ text: String) {
