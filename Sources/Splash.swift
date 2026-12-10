@@ -23,8 +23,8 @@ final class SplashHostController: UIViewController {
 }
 
 /// Màn khởi động: logo Mochy (không nền) hiện ngay giữa màn hình, vòng xung nhịp lan ra trong lúc app tải.
-/// Tải xong thì logo "núng nính" (ịch xuống, nảy to ra, xoáy nhẹ), hiện vòng tròn quanh logo rồi bay theo đường vòng cung
-/// lên góc trái thanh tiêu đề Trang chủ.
+/// Tải xong thì logo chạy totem (co lại, bật to ra và xoay hai vòng, giữ một nhịp) rồi bay theo đường vòng cung
+/// lên góc trái thanh tiêu đề Trang chủ (xem TotemAnimation.swift).
 final class SplashView: UIView {
     static let background = UIColor(red: 29.0 / 255.0, green: 29.0 / 255.0, blue: 29.0 / 255.0, alpha: 1)   // trùng màn hình chờ
     /// Còn đang chờ logo bay xuống (Trang chủ ẩn logo thật cho tới khi nó đáp).
@@ -34,7 +34,6 @@ final class SplashView: UIView {
 
     private static let side: CGFloat = 96   // bằng ảnh logo trong màn hình chờ
     private let logo = UIImageView()
-    private let disc = CAShapeLayer()       // vòng tròn nền quanh logo
     private let ring = CAShapeLayer()       // vòng xung nhịp
     private var born = Date()
     private var homeReady = false
@@ -72,13 +71,6 @@ final class SplashView: UIView {
         born = Date()
         let c = CGPoint(x: bounds.midX, y: bounds.midY)
         let side = SplashView.side
-
-        circle(disc, diameter: side * 1.75, at: c)
-        disc.fillColor = UIColor(white: 1, alpha: 0.07).cgColor
-        disc.strokeColor = UIColor(white: 1, alpha: 0.3).cgColor
-        disc.lineWidth = 1.5
-        disc.opacity = 0
-        layer.addSublayer(disc)
 
         circle(ring, diameter: side * 1.75, at: c)
         ring.fillColor = nil
@@ -145,117 +137,81 @@ final class SplashView: UIView {
         guard !finishing else { return }
         finishing = true
         guard window != nil else { SplashView.abort(); return }
-        if UIAccessibility.isReduceMotionEnabled { flyAway(); return }
-        wobble { self.flyAway() }
-    }
-
-    /// Núng nính: ịch xuống (thu nhỏ + nghiêng), bật to ra rồi lắc tắt dần như xoáy nước; sau đó hiện vòng tròn quanh logo.
-    private func wobble(_ done: @escaping () -> Void) {
         ring.removeAnimation(forKey: "pulse")
         ring.opacity = 0
-        let wob = CAKeyframeAnimation(keyPath: "transform")
-        func t(_ s: CGFloat, _ r: CGFloat) -> NSValue {
-            return NSValue(caTransform3D: CATransform3DRotate(CATransform3DMakeScale(s, s, 1), r, 0, 0, 1))
-        }
-        wob.values = [t(1, 0), t(0.74, -0.22), t(1.24, 0.16), t(0.93, -0.07), t(1.06, 0.03), t(1, 0)]
-        wob.keyTimes = [0, 0.2, 0.46, 0.68, 0.86, 1]
-        wob.timingFunctions = [
-            CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1),
-            CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .easeOut)
-        ]
-        wob.duration = 0.85
-        logo.layer.add(wob, forKey: "wobble")
-
-        // Vòng tròn nền bung ra đúng lúc logo nảy to.
-        let appear = CASpringAnimation(keyPath: "transform.scale")
-        appear.fromValue = 0.55
-        appear.toValue = 1
-        appear.mass = 1
-        appear.stiffness = 180
-        appear.damping = 14
-        appear.beginTime = CACurrentMediaTime() + 0.17
-        appear.fillMode = .backwards
-        appear.duration = appear.settlingDuration
-        let show = CABasicAnimation(keyPath: "opacity")
-        show.fromValue = 0
-        show.toValue = 1
-        show.duration = 0.25
-        show.beginTime = CACurrentMediaTime() + 0.17
-        show.fillMode = .backwards
-        disc.opacity = 1
-        disc.add(appear, forKey: "appear")
-        disc.add(show, forKey: "show")
-
-        // Vòng sóng lan ra từ vòng tròn.
-        circle(ring, diameter: SplashView.side * 1.75, at: ring.position)
-        let grow = CABasicAnimation(keyPath: "transform.scale")
-        grow.fromValue = 1
-        grow.toValue = 1.55
-        let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [0.7, 0]
-        fade.keyTimes = [0, 1]
-        let g = CAAnimationGroup()
-        g.animations = [grow, fade]
-        g.duration = 0.7
-        g.beginTime = CACurrentMediaTime() + 0.3
-        g.fillMode = .backwards
-        g.timingFunction = CAMediaTimingFunction(controlPoints: 0.05, 0.7, 0.1, 1)
-        ring.add(g, forKey: "burst")
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: done)
+        if UIAccessibility.isReduceMotionEnabled { flyAway(); return }
+        totemFly()
     }
 
-    /// Logo co nhỏ và bay theo đường cong tới vị trí logo Trang chủ; nền tối và vòng tròn mờ dần để lộ Trang chủ.
-    private func flyAway() {
-        guard let window = window else { SplashView.abort(); return }
+    /// Vị trí/kích thước logo thật ở góc Trang chủ (hoặc chỗ dự phòng nếu chưa có).
+    private func cornerTarget(in window: UIWindow) -> CGRect {
         window.rootViewController?.view.layoutIfNeeded()
         var target = CGRect(x: 16, y: window.safeAreaInsets.top + 7, width: 30, height: 30)
         if let t = SplashView.targetView, t.window != nil {
             let r = t.convert(t.bounds, to: window)
             if r.width > 1 && r.minY > 0 && r.minX >= 0 && r.maxX <= window.bounds.width { target = r }
         }
-        let from = logo.center
+        return target
+    }
+
+    /// Totem: logo ở giữa màn hình co lại, bật ra to dần kèm xoay hai vòng, giữ một nhịp (lắc nhẹ),
+    /// rồi vừa thu nhỏ, vừa xoay ngược vừa bay theo đường cong lên góc Trang chủ. Tổng cộng khoảng 1,6 giây.
+    private func totemFly() {
+        guard let window = window else { SplashView.abort(); return }
+        let target = cornerTarget(in: window)
+        let from = CGPoint(x: bounds.midX, y: bounds.midY)
         let to = CGPoint(x: target.midX, y: target.midY)
-        let duration: CFTimeInterval = UIAccessibility.isReduceMotionEnabled ? 0.01 : 0.95
-        let timing = CAMediaTimingFunction(controlPoints: 0.45, 0, 0.15, 1)
+        let side = SplashView.side
+        let endScale = target.width / side
+        let startScale: CGFloat = 0.12
+        let peak: CGFloat = 1.7
+        let duration: CFTimeInterval = 1.6
+        // Mốc thời gian (tỉ lệ 0…1): co lại → bật ra → giữ → bay lên góc.
+        let tWind: CGFloat = 0.07, tPop: CGFloat = 0.45, tHold: CGFloat = 0.55
 
-        // Đường vòng cung giống bản gốc: lệch sang trái trước rồi mới vút lên (võng về phía dưới-trái so với đường thẳng).
-        let path = UIBezierPath()
-        path.move(to: from)
-        path.addCurve(to: to,
-                      controlPoint1: CGPoint(x: from.x + (to.x - from.x) * 0.45, y: from.y + (to.y - from.y) * 0.06),
-                      controlPoint2: CGPoint(x: to.x - 4, y: from.y + (to.y - from.y) * 0.55))
-        let move = CAKeyframeAnimation(keyPath: "position")
-        move.path = path.cgPath
-        move.calculationMode = .paced
-        let shrink = CABasicAnimation(keyPath: "bounds")
-        shrink.fromValue = NSValue(cgRect: logo.bounds)
-        shrink.toValue = NSValue(cgRect: CGRect(origin: .zero, size: target.size))
-        let group = CAAnimationGroup()
-        group.animations = [move, shrink]
-        group.duration = duration
-        group.timingFunction = timing
-        logo.layer.position = to
-        logo.layer.bounds = CGRect(origin: .zero, size: target.size)
-        logo.layer.add(group, forKey: "fly")
+        Totem.run(on: logo.layer, duration: duration, key: "totem") { u in
+            if u < tWind {
+                let w = Totem.smooth(u / tWind)
+                return (from, Totem.transform(scale: 1 + (startScale - 1) * w, spin: 0, tilt: 0))
+            }
+            if u < tPop {
+                let p = (u - tWind) / (tPop - tWind)
+                let lift = Totem.lift(0.5 * p)
+                let scale = startScale + (peak - startScale) * lift
+                return (from, Totem.transform(scale: scale, spin: 4 * .pi * lift, tilt: Totem.wobble(u, amount: lift)))
+            }
+            if u < tHold {
+                return (from, Totem.transform(scale: peak, spin: 4 * .pi, tilt: Totem.wobble(u, amount: 1)))
+            }
+            let w = (u - tHold) / (1 - tHold)
+            let e = Totem.smooth(w)
+            // Đường vòng cung: lệch sang trái trước rồi vút lên (giống bản gốc).
+            let c1 = CGPoint(x: from.x + (to.x - from.x) * 0.45, y: from.y + (to.y - from.y) * 0.06)
+            let c2 = CGPoint(x: to.x - 4, y: from.y + (to.y - from.y) * 0.55)
+            let mt = 1 - e
+            let x = mt * mt * mt * from.x + 3 * mt * mt * e * c1.x + 3 * mt * e * e * c2.x + e * e * e * to.x
+            let y = mt * mt * mt * from.y + 3 * mt * mt * e * c1.y + 3 * mt * e * e * c2.y + e * e * e * to.y
+            let scale = peak + (endScale - peak) * e
+            let spin = 4 * .pi * Totem.lift(0.5 + 0.5 * w)
+            return (CGPoint(x: x, y: y), Totem.transform(scale: scale, spin: spin, tilt: Totem.wobble(u, amount: 1 - w)))
+        }
 
-        // Vòng tròn nền co theo và mờ đi.
-        let discShrink = CABasicAnimation(keyPath: "transform.scale")
-        discShrink.fromValue = 1
-        discShrink.toValue = 0.2
-        let discFade = CABasicAnimation(keyPath: "opacity")
-        discFade.fromValue = 1
-        discFade.toValue = 0
-        let dg = CAAnimationGroup()
-        dg.animations = [discShrink, discFade]
-        dg.duration = duration * 0.7
-        dg.timingFunction = timing
-        disc.opacity = 0
-        disc.add(dg, forKey: "discOut")
-
-        UIView.animate(withDuration: duration * 0.7, delay: duration * 0.15, options: [.curveEaseOut], animations: {
+        // Nền tối mờ dần để lộ Trang chủ trong lúc logo bay lên.
+        UIView.animate(withDuration: duration * 0.4, delay: duration * tHold, options: [.curveEaseOut], animations: {
             self.backgroundColor = .clear
         }, completion: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in self?.land() }
+    }
+
+    /// Bản giảm chuyển động: logo bay thẳng về góc, không xoay.
+    private func flyAway() {
+        guard let window = window else { SplashView.abort(); return }
+        let target = cornerTarget(in: window)
+        let to = CGPoint(x: target.midX, y: target.midY)
+        let duration: CFTimeInterval = 0.01
+        logo.layer.position = to
+        logo.layer.bounds = CGRect(origin: .zero, size: target.size)
+        UIView.animate(withDuration: duration, animations: { self.backgroundColor = .clear })
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in self?.land() }
     }
 

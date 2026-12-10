@@ -458,8 +458,8 @@ final class NowPlayingViewController: UIViewController {
         infoB.alpha = 0
         view.addSubview(infoA)
         view.addSubview(infoB)
-        infoA.checkButton.addTarget(self, action: #selector(likeTapped), for: .touchUpInside)
-        infoB.checkButton.addTarget(self, action: #selector(likeTapped), for: .touchUpInside)
+        infoA.checkButton.addTarget(self, action: #selector(likeTapped(_:)), for: .touchUpInside)
+        infoB.checkButton.addTarget(self, action: #selector(likeTapped(_:)), for: .touchUpInside)
         infoB.translateButton.addTarget(self, action: #selector(translateTapped), for: .touchUpInside)
 
         // Thanh trên cùng.
@@ -1126,13 +1126,28 @@ final class NowPlayingViewController: UIViewController {
         }
     }
 
-    @objc private func likeTapped() {
+    @objc private func likeTapped(_ sender: UIButton) {
         guard let song = PlayerEngine.shared.currentSong else { return }
         Haptics.tap()
         let nowLiked = Library.shared.toggleLike(song)
         LastFM.shared.love(song, loved: nowLiked)
-        if nowLiked && !isLandscape {
-            HeartBurstView.play(in: view, at: CGPoint(x: view.bounds.midX, y: view.bounds.height * 0.36))
+        if nowLiked { playHeartTotem(from: sender) }
+    }
+
+    /// Thích bài: trái tim bay từ nút lên giữa màn hình, chạy totem rồi bay về đúng chỗ nút (xem TotemAnimation.swift).
+    private func playHeartTotem(from button: UIButton) {
+        guard !UIAccessibility.isReduceMotionEnabled, !HeartTotemView.isPlaying, button.window != nil else { return }
+        // Giấu trái tim thật trong nút trong lúc bay; nút cũng được dọn lại nếu người dùng bấm bỏ thích giữa chừng.
+        let icon = button.imageView
+        icon?.layer.removeAllAnimations()
+        icon?.alpha = 0
+        let hover = CGPoint(x: view.bounds.midX, y: view.bounds.height * (isLandscape ? 0.5 : 0.36))
+        HeartTotemView.play(in: view, from: button, hover: hover) {
+            icon?.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
+            icon?.alpha = 1
+            UIView.animate(withDuration: 0.55, delay: 0, usingSpringWithDamping: 0.42, initialSpringVelocity: 6,
+                           options: [.allowUserInteraction], animations: { icon?.transform = .identity }, completion: nil)
+            Haptics.tap()
         }
     }
 
