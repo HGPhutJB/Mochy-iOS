@@ -271,10 +271,9 @@ final class MiniPlayerView: UIView {
         let changes = {
             self.stackRef?.alpha = (on && !keepTitle) ? 0 : 1
             self.prevButton.alpha = on ? 1 : 0
-            self.backFill.alpha = on ? 1 : 0
-            self.progressTrack.alpha = on ? 0 : 1
-            // Thu nhỏ không còn thanh riêng (tiến trình chạy trên nền) nên nội dung về giữa.
-            self.contentCenters.forEach { $0.constant = on ? 0 : MiniPlayerView.barShift }
+            // Thu nhỏ cũng dùng thanh thời lượng tách riêng như bình thường (không còn tô trên nền).
+            self.backFill.alpha = 0
+            self.progressTrack.alpha = 1
             self.layoutIfNeeded()
         }
         updateProgress()
