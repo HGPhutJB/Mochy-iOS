@@ -90,7 +90,13 @@ final class TTMLParser: NSObject, XMLParserDelegate {
     private var pBegin: Double?
     private var words: [LyricWord] = []
     private var loose = ""
-    private var stack: [(skip: Bool, word: Bool)] = []
+    private var stack: [(skip: Bool, word: Bool, bg: Bool)] = []
+    private var bgWords: [LyricWord] = []
+    private var bgLoose = ""
+    private var pEnd: Double?
+    private var pAgent: String?
+    private var agentTypes: [String: String] = [:]
+    private var lineAgents: [String?] = []
     private var spanStart = 0.0
     private var spanEnd = 0.0
     private var spanText = ""
@@ -101,7 +107,18 @@ final class TTMLParser: NSObject, XMLParserDelegate {
         parser.delegate = delegate
         parser.shouldProcessNamespaces = false
         parser.parse()
-        return delegate.lines.sorted { $0.time < $1.time }
+        var lines = delegate.lines
+        // Căn phải khi nguồn có từ 2 giọng hát trở lên: giọng đầu tiên ở bên trái, giọng khác (trừ nhóm "v1000") ở bên phải.
+        let persons = delegate.lineAgents.compactMap { $0 }.filter { id in
+            let type = delegate.agentTypes[id] ?? "person"
+            return id != "v1000" && type != "group" && type != "other"
+        }
+        if let first = persons.first, Set(persons).count >= 2, delegate.lineAgents.count == lines.count {
+            for i in 0..<lines.count {
+                if let a = delegate.lineAgents[i], a != first, persons.contains(a) { lines[i].right = true }
+            }
+        }
+        return lines.sorted { $0.time < $1.time }
     }
 
     static func time(_ raw: String?) -> Double? {
@@ -127,29 +144,44 @@ final class TTMLParser: NSObject, XMLParserDelegate {
         func attr(_ key: String) -> String? {
             return attributeDict[key] ?? attributeDict.first { local($0.key) == key }?.value
         }
-        if name == "p" {
+        if name == "agent" {
+            if let id = attr("id") { agentTypes[id] = attr("type") ?? "person" }
+        } else if name == "p" {
             inP = true
             pBegin = TTMLParser.time(attr("begin"))
+            pEnd = TTMLParser.time(attr("end"))
+            pAgent = attr("agent")
             words = []
+            bgWords = []
             loose = ""
+            bgLoose = ""
             stack = []
         } else if name == "span" && inP {
             let role = attr("role") ?? ""
             let parentSkip = stack.contains { $0.skip }
-            let skip = parentSkip || role == "x-bg" || role.hasPrefix("x-translation") || role.hasPrefix("x-roman")
+            let skip = parentSkip || role.hasPrefix("x-translation") || role.hasPrefix("x-roman")
+            let inBg = stack.contains { $0.bg } || role == "x-bg"
             let hasWordAncestor = stack.contains { $0.word }
             let begin = TTMLParser.time(attr("begin"))
             let isWord = !skip && !hasWordAncestor && begin != nil
-            stack.append((skip, isWord))
+            stack.append((skip, isWord, inBg))
             if isWord {
                 spanStart = begin ?? 0
                 spanEnd = TTMLParser.time(attr("end")) ?? (spanStart + 0.3)
                 spanText = ""
-                if !loose.isEmpty, var last = words.last, loose.rangeOfCharacter(from: .whitespacesAndNewlines) != nil, !last.text.hasSuffix(" ") {
-                    last = LyricWord(text: last.text + " ", start: last.start, end: last.end)
-                    words[words.count - 1] = last
+                if inBg {
+                    if !bgLoose.isEmpty, var last = bgWords.last, bgLoose.rangeOfCharacter(from: .whitespacesAndNewlines) != nil, !last.text.hasSuffix(" ") {
+                        last = LyricWord(text: last.text + " ", start: last.start, end: last.end)
+                        bgWords[bgWords.count - 1] = last
+                    }
+                    bgLoose = ""
+                } else {
+                    if !loose.isEmpty, var last = words.last, loose.rangeOfCharacter(from: .whitespacesAndNewlines) != nil, !last.text.hasSuffix(" ") {
+                        last = LyricWord(text: last.text + " ", start: last.start, end: last.end)
+                        words[words.count - 1] = last
+                    }
+                    loose = ""
                 }
-                loose = ""
             }
         } else if name == "br" && inP && stack.isEmpty {
             loose += " "
@@ -159,13 +191,18 @@ final class TTMLParser: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, foundCharacters string: String) {
         guard inP else { return }
         if stack.contains(where: { $0.skip }) { return }
-        if stack.contains(where: { $0.word }) { spanText += string } else { loose += string }
+        if stack.contains(where: { $0.word }) { spanText += string }
+        else if stack.contains(where: { $0.bg }) { bgLoose += string }
+        else { loose += string }
     }
 
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
         let name = local(elementName)
         if name == "span" && inP, let top = stack.popLast(), top.word {
-            if !spanText.isEmpty { words.append(LyricWord(text: spanText, start: spanStart, end: max(spanEnd, spanStart + 0.05))) }
+            if !spanText.isEmpty {
+                let w = LyricWord(text: spanText, start: spanStart, end: max(spanEnd, spanStart + 0.05))
+                if top.bg { bgWords.append(w) } else { words.append(w) }
+            }
         } else if name == "p" && inP {
             inP = false
             var text: String
@@ -182,7 +219,18 @@ final class TTMLParser: NSObject, XMLParserDelegate {
             guard let t = pBegin ?? words.first?.start, !text.isEmpty else { return }
             var line = LyricLine(time: t, text: text)
             line.words = lineWords
+            if let e = pEnd, e > t { line.end = e }
+            // Lời phụ (bè): bỏ dấu ngoặc bao quanh, giữ lại thời gian từng từ.
+            var bg: [LyricWord] = []
+            for w in bgWords {
+                let clean = w.text.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
+                if !clean.trimmingCharacters(in: .whitespaces).isEmpty { bg.append(LyricWord(text: clean, start: w.start, end: w.end)) }
+            }
+            if let last = bg.last { bg[bg.count - 1] = LyricWord(text: last.text.trimmingCharacters(in: .whitespaces), start: last.start, end: last.end) }
+            let bgText = bg.map { $0.text }.joined().trimmingCharacters(in: .whitespaces)
+            if !bgText.isEmpty { line.bgWords = bg; line.bgText = bgText }
             lines.append(line)
+            lineAgents.append(pAgent)
         }
     }
 }
@@ -249,25 +297,44 @@ extension LyricsService {
         var plainLines: [String] = []
         for item in content {
             if let lead = item["Lead"] as? [String: Any], let syl = lead["Syllables"] as? [[String: Any]] {
-                var words: [LyricWord] = []
-                for s in syl {
-                    guard let t = s["Text"] as? String else { continue }
-                    let st = LyricsHTTP.number(s["StartTime"]), en = LyricsHTTP.number(s["EndTime"])
-                    let part = (s["IsPartOfWord"] as? Bool) ?? false
-                    words.append(LyricWord(text: part ? t : t + " ", start: st, end: max(en, st + 0.05)))
+                func make(_ syl: [[String: Any]], trimLast: Bool = true) -> [LyricWord] {
+                    var words: [LyricWord] = []
+                    for s in syl {
+                        guard let t = s["Text"] as? String else { continue }
+                        let st = LyricsHTTP.number(s["StartTime"]), en = LyricsHTTP.number(s["EndTime"])
+                        let part = (s["IsPartOfWord"] as? Bool) ?? false
+                        words.append(LyricWord(text: part ? t : t + " ", start: st, end: max(en, st + 0.05)))
+                    }
+                    if trimLast, let last = words.last { words[words.count - 1] = LyricWord(text: last.text.trimmingCharacters(in: .whitespaces), start: last.start, end: last.end) }
+                    return words
                 }
-                guard let first = words.first else { continue }
-                let text = words.map { $0.text }.joined().trimmingCharacters(in: .whitespaces)
+                let w = make(syl)
+                guard let first = w.first else { continue }
+                let text = w.map { $0.text }.joined().trimmingCharacters(in: .whitespaces)
                 var line = LyricLine(time: first.start, text: text)
-                var w = words
-                if let last = w.last { w[w.count - 1] = LyricWord(text: last.text.trimmingCharacters(in: .whitespaces), start: last.start, end: last.end) }
                 line.words = w
+                if lead["EndTime"] != nil { let e = LyricsHTTP.number(lead["EndTime"]); if e > first.start { line.end = e } }
+                // Chỉ đánh dấu căn phải khi nguồn có trường OppositeAligned = true.
+                line.right = (lead["OppositeAligned"] as? Bool) ?? (item["OppositeAligned"] as? Bool) ?? false
+                // Lời phụ: các mục Background nối tiếp nhau theo thời gian.
+                if let bgs = item["Background"] as? [[String: Any]] {
+                    var bw: [LyricWord] = []
+                    for b in bgs { if let bsyl = b["Syllables"] as? [[String: Any]] { bw += make(bsyl, trimLast: false) } }
+                    bw = bw.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+                    if !bw.isEmpty {
+                        if let last = bw.last { bw[bw.count - 1] = LyricWord(text: last.text.trimmingCharacters(in: .whitespaces), start: last.start, end: last.end) }
+                        line.bgWords = bw
+                        line.bgText = bw.map { $0.text }.joined().trimmingCharacters(in: .whitespaces)
+                    }
+                }
                 lines.append(line)
             } else if let text = item["Text"] as? String {
                 if type == "Static" || item["StartTime"] == nil {
                     plainLines.append(text)
                 } else {
-                    lines.append(LyricLine(time: LyricsHTTP.number(item["StartTime"]), text: text))
+                    var l = LyricLine(time: LyricsHTTP.number(item["StartTime"]), text: text)
+                    l.right = (item["OppositeAligned"] as? Bool) ?? false
+                    lines.append(l)
                 }
             }
         }
