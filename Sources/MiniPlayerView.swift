@@ -34,6 +34,10 @@ final class MiniPlayerView: UIView {
     private let backFill = UIView()
     private var isCompactMode = false
     private static let barHeight: CGFloat = 4   // dày gấp đôi bản cũ (2pt)
+    private static let barInset: CGFloat = 20   // thanh thụt vào hai bên (tách khỏi mép cong của viên thuốc)
+    private static let barGap: CGFloat = 6      // cách mép dưới của viên thuốc
+    private static let barShift: CGFloat = -3   // nội dung nhích lên để chừa chỗ cho thanh
+    private var contentCenters: [NSLayoutConstraint] = []
     private var shownVideoId: String?
     private let rim = CAGradientLayer()
     private let glassTint = UIView()
@@ -130,6 +134,15 @@ final class MiniPlayerView: UIView {
         blur.contentView.addSubview(progressTrack)
         progressTrack.addSubview(progressFill)
 
+        // Thanh thời lượng tách riêng: nằm trong viên thuốc, cách mép dưới một đoạn, hai đầu thụt vào; nội dung nhích lên một chút cho cân.
+        let shift = MiniPlayerView.barShift
+        let centers = [art.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor, constant: shift),
+                       stack.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor, constant: shift),
+                       nextButton.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor, constant: shift),
+                       playButton.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor, constant: shift),
+                       prevButton.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor, constant: shift)]
+        contentCenters = centers
+        NSLayoutConstraint.activate(centers)
         stackToPlay = stack.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -6)
         stackToPrev = stack.trailingAnchor.constraint(equalTo: prevButton.leadingAnchor, constant: -4)
         NSLayoutConstraint.activate([
@@ -138,27 +151,22 @@ final class MiniPlayerView: UIView {
             blur.topAnchor.constraint(equalTo: topAnchor),
             blur.bottomAnchor.constraint(equalTo: bottomAnchor),
             art.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 11),
-            art.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),
             art.widthAnchor.constraint(equalToConstant: 40),
             art.heightAnchor.constraint(equalToConstant: 40),
             stack.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 10),
             stackToPlay,
-            stack.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),
             nextButton.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -10),
-            nextButton.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),
             nextButton.widthAnchor.constraint(equalToConstant: 44),
             nextButton.heightAnchor.constraint(equalToConstant: 44),
             playButton.trailingAnchor.constraint(equalTo: nextButton.leadingAnchor, constant: -2),
-            playButton.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),
             prevButton.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -2),
-            prevButton.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),
             prevButton.widthAnchor.constraint(equalToConstant: 44),
             prevButton.heightAnchor.constraint(equalToConstant: 44),
             playButton.widthAnchor.constraint(equalToConstant: 44),
             playButton.heightAnchor.constraint(equalToConstant: 44),
-            progressTrack.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 16),
-            progressTrack.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -16),
-            progressTrack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor),
+            progressTrack.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: MiniPlayerView.barInset),
+            progressTrack.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -MiniPlayerView.barInset),
+            progressTrack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor, constant: -MiniPlayerView.barGap),
             progressTrack.heightAnchor.constraint(equalToConstant: MiniPlayerView.barHeight)
         ])
 
@@ -265,6 +273,9 @@ final class MiniPlayerView: UIView {
             self.prevButton.alpha = on ? 1 : 0
             self.backFill.alpha = on ? 1 : 0
             self.progressTrack.alpha = on ? 0 : 1
+            // Thu nhỏ không còn thanh riêng (tiến trình chạy trên nền) nên nội dung về giữa.
+            self.contentCenters.forEach { $0.constant = on ? 0 : MiniPlayerView.barShift }
+            self.layoutIfNeeded()
         }
         updateProgress()
         prevButton.isUserInteractionEnabled = on
