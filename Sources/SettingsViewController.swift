@@ -212,12 +212,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.selectionStyle = .none
 
         case .uiStyle:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
-            let control = M3Segmented(items: [L("Gốc"), "Material 3"], selected: UIStyle.material ? 1 : 0)
-            control.addTarget(self, action: #selector(uiStyleChanged(_:)), for: .valueChanged)
-            cell.accessoryView = control
+            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Kiểu giao diện")
-            cell.selectionStyle = .none
+            cell.detailTextLabel?.text = UIStyle.skin.title
+            cell.accessoryType = .disclosureIndicator
 
         case .quality:
             cell = M3Cell(style: .default, reuseIdentifier: nil)
@@ -498,6 +496,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             navigationController?.pushViewController(MochyAccountViewController(), animated: true)
         case .reverb:
             ReverbPanelViewController.present(from: self)
+        case .uiStyle:
+            navigationController?.pushViewController(SkinStudioViewController(), animated: true)
         case .appIcon:
             navigationController?.pushViewController(AppIconViewController(), animated: true)
         case .translateLang:

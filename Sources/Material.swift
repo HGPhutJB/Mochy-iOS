@@ -12,12 +12,101 @@ import ObjectiveC
 // Material 3 (Expressive) cho Mochy Remake: chuyển từ ClaudeMini — chỉ phần giao diện và chuyển động.
 // Bật/tắt bằng Cài đặt ▸ Giao diện ▸ Kiểu giao diện; ở kiểu Gốc mọi thứ dưới đây không có tác dụng.
 
+/// Kiểu giao diện: Gốc (iOS của Mochy Remake), Material 3, hoặc Android (sao chép Mochy Music Android).
+enum Skin: Int {
+    case original = 0, material = 1, android = 2
+
+    var title: String {
+        switch self {
+        case .original: return L("Gốc")
+        case .material: return "Material 3"
+        case .android: return "Mochy Android"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .original: return L("Giao diện iOS kính mờ của Mochy Remake.")
+        case .material: return L("Material 3 Expressive: thẻ bo tròn, chuyển động lò xo.")
+        case .android: return L("Sao chép Mochy Music Android: nền đen/trắng thuần, thẻ xám phẳng.")
+        }
+    }
+}
+
+/// Các màn hình có thể chọn kiểu riêng (mặc định theo kiểu chung).
+enum SkinScreen: String, CaseIterable {
+    case home, library, search, books, settings, player
+
+    var title: String {
+        switch self {
+        case .home: return L("Trang chủ")
+        case .library: return L("Thư viện")
+        case .search: return L("Tìm kiếm")
+        case .books: return L("Sách")
+        case .settings: return L("Cài đặt")
+        case .player: return L("Trình phát")
+        }
+    }
+}
+
 enum UIStyle {
     static let changed = Notification.Name("MochyUIStyleChanged")
 
+    /// Kiểu chung của cả app (đọc được cả khoá cũ "ui.material" từ các bản trước).
+    static var skin: Skin {
+        get {
+            if let raw = UserDefaults.standard.object(forKey: "ui.skin") as? Int, let s = Skin(rawValue: raw) { return s }
+            return UserDefaults.standard.bool(forKey: "ui.material") ? .material : .original
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "ui.skin")
+            UserDefaults.standard.set(newValue == .material, forKey: "ui.material")
+        }
+    }
+
     static var material: Bool {
-        get { return UserDefaults.standard.bool(forKey: "ui.material") }
-        set { UserDefaults.standard.set(newValue, forKey: "ui.material") }
+        get { return skin == .material }
+        set { skin = newValue ? .material : .original }
+    }
+
+    static var android: Bool { return skin == .android }
+
+    /// Kiểu riêng cho từng màn hình (nil = theo kiểu chung). Các đợt sau sẽ áp dụng dần cho từng màn.
+    static func override(for screen: SkinScreen) -> Skin? {
+        guard let raw = UserDefaults.standard.object(forKey: "ui.skin." + screen.rawValue) as? Int else { return nil }
+        return Skin(rawValue: raw)
+    }
+
+    static func setOverride(_ skin: Skin?, for screen: SkinScreen) {
+        let key = "ui.skin." + screen.rawValue
+        if let skin = skin { UserDefaults.standard.set(skin.rawValue, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
+    static func skin(for screen: SkinScreen) -> Skin { return override(for: screen) ?? skin }
+
+    /// Hệ số bo góc (0,5 – 1,6), mặc định 1.
+    static var cornerScale: CGFloat {
+        get {
+            guard let v = UserDefaults.standard.object(forKey: "ui.corner") as? Double else { return 1 }
+            return CGFloat(min(1.6, max(0.5, v)))
+        }
+        set { UserDefaults.standard.set(Double(min(1.6, max(0.5, newValue))), forKey: "ui.corner") }
+    }
+
+    /// Độ đậm của nền thẻ/kính (0,4 – 1), mặc định 1.
+    static var surfaceOpacity: CGFloat {
+        get {
+            guard let v = UserDefaults.standard.object(forKey: "ui.surface") as? Double else { return 1 }
+            return CGFloat(min(1, max(0.4, v)))
+        }
+        set { UserDefaults.standard.set(Double(min(1, max(0.4, newValue))), forKey: "ui.surface") }
+    }
+
+    static func radius(_ base: CGFloat) -> CGFloat { return base * cornerScale }
+
+    static func resetTweaks() {
+        for key in ["ui.corner", "ui.surface"] { UserDefaults.standard.removeObject(forKey: key) }
+        for screen in SkinScreen.allCases { setOverride(nil, for: screen) }
     }
 }
 

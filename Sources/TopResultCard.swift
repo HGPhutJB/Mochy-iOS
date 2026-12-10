@@ -25,7 +25,7 @@ final class TopResultCard: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.cornerRadius = 16
+        layer.cornerRadius = UIStyle.radius(16)
         clipsToBounds = true
         backgroundColor = Theme.placeholder
         bg.contentMode = .scaleAspectFill

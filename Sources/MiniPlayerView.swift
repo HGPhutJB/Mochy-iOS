@@ -56,7 +56,7 @@ final class MiniPlayerView: UIView {
         }
         blur.translatesAutoresizingMaskIntoConstraints = false
         blur.clipsToBounds = true
-        blur.layer.cornerRadius = Mat.active ? 24 : 20
+        blur.layer.cornerRadius = UIStyle.radius(Mat.active ? 24 : 20)
         addSubview(blur)
         if Mat.active {
             blur.effect = nil
@@ -204,7 +204,7 @@ final class MiniPlayerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let radius: CGFloat = Mat.active ? 24 : bounds.height / 2
+        let radius: CGFloat = min(bounds.height / 2, UIStyle.radius(Mat.active ? 24 : bounds.height / 2))
         blur.layer.cornerRadius = radius
         for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = radius }
         if !Mat.active { for b in [preBlur, preBlur2, blur] { b.stripTint() } }

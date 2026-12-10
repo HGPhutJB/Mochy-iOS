@@ -100,9 +100,19 @@ enum Theme {
     }
 
     static var background: UIColor { return pick(UIColor(white: 0.0, alpha: 1), UIColor.white) }
-    static var groupedBackground: UIColor { return pick(UIColor(white: 0.0, alpha: 1), UIColor(white: 0.95, alpha: 1)) }
-    static var cellBackground: UIColor { return pick(UIColor(white: 0.11, alpha: 1), UIColor.white) }
-    static var card: UIColor { return pick(UIColor(white: 0.11, alpha: 1), UIColor(white: 0.95, alpha: 1)) }
+    // Kiểu Android (Mochy Music): nền đen/trắng thuần, thẻ xám phẳng 0x1A1A1A / 0xF0F0F0 (surfaceVariant của bản Android).
+    static var groupedBackground: UIColor {
+        if UIStyle.android { return pick(UIColor(white: 0.0, alpha: 1), UIColor.white) }
+        return pick(UIColor(white: 0.0, alpha: 1), UIColor(white: 0.95, alpha: 1))
+    }
+    static var cellBackground: UIColor {
+        let base = UIStyle.android ? pick(UIColor(white: 0.102, alpha: 1), UIColor(white: 0.941, alpha: 1)) : pick(UIColor(white: 0.11, alpha: 1), UIColor.white)
+        return UIStyle.surfaceOpacity < 1 ? base.withAlphaComponent(UIStyle.surfaceOpacity) : base
+    }
+    static var card: UIColor {
+        let base = UIStyle.android ? pick(UIColor(white: 0.102, alpha: 1), UIColor(white: 0.941, alpha: 1)) : pick(UIColor(white: 0.11, alpha: 1), UIColor(white: 0.95, alpha: 1))
+        return UIStyle.surfaceOpacity < 1 ? base.withAlphaComponent(UIStyle.surfaceOpacity) : base
+    }
     static var primaryText: UIColor { return pick(UIColor.white, UIColor.black) }
     static var secondaryText: UIColor { return pick(UIColor(white: 0.62, alpha: 1), UIColor(white: 0.45, alpha: 1)) }
     static var separator: UIColor { return pick(UIColor(white: 1.0, alpha: 0.14), UIColor(white: 0.0, alpha: 0.12)) }
