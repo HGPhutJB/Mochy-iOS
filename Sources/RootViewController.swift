@@ -75,7 +75,8 @@ final class RootViewController: UIViewController {
         view.backgroundColor = Theme.background
 
         let roots: [UIViewController] = [HomeViewController(), LibraryViewController(), BooksViewController(),
-                                         SettingsViewController(), SearchViewController()]
+                                         UIStyle.android ? AndroidSettingsHubViewController() : SettingsViewController(),
+                                         SearchViewController()]
         controllers = roots.map { vc in
             let nav = GlassNavigationController(rootViewController: vc)
             Theme.style(navigationBar: nav.navigationBar)

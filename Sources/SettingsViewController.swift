@@ -63,6 +63,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     /// true khi mở từ màn khóa vào app: chỉ hiện mục cập nhật phần mềm.
     var updateOnly = false
+    /// Màn Cài đặt kiểu Mochy gốc mở từng nhóm: chỉ hiện các mục có tiêu đề trong danh sách này.
+    var onlySectionTitles: [String]?
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private var sections: [Section] = []
     private var documentController: UIDocumentInteractionController?
@@ -72,7 +74,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
-        title = L("Cài đặt")
+        if onlySectionTitles == nil || title == nil { title = L("Cài đặt") }
         navigationItem.largeTitleDisplayMode = .never
         view.backgroundColor = .clear
         if updateOnly {
@@ -154,6 +156,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 .credits
             ])
         ]
+        if let only = onlySectionTitles { sections = sections.filter { $0.title.map(only.contains) ?? false } }
         if updateOnly {
             // Mở từ màn khóa vào app: chỉ có mục cập nhật (chọn kênh Ổn định/Nhà phát triển, kiểm tra bản mới) và giới thiệu/credit.
             sections = sections.filter { $0.title == L("Cập nhật phần mềm") || $0.title == L("Giới thiệu") }
