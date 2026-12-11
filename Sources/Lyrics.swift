@@ -527,7 +527,7 @@ final class WordView: UIView {
         let p = CGFloat(min(1, max(0, (time - start) / dur)))
         let rise = CGFloat(min(1, max(0, (time - (start - 0.05)) / 0.32)))
         var lift = 1 - pow(1 - rise, 3)
-        if time > end {
+        if time > end && !UIStyle.android {   // Android (Mochy gốc): từ đã hát giữ nguyên chỗ, không hạ xuống
             let f = CGFloat(min(1, (time - end) / 0.7))
             lift *= 1 - f * f * (3 - 2 * f)
         }
@@ -545,7 +545,7 @@ final class WordView: UIView {
         if UIStyle.android {
             // Bản Android (MochyLyrics.kt): không nổi/phóng to, chỉ tô dần và phát sáng theo tiến độ từ (alpha 0,6 × tiến độ).
             glow.alpha = glowReady ? 0.6 * p : 0
-            transform = .identity
+            transform = CGAffineTransform(translationX: 0, y: -3 * lift)   // nhích nhẹ lên khi tới lượt rồi giữ nguyên
             return
         }
         glow.alpha = glowReady ? 0.9 * lift : 0
@@ -1017,7 +1017,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         var lo = 0, hi = lines.count - 1, idx = -1
         while lo <= hi {
             let mid = (lo + hi) / 2
-            if lines[mid].time <= time + 0.35 { idx = mid; lo = mid + 1 } else { hi = mid - 1 }
+            if lines[mid].time <= time + (UIStyle.android ? 0.55 : 0.35) { idx = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
         if idx != current {
             changeCurrent(to: idx, time: time)
@@ -1195,11 +1195,11 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         }
         let distance = current < 0 ? cell.row + 1 : abs(cell.row - current)
         // Kiểu Android: mờ 2 mức (gần 5, xa 12) và độ sáng theo trạng thái: sắp hát 0,5 · còn lại phía trước 0,38 · đã hát 0,24.
-        let bucket = UIStyle.android ? min(max(distance, 1), 2) : min(max(distance, 1), 4)
+        let bucket = UIStyle.android ? min(max(distance, 1), 3) : min(max(distance, 1), 4)
         let base: [CGFloat] = [0, 0.72, 0.6, 0.5, 0.42]
         var alpha = immersive ? base[bucket] * 0.85 : base[bucket]
         if UIStyle.android {
-            let resting: CGFloat = (current >= 0 && cell.row < current) ? 0.24 : (cell.row == current + 1 ? 0.5 : 0.38)
+            let resting: CGFloat = (current >= 0 && cell.row < current) ? 0.26 : (cell.row == current + 1 ? 0.66 : (cell.row == current + 2 ? 0.5 : 0.38))
             alpha = immersive ? resting * 0.85 : resting
         }
         let sub = cell.translation.isEmpty ? nil : blurred(row: cell.row, bucket: bucket, text: cell.translation, keep: cell.subBlur.image, translation: true)
@@ -1215,7 +1215,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             let target = current + step
             for r in low...high where r != target {
                 let text = lines[r].text.isEmpty ? "♪" : lines[r].text
-                let bucket = min(max(abs(r - target), 1), UIStyle.android ? 2 : 4)
+                let bucket = min(max(abs(r - target), 1), UIStyle.android ? 3 : 4)
                 _ = blurred(row: r, bucket: bucket, text: text, keep: nil, prewarm: true)
                 if r < translations.count, !translations[r].isEmpty {
                     _ = blurred(row: r, bucket: bucket, text: translations[r], keep: nil, prewarm: true, translation: true)
@@ -1241,7 +1241,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         let height = LyricCell.measure(text, width: width, font: font)
         let pad = LyricCell.blurPad
         let size = CGSize(width: width + pad * 2, height: height + pad * 2)
-        let points: [CGFloat] = UIStyle.android ? [0, 5, 12, 12, 12] : [0, 2.6, 4, 5.4, 6.8]
+        let points: [CGFloat] = UIStyle.android ? [0, 1.8, 4.5, 8, 8] : [0, 2.6, 4, 5.4, 6.8]
         let radius = points[bucket] * (immersive ? 1.5 : 1.0) * (translation ? 0.75 : 1.0)
         func drawFlat(scale: CGFloat) -> UIImage {
             let format = UIGraphicsImageRendererFormat()
