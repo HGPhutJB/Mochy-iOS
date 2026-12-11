@@ -82,7 +82,6 @@ enum Totem {
 final class HeartTotemView: UIView {
     private static let red = UIColor(red: 1, green: 0.1, blue: 0.27, alpha: 1)
     private static let duration: CFTimeInterval = 1.5
-    private let heart = CAShapeLayer()
     /// Đang có một trái tim bay: bấm thích lại trong lúc đó thì không chồng thêm hiệu ứng.
     private(set) static var isPlaying = false
 
@@ -111,32 +110,113 @@ final class HeartTotemView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
+    // MARK: - Ảnh tim (nét + mờ) và đường cong độ mờ
+
+    private static let imageBase: CGFloat = 100
+    private static let blurPad: CGFloat = 26
+
+    /// Ảnh trái tim đã vẽ sẵn: `white` (tim trắng) hoặc đỏ viền trắng; `blur` > 0 thì làm mờ (Gaussian) kèm vầng sáng.
+    private static func heartImage(white: Bool, blur: CGFloat) -> UIImage {
+        let pad = blur > 0 ? blurPad : 0
+        let size = CGSize(width: imageBase + pad * 2, height: imageBase + pad * 2)
+        let scale = UIScreen.main.scale
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        let flat = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let box = CGRect(x: pad, y: pad, width: imageBase, height: imageBase)
+            let path = HeartShape.path(in: box)
+            (white ? UIColor.white : red).setFill()
+            path.fill()
+            if !white {
+                UIColor.white.setStroke()
+                path.lineWidth = 3
+                path.lineJoinStyle = .round
+                path.stroke()
+            }
+        }
+        guard blur > 0, let input = CIImage(image: flat), let filter = CIFilter(name: "CIGaussianBlur") else { return flat }
+        filter.setValue(input, forKey: kCIInputImageKey)
+        filter.setValue(Double(blur * scale), forKey: kCIInputRadiusKey)
+        let context = CIContext(options: nil)
+        guard let output = filter.outputImage, let cg = context.createCGImage(output, from: input.extent) else { return flat }
+        return UIImage(cgImage: cg, scale: scale, orientation: .up)
+    }
+
+    /// Độ mờ 0…1 theo tiến độ: mờ khi tim đang bay (đầu và cuối, lúc nhỏ và đang chuyển động), nét khi dừng ở giữa.
+    private static func flightBlur(_ u: CGFloat) -> CGFloat {
+        let l = Totem.lift(u)
+        return 1 - Totem.smooth(min(1, l / 0.55))
+    }
+
+    /// Gán hoạt ảnh độ mờ/đục lấy mẫu 60 lần/giây (cùng nhịp với Totem.run) cho `layer`.
+    private static func animateOpacity(_ layer: CALayer, duration: CFTimeInterval, value: (CGFloat) -> CGFloat) {
+        let n = max(2, Int(duration * 60))
+        var values: [NSNumber] = []
+        values.reserveCapacity(n + 1)
+        for i in 0...n { values.append(NSNumber(value: Float(min(1, max(0, value(CGFloat(i) / CGFloat(n))))))) }
+        layer.opacity = values.last?.floatValue ?? 0
+        let a = CAKeyframeAnimation(keyPath: "opacity")
+        a.values = values
+        a.calculationMode = .linear
+        a.duration = duration
+        layer.add(a, forKey: "blurMix")
+    }
+
+    /// Thích: tim TRẮNG bay ra (mờ khi chuyển động, nét dần), đập một nhịp ở giữa, rồi vừa mờ lại vừa chuyển sang ĐỎ (đã thích), sau đó bay về nút.
     private func run(start: CGPoint, hover: CGPoint, host: UIView, onLand: @escaping () -> Void) {
-        let base: CGFloat = 100
-        heart.bounds = CGRect(x: 0, y: 0, width: base, height: base)
-        heart.path = HeartShape.path(in: heart.bounds).cgPath
-        heart.fillColor = HeartTotemView.red.cgColor
-        heart.strokeColor = UIColor.white.cgColor
-        heart.lineWidth = 3
-        heart.lineJoin = .round
-        heart.shadowColor = HeartTotemView.red.cgColor
-        heart.shadowOpacity = 0.55
-        heart.shadowRadius = 18
-        heart.shadowOffset = .zero
-        layer.addSublayer(heart)
+        let base = HeartTotemView.imageBase
+        let pad = HeartTotemView.blurPad
+        let box = CGRect(x: 0, y: 0, width: base, height: base)
+        let container = CALayer()
+        container.bounds = box
+        layer.addSublayer(container)
+        let scaleFactor = UIScreen.main.scale
+        func make(white: Bool, blur: CGFloat) -> CALayer {
+            let l = CALayer()
+            let extra = blur > 0 ? pad : 0
+            l.bounds = CGRect(x: 0, y: 0, width: base + extra * 2, height: base + extra * 2)
+            l.position = CGPoint(x: base / 2, y: base / 2)
+            l.contents = HeartTotemView.heartImage(white: white, blur: blur).cgImage
+            l.contentsScale = scaleFactor
+            container.addSublayer(l)
+            return l
+        }
+        let whiteSharp = make(white: true, blur: 0)
+        let whiteBlur = make(white: true, blur: 9)
+        let redSharp = make(white: false, blur: 0)
+        let redBlur = make(white: false, blur: 9)
 
         let s0: CGFloat = 22 / base                                   // bằng cỡ trái tim trong nút
         let peak: CGFloat = max(110, min(150, host.bounds.width * 0.34)) / base
         let dur = HeartTotemView.duration
+        let beatStart: CGFloat = 0.44, beatLen: CGFloat = 0.13       // một nhịp đập ở cao nguyên giữa
+        let colorStart: CGFloat = 0.57, colorLen: CGFloat = 0.2      // chuyển trắng → đỏ kèm mờ
+
+        // Độ đỏ r(u) và độ mờ b(u) (mờ khi bay, và mờ thêm giữa lúc đổi màu rồi nét lại).
+        func red(_ u: CGFloat) -> CGFloat { return Totem.smooth(min(1, max(0, (u - colorStart) / colorLen))) }
+        func blur(_ u: CGFloat) -> CGFloat {
+            let t = min(1, max(0, (u - colorStart) / colorLen))
+            return max(HeartTotemView.flightBlur(u), 0.9 * sin(.pi * t))
+        }
+        let d = dur
+        HeartTotemView.animateOpacity(whiteSharp, duration: d) { (1 - red($0)) * (1 - blur($0)) }
+        HeartTotemView.animateOpacity(whiteBlur, duration: d) { (1 - red($0)) * blur($0) }
+        HeartTotemView.animateOpacity(redSharp, duration: d) { red($0) * (1 - blur($0)) }
+        HeartTotemView.animateOpacity(redBlur, duration: d) { red($0) * blur($0) }
+
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             self?.removeFromSuperview()
             HeartTotemView.isPlaying = false
             onLand()
         }
-        Totem.run(on: heart, duration: dur, key: "totem") { u in
+        Totem.run(on: container, duration: dur, key: "totem") { u in
             let lift = Totem.lift(u)
-            let scale = s0 + (peak - s0) * lift
+            // Nhịp đập: phóng to rồi về lại trong beatLen.
+            let b = min(1, max(0, (u - beatStart) / beatLen))
+            let beat = 1 + 0.2 * sin(.pi * b)
+            let scale = (s0 + (peak - s0) * lift) * beat
             let pos = CGPoint(x: start.x + (hover.x - start.x) * lift, y: start.y + (hover.y - start.y) * lift)
             return (pos, Totem.transform(scale: scale, spin: 4 * .pi * lift, tilt: Totem.wobble(u, amount: lift)))
         }
@@ -150,6 +230,13 @@ final class HeartTotemView: UIView {
         let container = CALayer()
         container.bounds = box
         layer.addSublayer(container)
+        // Bản mờ của trái tim đỏ: hiện khi tim đang bay (trước lúc nứt), cùng chuyển động với bản nét.
+        let twin = CALayer()
+        let twinSize = base + HeartTotemView.blurPad * 2
+        twin.bounds = CGRect(x: 0, y: 0, width: twinSize, height: twinSize)
+        twin.contents = HeartTotemView.heartImage(white: false, blur: 9).cgImage
+        twin.contentsScale = UIScreen.main.scale
+        layer.addSublayer(twin)
 
         // Đường nứt chạy từ trên xuống dưới qua giữa trái tim (các điểm theo tỉ lệ 0…1 của khung tim).
         let crack: [CGPoint] = [CGPoint(x: 0.52, y: 0.08), CGPoint(x: 0.44, y: 0.3), CGPoint(x: 0.57, y: 0.46),
@@ -215,12 +302,18 @@ final class HeartTotemView: UIView {
             HeartTotemView.isPlaying = false
             onLand()
         }
-        Totem.run(on: container, duration: dur, key: "totem") { u in
+        let flight: (CGFloat) -> (CGPoint, CATransform3D) = { u in
             let lift = Totem.lift(u)
             let scale = s0 + (peak - s0) * lift
             let pos = CGPoint(x: start.x + (hover.x - start.x) * lift, y: start.y + (hover.y - start.y) * lift)
             return (pos, Totem.transform(scale: scale, spin: 4 * .pi * lift, tilt: Totem.wobble(u, amount: lift)))
         }
+        Totem.run(on: container, duration: dur, key: "totem", frame: flight)
+        Totem.run(on: twin, duration: dur, key: "totem", frame: flight)
+        let crackAt = CGFloat(tCrack / dur)
+        let mix: (CGFloat) -> CGFloat = { u in u >= crackAt ? 0 : HeartTotemView.flightBlur(u) }
+        HeartTotemView.animateOpacity(twin, duration: dur) { mix($0) }
+        HeartTotemView.animateOpacity(container, duration: dur) { 1 - mix($0) }
 
         // Vết nứt vẽ dần từ trên xuống.
         let draw = CABasicAnimation(keyPath: "strokeEnd")
