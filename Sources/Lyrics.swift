@@ -552,15 +552,20 @@ final class WordView: UIView {
 final class LyricCell: UITableViewCell {
     /// Xoay ngang: chữ nhỏ lại, các dòng gần bằng nhau (giống Apple Music).
     static var landscape = false
-    static var font: UIFont { return RoundedFont.font(landscape ? 23 : 30, index: AppSettings.lyricWeight) }
-    static var inactiveScale: CGFloat { return landscape ? 0.94 : 0.78 }
+    static var font: UIFont {
+        // Kiểu Android: Inter SemiBold 32 (LyricsFontSize của bản Android).
+        if UIStyle.android { return AppFont.font(landscape ? 24 : 32, .semibold) }
+        return RoundedFont.font(landscape ? 23 : 30, index: AppSettings.lyricWeight)
+    }
+    static var inactiveScale: CGFloat { return UIStyle.android ? 0.9 : (landscape ? 0.94 : 0.78) }
     static var sideInset: CGFloat { return landscape ? 20 : 26 }
-    static let vPad: CGFloat = 17   // khoảng cách giữa hai câu = 2 × vPad (kiểu Apple Music: thoáng, rõ từng câu)
+    static var vPad: CGFloat { return UIStyle.android ? 16 : 17 }   // khoảng cách giữa hai câu = 2 × vPad (kiểu Apple Music: thoáng, rõ từng câu)
     static let blurPad: CGFloat = 44   // đủ rộng để vầng mờ lan hết, không bị cắt
 
     static func attributes(font: UIFont, color: UIColor) -> [NSAttributedString.Key: Any] {
         let p = NSMutableParagraphStyle()
         p.lineSpacing = 5
+        if UIStyle.android && font.pointSize >= 24 { p.lineSpacing = 0; p.minimumLineHeight = font.pointSize * 1.25; p.maximumLineHeight = font.pointSize * 1.25 }
         return [.font: font, .foregroundColor: color, .paragraphStyle: p]
     }
 
@@ -1176,9 +1181,14 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             return
         }
         let distance = current < 0 ? cell.row + 1 : abs(cell.row - current)
-        let bucket = min(max(distance, 1), 4)
+        // Kiểu Android: mờ 2 mức (gần 5, xa 12) và độ sáng theo trạng thái: sắp hát 0,5 · còn lại phía trước 0,38 · đã hát 0,24.
+        let bucket = UIStyle.android ? min(max(distance, 1), 2) : min(max(distance, 1), 4)
         let base: [CGFloat] = [0, 0.72, 0.6, 0.5, 0.42]
-        let alpha = immersive ? base[bucket] * 0.85 : base[bucket]
+        var alpha = immersive ? base[bucket] * 0.85 : base[bucket]
+        if UIStyle.android {
+            let resting: CGFloat = (current >= 0 && cell.row < current) ? 0.24 : (cell.row == current + 1 ? 0.5 : 0.38)
+            alpha = immersive ? resting * 0.85 : resting
+        }
         let sub = cell.translation.isEmpty ? nil : blurred(row: cell.row, bucket: bucket, text: cell.translation, keep: cell.subBlur.image, translation: true)
         cell.showDim(image: blurred(row: cell.row, bucket: bucket, text: cell.label.text ?? "", keep: cell.blurView.image), alpha: alpha, subImage: sub)
     }
@@ -1192,7 +1202,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             let target = current + step
             for r in low...high where r != target {
                 let text = lines[r].text.isEmpty ? "♪" : lines[r].text
-                let bucket = min(max(abs(r - target), 1), 4)
+                let bucket = min(max(abs(r - target), 1), UIStyle.android ? 2 : 4)
                 _ = blurred(row: r, bucket: bucket, text: text, keep: nil, prewarm: true)
                 if r < translations.count, !translations[r].isEmpty {
                     _ = blurred(row: r, bucket: bucket, text: translations[r], keep: nil, prewarm: true, translation: true)
@@ -1218,7 +1228,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         let height = LyricCell.measure(text, width: width, font: font)
         let pad = LyricCell.blurPad
         let size = CGSize(width: width + pad * 2, height: height + pad * 2)
-        let points: [CGFloat] = [0, 2.6, 4, 5.4, 6.8]
+        let points: [CGFloat] = UIStyle.android ? [0, 5, 12, 12, 12] : [0, 2.6, 4, 5.4, 6.8]
         let radius = points[bucket] * (immersive ? 1.5 : 1.0) * (translation ? 0.75 : 1.0)
         func drawFlat(scale: CGFloat) -> UIImage {
             let format = UIGraphicsImageRendererFormat()
