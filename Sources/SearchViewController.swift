@@ -39,6 +39,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var booksScope: Bool { return scope.selectedSegmentIndex == 1 }
     private var books: [OnlineBook] = []
     private var bookToken = 0
+    /// Kiểu Android: lưới "Tâm trạng & thể loại" nằm dưới danh sách tìm gần đây.
+    private var showsMoodGrid: Bool { return UIStyle.android && mode == .recents && scope.selectedSegmentIndex == 0 && !MoodGenres.sections.isEmpty }
 
     @objc private func accentRefresh() {
         scope.tintColor = Theme.accent
@@ -77,6 +79,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         tableView.delegate = self
         tableView.register(SongCell.self, forCellReuseIdentifier: SongCell.reuseId)
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "recent")
+        tableView.register(MoodGridCell.self, forCellReuseIdentifier: MoodGridCell.reuseId)
+        if UIStyle.android { MoodGenres.load { [weak self] in self?.tableView.reloadData() } }
         tableView.register(AccountResultCell.self, forCellReuseIdentifier: AccountResultCell.reuseId)
         tableView.separatorColor = Theme.separator
         tableView.keyboardDismissMode = .onDrag
@@ -492,11 +496,12 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         case .accounts: return users.count
         case .books: return books.count
         case .suggestions: return suggestions.count
-        case .recents: return AppSettings.recentSearches.count
+        case .recents: return AppSettings.recentSearches.count + (showsMoodGrid ? 1 : 0)
         }
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        if showsMoodGrid && indexPath.row == AppSettings.recentSearches.count { return MoodGridCell.height(for: MoodGenres.sections) }
         return mode == .results ? 66 : (mode == .accounts ? 60 : (mode == .books ? 68 : 48))
     }
 
@@ -539,6 +544,16 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             cell.imageView?.image = Icons.search(18)
             cell.imageView?.tintColor = Theme.secondaryText
             return cell
+        }
+        if showsMoodGrid && indexPath.row == AppSettings.recentSearches.count {
+            let grid = tableView.dequeueReusableCell(withIdentifier: MoodGridCell.reuseId, for: indexPath) as! MoodGridCell
+            grid.configure(sections: MoodGenres.sections)
+            grid.onSelect = { [weak self] name in
+                guard let self = self else { return }
+                self.searchBar.text = name
+                self.runSearch(name)
+            }
+            return grid
         }
         if mode == .recents {
             let cell = tableView.dequeueReusableCell(withIdentifier: "recent", for: indexPath)
@@ -608,6 +623,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        if showsMoodGrid && indexPath.row == AppSettings.recentSearches.count { return }
         if mode == .books {
             searchBar.resignFirstResponder()
             BookDownloader.present(books[indexPath.row], from: self)
