@@ -295,3 +295,65 @@ final class LibraryCardGridCell: UITableViewCell {
         }
     }
 }
+
+// MARK: - Giữ nút trước/sau để đổi tốc độ (HoldSpeed của bản Android)
+
+/// Giữ nút "bài trước" thì phát 0,5×, giữ nút "bài sau" thì phát 2×; nhả tay là về tốc độ cũ. Huy hiệu "0,5×"/"2×" bật lên phía trên nút.
+final class HoldSpeedGesture: NSObject {
+    private let factor: Float
+    private let badge = UILabel()
+    private weak var button: UIView?
+    private static var key: UInt8 = 0
+
+    static func attach(to view: UIView, factor: Float, text: String) {
+        let g = HoldSpeedGesture(view: view, factor: factor, text: text)
+        objc_setAssociatedObject(view, &HoldSpeedGesture.key, g, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    private init(view: UIView, factor: Float, text: String) {
+        self.factor = factor
+        self.button = view
+        super.init()
+        badge.text = text
+        badge.font = AppFont.font(13, .bold)
+        badge.textColor = .black
+        badge.textAlignment = .center
+        badge.backgroundColor = .white
+        badge.clipsToBounds = true
+        badge.alpha = 0
+        badge.isUserInteractionEnabled = false
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(handle(_:)))
+        press.minimumPressDuration = 0.4
+        view.addGestureRecognizer(press)
+    }
+
+    @objc private func handle(_ g: UILongPressGestureRecognizer) {
+        guard let button = button else { return }
+        switch g.state {
+        case .began:
+            PlayerEngine.shared.setHoldRate(factor)
+            Haptics.tap()
+            if let host = button.superview {
+                badge.sizeToFit()
+                let w = max(badge.bounds.width + 20, 40), h: CGFloat = 24
+                badge.frame = CGRect(x: button.frame.midX - w / 2, y: button.frame.minY - h + 4, width: w, height: h)
+                badge.layer.cornerRadius = h / 2
+                if badge.superview !== host { host.addSubview(badge) }
+                host.bringSubviewToFront(badge)
+            }
+            badge.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0, options: [.beginFromCurrentState], animations: {
+                self.badge.alpha = 1
+                self.badge.transform = CGAffineTransform(translationX: 0, y: -10)
+            }, completion: nil)
+        case .ended, .cancelled, .failed:
+            PlayerEngine.shared.setHoldRate(nil)
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState], animations: {
+                self.badge.alpha = 0
+                self.badge.transform = .identity
+            }, completion: nil)
+        default:
+            break
+        }
+    }
+}

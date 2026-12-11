@@ -224,6 +224,17 @@ final class PlayerEngine: NSObject {
         if isPlaying { pause() } else { resume() }
     }
 
+    /// Giữ nút bài trước/sau: đổi tốc độ phát tạm thời (nil = trả về 1×). Chỉ tác động khi đang phát, không làm bài đang dừng tự chạy.
+    func setHoldRate(_ factor: Float?) {
+        guard let player = player else { return }
+        if let factor = factor {
+            guard isPlaying, !isLoading else { return }
+            player.rate = factor
+        } else if isPlaying, player.rate != 0, player.rate != 1 {
+            player.rate = 1
+        }
+    }
+
     func resume() {
         guard let player = player, !isLoading else { return }
         activateSession()

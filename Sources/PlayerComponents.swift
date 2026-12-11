@@ -360,6 +360,8 @@ final class ProgressBar: UIView {
     var value: Double = 0 { didSet { if !dragging { setNeedsLayout() } } }
     var onScrub: ((Double, Bool) -> Void)?
     private let barHeight: CGFloat = 8
+    /// Kiểu Android: kéo vượt hai đầu thì thanh giãn ra tối đa 26pt (>0 giãn phải, <0 giãn trái), thả tay bật về bằng lò xo 0,45.
+    private var stretch: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -376,9 +378,12 @@ final class ProgressBar: UIView {
         super.layoutSubviews()
         let h = dragging ? barHeight * 1.5 : barHeight
         let y = (bounds.height - h) / 2
-        track.frame = CGRect(x: 0, y: y, width: bounds.width, height: h)
+        let left = min(0, stretch), extra = abs(stretch)
+        track.frame = CGRect(x: left, y: y, width: bounds.width + extra, height: h)
         track.layer.cornerRadius = h / 2
-        fill.frame = CGRect(x: 0, y: y, width: bounds.width * CGFloat(min(1, max(0, value))), height: h)
+        let filled = bounds.width * CGFloat(min(1, max(0, value)))
+        let fillRight = (stretch > 0 && value >= 1) ? stretch : 0
+        fill.frame = CGRect(x: left, y: y, width: filled - left + fillRight, height: h)
         fill.layer.cornerRadius = h / 2
     }
 
@@ -395,8 +400,26 @@ final class ProgressBar: UIView {
         onScrub?(value, false)
     }
 
+    private func updateStretch(_ touches: Set<UITouch>) {
+        guard UIStyle.android, let t = touches.first, bounds.width > 0 else { return }
+        let x = t.location(in: self).x
+        let over = x > bounds.width ? x - bounds.width : (x < 0 ? x : 0)
+        let sign: CGFloat = over < 0 ? -1 : 1
+        stretch = over == 0 ? 0 : sign * 26 * (1 - exp(-abs(over) / 80))
+    }
+
+    private func releaseStretch() {
+        guard stretch != 0 else { return }
+        UIView.animate(withDuration: 0.8, delay: 0, usingSpringWithDamping: 0.45, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            self.stretch = 0
+            self.layoutIfNeeded()
+        }, completion: nil)
+    }
+
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         value = position(touches)
+        updateStretch(touches)
         setNeedsLayout()
         layoutIfNeeded()
         onScrub?(value, false)
@@ -405,12 +428,14 @@ final class ProgressBar: UIView {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         value = position(touches)
         dragging = false
+        releaseStretch()
         UIView.animate(withDuration: 0.2) { self.setNeedsLayout(); self.layoutIfNeeded() }
         onScrub?(value, true)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         dragging = false
+        releaseStretch()
         setNeedsLayout()
         onScrub?(value, true)
     }
@@ -685,12 +710,12 @@ final class ControlButton: UIButton {
     }
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         startPoint = touch.location(in: nil)
-        Elastic.begin(self, pressedScale: 1)
+        Elastic.begin(self, pressedScale: UIStyle.android ? 0.86 : 1)
         return super.beginTracking(touch, with: event)
     }
     override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         let p = touch.location(in: nil)
-        Elastic.move(self, delta: CGPoint(x: p.x - startPoint.x, y: p.y - startPoint.y), pressedScale: 1)
+        Elastic.move(self, delta: CGPoint(x: p.x - startPoint.x, y: p.y - startPoint.y), pressedScale: UIStyle.android ? 0.86 : 1)
         return super.continueTracking(touch, with: event)
     }
     override func endTracking(_ touch: UITouch?, with event: UIEvent?) {

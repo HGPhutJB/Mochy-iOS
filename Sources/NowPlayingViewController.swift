@@ -507,6 +507,11 @@ final class NowPlayingViewController: UIViewController {
         routePicker.activeTintColor = UIColor.clear
         routePicker.backgroundColor = UIColor.clear
 
+        if UIStyle.android {
+            HoldSpeedGesture.attach(to: prevButton, factor: 0.5, text: "0.5\u{00D7}")
+            HoldSpeedGesture.attach(to: nextButton, factor: 2, text: "2\u{00D7}")
+        }
+
         chromeBottom = [progress, elapsedLabel, remainingLabel, shuffleButton, shuffleDot, prevButton, playButton,
                         nextButton, repeatButton, lyricsButton, deviceButton, routePicker, queueButton]
         chromeBottom.forEach { view.addSubview($0) }
