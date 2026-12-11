@@ -120,3 +120,70 @@ final class HistoryListCell: UITableViewCell {
         onMore?(songs[sender.tag], sender)
     }
 }
+
+/// Thẻ "Nhạc đã thích" kiểu Android: vuông 137, bo 25, nền gradient hồng–tím, biểu tượng trái tim lớn,
+/// bên dưới là tên và "Danh sách phát tự động • N".
+final class LikedCardCell: UITableViewCell {
+    static let reuseId = "LikedCardCell"
+    static let side: CGFloat = 137
+    static var totalHeight: CGFloat { return side + 8 + 17 + 15 + 12 }
+
+    var onSelect: (() -> Void)?
+    var revealKey = ""
+    private let card = UIControl()
+    private let gradient = CAGradientLayer()
+    private let icon = UIImageView()
+    private let title = UILabel()
+    private let sub = UILabel()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+        gradient.colors = [UIColor(red: 1.00, green: 0.45, blue: 0.80, alpha: 1).cgColor,
+                           UIColor(red: 0.62, green: 0.38, blue: 1.00, alpha: 1).cgColor]
+        gradient.startPoint = CGPoint(x: 0.1, y: 0)
+        gradient.endPoint = CGPoint(x: 0.9, y: 1)
+        card.layer.insertSublayer(gradient, at: 0)
+        icon.image = Icons.heart(64, filled: true).withRenderingMode(.alwaysTemplate)
+        icon.tintColor = .white
+        icon.contentMode = .center
+        icon.isUserInteractionEnabled = false
+        card.addSubview(icon)
+        card.addTarget(self, action: #selector(tapped), for: .touchUpInside)
+        contentView.addSubview(card)
+        title.isUserInteractionEnabled = false
+        sub.isUserInteractionEnabled = false
+        contentView.addSubview(title)
+        contentView.addSubview(sub)
+        Press3D.attach(to: card)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    func configure(count: Int) {
+        title.attributedText = Theme.tracked(L("Nhạc đã thích"), font: AppFont.font(14, .semibold), em: -0.03, color: Theme.primaryText.withAlphaComponent(0.92))
+        sub.attributedText = Theme.tracked(Lf("Danh sách phát tự động • %@", count), font: AppFont.font(11, .semibold), em: -0.02, color: Theme.primaryText.withAlphaComponent(0.5))
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let x: CGFloat = 36
+        let s = LikedCardCell.side
+        card.frame = CGRect(x: x, y: 0, width: s, height: s)
+        card.applyCorner(25)
+        gradient.frame = card.bounds
+        icon.frame = card.bounds
+        title.frame = CGRect(x: x, y: s + 8, width: s + 40, height: 18)
+        sub.frame = CGRect(x: x, y: s + 8 + 17, width: s + 80, height: 15)
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        guard newWindow != nil, !revealKey.isEmpty else { return }
+        AndroidReveal.run(contentView, key: revealKey, delay: 0)
+    }
+
+    @objc private func tapped() { Haptics.tap(); onSelect?() }
+}

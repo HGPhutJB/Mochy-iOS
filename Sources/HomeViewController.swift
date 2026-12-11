@@ -380,6 +380,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(ShelfCell.self, forCellReuseIdentifier: ShelfCell.reuseId)
+        tableView.register(LikedCardCell.self, forCellReuseIdentifier: LikedCardCell.reuseId)
         tableView.register(HistoryListCell.self, forCellReuseIdentifier: HistoryListCell.reuseId)
         tableView.separatorStyle = .none
         tableView.allowsSelection = false
@@ -572,7 +573,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let xmas = ChristmasFeed.shared.shelf.map { [$0] } ?? []   // "Giáng Sinh An Lành!" nằm trên cùng
         let recentSongs = Library.shared.recentSongs(limit: 14)
         let recent = recentSongs.count >= 3 ? [Shelf(title: L("Nghe gần đây"), songs: recentSongs, tag: "recent")] : []   // như "Recently Played" của bản gốc
-        let all = xmas + recent + (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // rồi "Dành cho bạn" (theo gu)
+        let likedCard: [Shelf] = (UIStyle.android && !Library.shared.liked.isEmpty && filter == .all) ? [Shelf(title: "", songs: Array(Library.shared.liked.prefix(1)), tag: "androidLiked")] : []
+        let all = xmas + recent + likedCard + (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // rồi "Dành cho bạn" (theo gu)
         shelves = filter.tag == nil ? all : all.filter { $0.tag == filter.tag || ($0.tag == ChristmasFeed.tag && filter == .global) }
         if let hero = HomeFeed.shared.heroSong(), filter == .all {
             heroSong = hero.song
@@ -617,15 +619,21 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         if isHistoryList(indexPath.section) { return HistoryListCell.totalHeight }
+        if isLikedCard(indexPath.section) { return LikedCardCell.totalHeight }
         return SongCardCell.size.height + 8
     }
 
     /// Kiểu Android: mục "Nghe gần đây" là danh sách 3 hàng (như "Lịch sử" của bản gốc) thay vì hàng thẻ ngang.
+    private func isLikedCard(_ section: Int) -> Bool {
+        return UIStyle.android && section < shelves.count && shelves[section].tag == "androidLiked"
+    }
+
     private func isHistoryList(_ section: Int) -> Bool {
         return UIStyle.android && section < shelves.count && shelves[section].tag == "recent"
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        if isLikedCard(section) { return 0.01 }
         return UIStyle.android ? 44 : 48
     }
 
@@ -634,6 +642,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        if isLikedCard(section) { return UIView() }
         let container = UIView()
         container.backgroundColor = .clear
         let label = UILabel()
@@ -643,7 +652,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
         if UIStyle.android {
             // Tiêu đề mục kiểu Android: 16 đậm, trắng 69%, giãn chữ -0,06em, lùi vào 36.
-            label.attributedText = Theme.tracked(shelves[section].title, font: Theme.bold(16), em: -0.06, color: Theme.primaryText.withAlphaComponent(0.69))
+            let shown = isHistoryList(section) ? L("Lịch sử") + "  ›" : shelves[section].title
+            label.attributedText = Theme.tracked(shown, font: Theme.bold(16), em: -0.06, color: Theme.primaryText.withAlphaComponent(0.69))
             label.frame = CGRect(x: 36, y: 14, width: tableView.bounds.width - 72, height: 22)
         }
         label.autoresizingMask = [.flexibleWidth]
@@ -691,6 +701,13 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if isLikedCard(indexPath.section) {
+            let liked = tableView.dequeueReusableCell(withIdentifier: LikedCardCell.reuseId, for: indexPath) as! LikedCardCell
+            liked.revealKey = "androidLiked"
+            liked.configure(count: Library.shared.liked.count)
+            liked.onSelect = { [weak self] in self?.navigationController?.pushViewController(SongListViewController(source: .liked), animated: true) }
+            return liked
+        }
         if isHistoryList(indexPath.section) {
             let list = tableView.dequeueReusableCell(withIdentifier: HistoryListCell.reuseId, for: indexPath) as! HistoryListCell
             let shelf = shelves[indexPath.section]
