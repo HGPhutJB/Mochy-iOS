@@ -213,9 +213,9 @@ final class HeartTotemView: UIView {
         }
         Totem.run(on: container, duration: dur, key: "totem") { u in
             let lift = Totem.lift(u)
-            // Nhịp đập: phóng to rồi về lại trong beatLen.
+            // Nhịp đập: thu nhỏ 20% rồi về lại trong beatLen.
             let b = min(1, max(0, (u - beatStart) / beatLen))
-            let beat = 1 + 0.2 * sin(.pi * b)
+            let beat = 1 - 0.2 * sin(.pi * b)
             let scale = (s0 + (peak - s0) * lift) * beat
             let pos = CGPoint(x: start.x + (hover.x - start.x) * lift, y: start.y + (hover.y - start.y) * lift)
             return (pos, Totem.transform(scale: scale, spin: 4 * .pi * lift, tilt: Totem.wobble(u, amount: lift)))
