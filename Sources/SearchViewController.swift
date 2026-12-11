@@ -475,7 +475,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         let frame = CGRect(x: 0, y: 0, width: w, height: top + extra)
         if UIStyle.android {
             searchBar.frame = CGRect(x: 16, y: 0, width: w - 32, height: 64)
-            scope.frame = CGRect(x: w - side - 168, y: 66, width: 168, height: 36)
+            scope.frame = CGRect(x: w - side - 168, y: 67, width: 168, height: 34)
         }
         topCard.frame = CGRect(x: side, y: top, width: w - side * 2, height: TopResultCard.height)
         if headerBox.frame != frame {

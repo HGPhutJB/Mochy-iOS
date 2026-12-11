@@ -53,6 +53,16 @@ final class IconScopeControl: UIControl {
 
     private func refresh(animated: Bool) {
         let apply = {
+            if UIStyle.android {
+                // Kiểu Android: chip chọn = trắng (sáng: đen), chip thường = #121214 (sáng: #F0F0F0).
+                self.backgroundColor = Theme.isDark ? UIColor(red: 0.071, green: 0.071, blue: 0.078, alpha: 1) : UIColor(white: 0.94, alpha: 1)
+                self.highlight.backgroundColor = Theme.isDark ? .white : .black
+                self.highlight.frame = self.highlightFrame()
+                for (i, b) in self.buttons.enumerated() {
+                    b.tintColor = i == self.selectedSegmentIndex ? (Theme.isDark ? .black : .white) : Theme.secondaryText
+                }
+                return
+            }
             self.highlight.backgroundColor = Theme.accent
             self.highlight.frame = self.highlightFrame()
             for (i, b) in self.buttons.enumerated() {
