@@ -357,3 +357,17 @@ final class HoldSpeedGesture: NSObject {
         }
     }
 }
+
+/// UIControl tự bo góc theo kích thước thật mỗi lần bố cục (applyCorner cần `bounds` đã có).
+final class CornerControl: UIControl {
+    var cornerValue: CGFloat
+    init(radius: CGFloat) {
+        cornerValue = radius
+        super.init(frame: .zero)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applyCorner(cornerValue)
+    }
+}

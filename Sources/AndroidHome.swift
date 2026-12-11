@@ -6,7 +6,8 @@ final class HistoryListCell: UITableViewCell {
     static let reuseId = "HistoryListCell"
     static let rowHeight: CGFloat = 54
     static let maxRows = 3
-    static var totalHeight: CGFloat { return rowHeight * CGFloat(maxRows) + 8 }
+    static let rowGap: CGFloat = 8
+    static var totalHeight: CGFloat { return (rowHeight + rowGap) * CGFloat(maxRows) + 4 }
 
     var onSelect: ((Int) -> Void)?
     var onMore: ((Song, UIView) -> Void)?
@@ -98,7 +99,7 @@ final class HistoryListCell: UITableViewCell {
         super.layoutSubviews()
         let inset: CGFloat = 36
         for (i, row) in rows.enumerated() {
-            row.frame = CGRect(x: inset, y: CGFloat(i) * HistoryListCell.rowHeight, width: contentView.bounds.width - inset * 2, height: HistoryListCell.rowHeight)
+            row.frame = CGRect(x: inset, y: CGFloat(i) * (HistoryListCell.rowHeight + HistoryListCell.rowGap), width: contentView.bounds.width - inset * 2, height: HistoryListCell.rowHeight)
         }
     }
 

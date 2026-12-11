@@ -112,9 +112,8 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
     }
 
     private func makeBubble(_ e: Entry) -> UIControl {
-        let b = UIControl()
+        let b = CornerControl(radius: 22)
         b.backgroundColor = Theme.isDark ? AndroidSettingsHubViewController.bubbleDark : UIColor(white: 0.941, alpha: 1)
-        b.applyCorner(22)
         let circle = UIView(frame: CGRect(x: 16, y: 12, width: 40, height: 40))
         circle.backgroundColor = Theme.isDark ? AndroidSettingsHubViewController.iconDark : UIColor(white: 0.86, alpha: 1)
         circle.layer.cornerRadius = 20

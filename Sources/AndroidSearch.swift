@@ -130,9 +130,8 @@ final class MoodGridCell: UITableViewCell {
 
     private func makeTile(_ item: MoodItem) -> UIControl {
         let base = Theme.isDark ? UIColor(red: 0.071, green: 0.071, blue: 0.078, alpha: 1) : UIColor(white: 0.94, alpha: 1)
-        let tile = UIControl()
+        let tile = CornerControl(radius: 16)
         tile.backgroundColor = base
-        tile.applyCorner(16)
         let tint = UIView()
         tint.isUserInteractionEnabled = false
         tint.backgroundColor = item.stripe.withAlphaComponent(Theme.isDark ? 0.38 : 0.28)
