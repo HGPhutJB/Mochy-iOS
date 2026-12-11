@@ -304,6 +304,8 @@ final class HeroView: UIView {
         shade.frame = bounds
         if UIStyle.android { layoutAndroid(); return }
         layer.cornerRadius = 26
+        shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.0).cgColor, UIColor(white: 0, alpha: 0.78).cgColor]
+        shade.gradientLayer.locations = [0.35, 1.0]
         if titleLabel.attributedText != nil {   // vừa đổi từ Android về Gốc: trả lại chữ thường
             let t = titleLabel.text, k = kickerLabel.text
             titleLabel.attributedText = nil; kickerLabel.attributedText = nil
@@ -328,6 +330,10 @@ final class HeroView: UIView {
     /// Bản Android: tràn khung, chữ lề 36, đáy 64, nhãn 16 bold trắng 69%, tên 24 bold tối đa 2 dòng, cách nút 11.
     private func layoutAndroid() {
         layer.cornerRadius = 0
+        // Lớp phủ đo từ HeroScrims (Android): tối 36% khắp ảnh, đậm dần ở đỉnh (0,86) và đáy (tới đen 0,989).
+        let stops: [(CGFloat, CGFloat)] = [(0, 0.86), (0.2199, 0.59), (0.463, 0), (0.533, 0), (0.7414, 0.59), (0.989, 1), (1, 1)]
+        shade.gradientLayer.colors = stops.map { UIColor(white: 0, alpha: 1 - 0.64 * (1 - $0.1)).cgColor }
+        shade.gradientLayer.locations = stops.map { NSNumber(value: Double($0.0)) }
         for v in [aPlay, aView] { v.isHidden = false }
         for v in [playButton, viewButton] { v.isHidden = true }
         let inset: CGFloat = 36
@@ -616,7 +622,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             let landscape = view.bounds.width > view.bounds.height
             // Ngang: banner tràn cả khung nhìn (chiều cao = phần màn hình nhìn thấy), cuộn xuống mới tới các hàng nhạc.
             let visible = view.bounds.height - view.safeAreaInsets.top - (FloatingTabBar.height + 30) - y
-            let h = landscape ? max(210, visible) : width * 0.95
+            let h = landscape ? max(210, visible) : (UIStyle.android ? view.bounds.height * 0.6 : width * 0.95)   // Android: HeroHeightFraction 0,6
             if UIStyle.android {
                 hero.frame = CGRect(x: 0, y: y, width: width, height: h)
             } else {
