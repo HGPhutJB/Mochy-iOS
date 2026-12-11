@@ -38,7 +38,7 @@ final class SkinStudioViewController: UIViewController, UITableViewDataSource, U
         switch section {
         case 0: return skins.count
         case 1: return SkinScreen.allCases.count
-        default: return 3
+        default: return 4
         }
     }
 
@@ -93,6 +93,16 @@ final class SkinStudioViewController: UIViewController, UITableViewDataSource, U
                 slider.tag = corner ? 1 : 2
                 slider.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
                 cell.accessoryView = slider
+            case 2:
+                cell.selectionStyle = .none
+                cell.textLabel?.text = L("Trình phát Poster")
+                cell.detailTextLabel?.text = L("Bìa cắt tròn và thanh tua vòng cung (chỉ kiểu Android)")
+                cell.detailTextLabel?.numberOfLines = 0
+                let sw = UISwitch()
+                sw.isOn = AppSettings.posterPlayer
+                sw.onTintColor = Theme.accent
+                sw.addTarget(self, action: #selector(posterToggled(_:)), for: .valueChanged)
+                cell.accessoryView = sw
             default:
                 cell.textLabel?.text = L("Đặt lại về mặc định")
                 cell.textLabel?.textColor = M3.danger
@@ -112,10 +122,14 @@ final class SkinStudioViewController: UIViewController, UITableViewDataSource, U
         case 1:
             chooseOverride(for: SkinScreen.allCases[indexPath.row], from: tableView.cellForRow(at: indexPath))
         default:
-            guard indexPath.row == 2 else { return }
+            guard indexPath.row == 3 else { return }
             UIStyle.resetTweaks()
             apply()
         }
+    }
+
+    @objc private func posterToggled(_ sender: UISwitch) {
+        AppSettings.posterPlayer = sender.isOn
     }
 
     private func chooseOverride(for screen: SkinScreen, from cell: UITableViewCell?) {

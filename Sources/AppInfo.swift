@@ -125,6 +125,12 @@ enum AppSettings {
         set { defaults.set(newValue.rawValue, forKey: "player.blur") }
     }
 
+    /// Kiểu trình phát Poster của Mochy Android (bìa cắt tròn + thanh tua vòng cung); chỉ có tác dụng với giao diện Android.
+    static var posterPlayer: Bool {
+        get { return defaults.bool(forKey: "player.poster") }
+        set { defaults.set(newValue, forKey: "player.poster") }
+    }
+
     /// Độ đậm của lời bài hát: 0 (Light) ... 6 (Black).
     static var lyricWeight: Int {
         get {

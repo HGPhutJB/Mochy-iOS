@@ -817,6 +817,8 @@ enum EnglishStrings {
  "Dự phòng cuối, dạng HLS": "Last fallback, HLS",
  "Về bản chính thức": "Back to the official version",
  "Xem": "View",
+        "Trình phát Poster": "Poster player",
+        "Bìa cắt tròn và thanh tua vòng cung (chỉ kiểu Android)": "Round-cut cover and arc seek bar (Android style only)",
         "Nhạc đã thích": "Liked songs",
         "Danh sách phát tự động • %@": "Auto playlist • %@",
         "Lịch sử": "History",

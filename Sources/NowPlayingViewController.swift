@@ -158,6 +158,9 @@ final class NowPlayingViewController: UIViewController {
     private let artView = UIImageView()
     private let backFill = UIImageView()   // bản mờ của bìa phủ kín màn hình, nằm sau bìa vuông
     private let artFade = CAGradientLayer()
+    private let posterMask = CAShapeLayer()
+    private let posterRing = PosterRingView()
+    private var posterOn: Bool { return UIStyle.android && AppSettings.posterPlayer }
     private let video = VideoBackdrop()
     private let fluidView = FluidBackgroundView()
     private let bandBlur = ProgressiveBlurView(layers: 4)
@@ -321,8 +324,20 @@ final class NowPlayingViewController: UIViewController {
         // Màn cao (iPhone X trở lên): kéo bìa xuống sát tên bài cho đỡ trống (cắt bớt hai bên, tối đa cao 1,35 lần ngang).
         var artH = min(w, h)
         if w < h && h / w > 2 { artH = min(max(artH, infoA.frame.minY - 8), w * 1.35) }
+        // Kiểu Poster (Android): bìa cắt tròn từ góc trên-trái, cao 1,22 lần ngang; thanh tua nằm trên mép cung.
+        let poster = posterOn && w < h
+        if poster { artH = min(w * PosterGeometry.aspect, h * 0.62) }
         artView.frame = CGRect(x: 0, y: 0, width: w, height: artH)
         artFade.frame = artView.bounds
+        if poster {
+            posterMask.frame = artView.bounds
+            posterMask.path = PosterGeometry.circlePath(width: w)
+            if artView.layer.mask !== posterMask { artView.layer.mask = posterMask }
+            posterRing.frame = CGRect(x: 0, y: 0, width: w, height: artH)
+        } else if artView.layer.mask !== artFade {
+            artView.layer.mask = artFade
+        }
+        posterRing.isHidden = !poster || mode != .cover
         video.layer.frame = mediaView.bounds
         let bandTop = h * 0.42 + (artH - min(w, h))
         bandBlur.frame = CGRect(x: 0, y: bandTop, width: w, height: h - bandTop)
@@ -425,6 +440,9 @@ final class NowPlayingViewController: UIViewController {
         topShade.isUserInteractionEnabled = false
         topShade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.45).cgColor, UIColor.clear.cgColor]
         view.addSubview(topShade)
+        posterRing.isHidden = true
+        posterRing.onScrub = { [weak self] value, ended in self?.scrubbed(value, ended: ended) }
+        view.addSubview(posterRing)
 
         lyricsView.translatesAutoresizingMaskIntoConstraints = false
         lyricsView.alpha = 0
@@ -983,6 +1001,12 @@ final class NowPlayingViewController: UIViewController {
             let fraction = total > 0 ? min(1, engine.currentTime / total) : 0
             if progress.value != fraction {
                 progress.value = fraction
+            }
+            if posterOn {
+                posterRing.value = fraction
+                posterRing.elapsedText = formatTime(engine.currentTime)
+                posterRing.totalText = total > 0 ? formatTime(total) : "-:--"
+                posterRing.isHidden = isLandscape || mode != .cover
             }
             elapsedLabel.text = formatTime(engine.currentTime)
             remainingLabel.text = total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--"
