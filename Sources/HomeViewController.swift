@@ -476,6 +476,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     private func greetingText() -> String {
+        if UIStyle.android { return L("Trang chủ") }   // bản gốc Android: tiêu đề lớn "Trang chủ"
         let h = Calendar.current.component(.hour, from: Date())
         if h < 5 { return L("Chào buổi tối") }
         if h < 12 { return L("Chào buổi sáng") }
