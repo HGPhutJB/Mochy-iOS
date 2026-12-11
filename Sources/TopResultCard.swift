@@ -104,6 +104,8 @@ final class TopResultCard: UIView {
     /// Làm mờ bìa bằng Accelerate (CPU, 3 lượt box blur ≈ Gaussian) trên bản thu nhỏ 128px: mượt, nhẹ và không dùng CoreImage/GPU
     /// (CoreImage từng làm app văng trên máy iOS 12 khi thẻ này nạp ảnh).
     private static func blurred(_ image: UIImage?) -> UIImage? {
+        // Giao diện Gốc / Material: giữ nguyên cách làm mờ cũ (Gaussian CoreImage) để không đổi gì về hình ảnh.
+        if !UIStyle.android { return blurredOriginal(image) }
         guard let image = image else { return nil }
         let side = 128
         let fmt = UIGraphicsImageRendererFormat()
@@ -147,6 +149,28 @@ final class TopResultCard: UIView {
             return UIImage(cgImage: result)
         }
         return out ?? small
+    }
+
+    private static let ciContext = CIContext(options: nil)
+
+    /// Làm mờ bìa bằng Gaussian thật (trên bản thu nhỏ 128px cho nhẹ): mượt, không vỡ ô vuông như phóng to ảnh nhỏ.
+    private static func blurredOriginal(_ image: UIImage?) -> UIImage? {
+        guard let image = image else { return nil }
+        let side: CGFloat = 128
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        let small = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { _ in
+            // Lấp đầy khung vuông (cắt giữa) để nền phủ kín thẻ.
+            let w = image.size.width, h = image.size.height
+            let k = max(side / max(w, 1), side / max(h, 1))
+            let dw = w * k, dh = h * k
+            image.draw(in: CGRect(x: (side - dw) / 2, y: (side - dh) / 2, width: dw, height: dh))
+        }
+        guard let input = CIImage(image: small), let filter = CIFilter(name: "CIGaussianBlur") else { return small }
+        filter.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
+        filter.setValue(10.0, forKey: kCIInputRadiusKey)
+        guard let output = filter.outputImage, let cg = ciContext.createCGImage(output, from: input.extent) else { return small }
+        return UIImage(cgImage: cg)
     }
 
     // MARK: - Chọn kết quả hàng đầu (giống Mochy Android: bài khớp từ khoá nhất, hòa thì giữ thứ tự của YouTube)
