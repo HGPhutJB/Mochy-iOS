@@ -173,6 +173,57 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
     }
 }
 
+/// Nút viên thuốc của thẻ nổi bật kiểu Android: cao 33, nền trắng 64%, chữ #2F2F2F (Inter Bold 16, giãn -0,06em).
+final class AndroidHeroPill: UIControl {
+    enum Kind { case play, view }
+    private let icon = UIImageView()
+    private let label = UILabel()
+    private let kind: Kind
+    static let height: CGFloat = 33
+
+    init(kind: Kind, title: String) {
+        self.kind = kind
+        super.init(frame: .zero)
+        backgroundColor = UIColor(white: 1, alpha: 0.64)
+        let ink = UIColor(red: 0x2F / 255, green: 0x2F / 255, blue: 0x2F / 255, alpha: 1)
+        label.attributedText = Theme.tracked(title, font: AppFont.system(16, .bold), em: -0.06, color: ink)
+        icon.tintColor = ink
+        icon.contentMode = .scaleAspectFit
+        icon.image = (kind == .play ? Icons.play(15) : Icons.forward(16)).withRenderingMode(.alwaysTemplate)
+        addSubview(icon)
+        addSubview(label)
+        _ = Press3D.attach(to: self, maxTilt: 0, pressedScale: 0.94)
+    }
+
+    required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private var labelWidth: CGFloat { return ceil(label.attributedText?.size().width ?? 0) }
+
+    /// Độ rộng theo bản Android: Phát = 21 + 15 + 9 + chữ + 17; Xem = 17 + chữ + 5 + 16 + 17.
+    var preferredWidth: CGFloat {
+        switch kind {
+        case .play: return 21 + 15 + 9 + labelWidth + 17
+        case .view: return 17 + labelWidth + 5 + 16 + 17
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applyCorner(bounds.height / 2)
+        let h = bounds.height
+        let lw = labelWidth
+        let lh = ceil(label.font.lineHeight)
+        switch kind {
+        case .play:
+            icon.frame = CGRect(x: 21, y: (h - 15) / 2, width: 15, height: 15)
+            label.frame = CGRect(x: 21 + 15 + 9, y: (h - lh) / 2, width: lw, height: lh)
+        case .view:
+            label.frame = CGRect(x: 17, y: (h - lh) / 2, width: lw, height: lh)
+            icon.frame = CGRect(x: 17 + lw + 5, y: (h - 16) / 2, width: 16, height: 16)
+        }
+    }
+}
+
 /// Thẻ nổi bật đầu trang chủ: ảnh lớn, nhãn gợi ý, tên bài và nút Phát.
 final class HeroView: UIView {
     private let art = UIImageView()
@@ -183,6 +234,9 @@ final class HeroView: UIView {
     private let playButton = GlassPillButton(frame: .zero)
     private var representedURL: URL?
     private let viewButton = GlassPillButton(frame: .zero)
+    private let aPlay = AndroidHeroPill(kind: .play, title: L("Phát"))
+    private let aView = AndroidHeroPill(kind: .view, title: L("Xem"))
+    private var kickerText = ""
     var onPlay: (() -> Void)?
     var onView: (() -> Void)?
 
@@ -223,6 +277,11 @@ final class HeroView: UIView {
         viewButton.titleLabel?.font = Theme.bold(16)
         viewButton.addTarget(self, action: #selector(viewTapped), for: .touchUpInside)
         addSubview(viewButton)
+
+        aPlay.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
+        aView.addTarget(self, action: #selector(viewTapped), for: .touchUpInside)
+        addSubview(aPlay)
+        addSubview(aView)
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -243,6 +302,18 @@ final class HeroView: UIView {
         super.layoutSubviews()
         art.frame = bounds
         shade.frame = bounds
+        if UIStyle.android { layoutAndroid(); return }
+        layer.cornerRadius = 26
+        if titleLabel.attributedText != nil {   // vừa đổi từ Android về Gốc: trả lại chữ thường
+            let t = titleLabel.text, k = kickerLabel.text
+            titleLabel.attributedText = nil; kickerLabel.attributedText = nil
+            titleLabel.text = t; kickerLabel.text = k
+            titleLabel.font = Theme.heavy(28); titleLabel.textColor = .white
+            kickerLabel.font = AppFont.system(12, .heavy); kickerLabel.textColor = UIColor(white: 1, alpha: 0.78)
+        }
+        artistLabel.isHidden = false
+        for v in [aPlay, aView] { v.isHidden = true }
+        for v in [playButton, viewButton] { v.isHidden = false }
         let pad: CGFloat = 20
         let width = bounds.width - pad * 2
         playButton.frame = CGRect(x: pad, y: bounds.height - pad - 40, width: 112, height: 40)
@@ -254,10 +325,35 @@ final class HeroView: UIView {
         kickerLabel.frame = CGRect(x: pad, y: titleLabel.frame.minY - 6 - 16, width: width, height: 16)
     }
 
+    /// Bản Android: tràn khung, chữ lề 36, đáy 64, nhãn 16 bold trắng 69%, tên 24 bold tối đa 2 dòng, cách nút 11.
+    private func layoutAndroid() {
+        layer.cornerRadius = 0
+        for v in [aPlay, aView] { v.isHidden = false }
+        for v in [playButton, viewButton] { v.isHidden = true }
+        let inset: CGFloat = 36
+        let w = bounds.width - inset * 2
+        let landscape = bounds.width > bounds.height
+        let bottom: CGFloat = landscape ? 46 : 64
+        let ph = AndroidHeroPill.height
+        aPlay.frame = CGRect(x: inset, y: bounds.height - bottom - ph, width: aPlay.preferredWidth, height: ph)
+        aView.frame = CGRect(x: aPlay.frame.maxX + 10, y: aPlay.frame.minY, width: aView.preferredWidth, height: ph)
+        let titleFont = AppFont.system(24, .bold)
+        let labelFont = AppFont.system(16, .bold)
+        titleLabel.attributedText = Theme.tracked(titleLabel.text ?? "", font: titleFont, em: -0.06, color: .white)
+        kickerLabel.attributedText = Theme.tracked(kickerText, font: labelFont, em: -0.06, color: UIColor(white: 1, alpha: 0.69))
+        artistLabel.isHidden = true
+        let tw = titleLabel.sizeThatFits(CGSize(width: w, height: 80))
+        let th = min(tw.height, 28 * 2 + 4)
+        titleLabel.frame = CGRect(x: inset, y: aPlay.frame.minY - 11 - th, width: w, height: th)
+        kickerLabel.frame = CGRect(x: inset, y: titleLabel.frame.minY - 4 - 19, width: w, height: 19)
+    }
+
     func configure(song: Song, kicker: String) {
+        kickerText = kicker
         kickerLabel.text = kicker
         titleLabel.text = song.title
         artistLabel.text = song.artist
+        artistLabel.isHidden = UIStyle.android
         setNeedsLayout()
         let url = song.largeThumbnailURL
         if representedURL == url && art.image != nil { return }
@@ -521,7 +617,11 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             // Ngang: banner tràn cả khung nhìn (chiều cao = phần màn hình nhìn thấy), cuộn xuống mới tới các hàng nhạc.
             let visible = view.bounds.height - view.safeAreaInsets.top - (FloatingTabBar.height + 30) - y
             let h = landscape ? max(210, visible) : width * 0.95
-            hero.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: h)
+            if UIStyle.android {
+                hero.frame = CGRect(x: 0, y: y, width: width, height: h)
+            } else {
+                hero.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: h)
+            }
             y += h + 8
         }
         if headerContainer.frame.size.width != width || headerContainer.frame.size.height != y {
