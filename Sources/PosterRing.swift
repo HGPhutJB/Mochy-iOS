@@ -35,6 +35,10 @@ final class PosterRingView: UIView {
     private let baseLine = CAShapeLayer()
     private let fillLine = CAShapeLayer()
     private let ticks = CAShapeLayer()
+    private let playedTicks = CAShapeLayer()
+    private var tickAngles: [CGFloat] = []
+    private var lastPlayedCount = -1
+    private let tickCount = 44
     private let elapsedLabel = UILabel()
     private let totalLabel = UILabel()
     private var expanded = false
@@ -46,15 +50,18 @@ final class PosterRingView: UIView {
         backgroundColor = .clear
         clipsToBounds = false
         addSubview(host)
-        for l in [baseLine, fillLine, ticks] {
+        for l in [baseLine, fillLine, ticks, playedTicks] {
             l.fillColor = UIColor.clear.cgColor
             l.lineCap = .round
             host.layer.addSublayer(l)
         }
         baseLine.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
         fillLine.strokeColor = UIColor.white.cgColor
-        ticks.strokeColor = UIColor(white: 1, alpha: 0.55).cgColor
-        ticks.opacity = 0
+        ticks.strokeColor = UIColor(white: 1, alpha: 0.4).cgColor
+        playedTicks.strokeColor = UIColor.white.cgColor
+        // Kiểu Poster gốc: không vẽ đường cung, chỉ có thước vạch bên ngoài mép tròn (vạch đã hát trắng, chưa hát mờ).
+        baseLine.opacity = 0
+        fillLine.opacity = 0
         for l in [elapsedLabel, totalLabel] {
             l.font = AppFont.font(12, .semibold)
             l.textColor = .white
@@ -99,18 +106,22 @@ final class PosterRingView: UIView {
     private func rebuildPaths() {
         let a = PosterGeometry.arcAngles()
         baseLine.path = arcPath(from: a.start, to: a.end)
-        let tickPath = UIBezierPath()
-        let count = 36
-        for i in 0...count {
-            let t = CGFloat(i) / CGFloat(count)
-            let ang = a.start + (a.end - a.start) * t
-            let len: CGFloat = i % 6 == 0 ? 16 : 10
-            tickPath.move(to: point(at: ang, extra: 6))
-            tickPath.addLine(to: point(at: ang, extra: 6 + len))
+        tickAngles = (0..<tickCount).map { i in a.start + (a.end - a.start) * (CGFloat(i) + 0.5) / CGFloat(tickCount) }
+        ticks.path = tickPath(range: 0..<tickCount)
+        ticks.lineWidth = 2.2
+        playedTicks.lineWidth = 2.2
+        lastPlayedCount = -1
+    }
+
+    /// Đường vẽ các vạch thước (cao thấp xen kẽ) cho các chỉ số trong `range`.
+    private func tickPath(range: Range<Int>) -> CGPath {
+        let path = UIBezierPath()
+        for i in range where i < tickAngles.count {
+            let len: CGFloat = i % 4 == 0 ? 22 : (i % 2 == 0 ? 15 : 11)
+            path.move(to: point(at: tickAngles[i], extra: 8))
+            path.addLine(to: point(at: tickAngles[i], extra: 8 + len))
         }
-        ticks.path = tickPath.cgPath
-        setLineWidths(expanded ? 4 : 2)
-        ticks.lineWidth = 2.5
+        return path.cgPath
     }
 
     private func setLineWidths(_ w: CGFloat) {
@@ -125,6 +136,11 @@ final class PosterRingView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fillLine.path = v > 0.001 ? arcPath(from: a.start, to: a.start + (a.end - a.start) * v) : nil
+        let played = Int((v * CGFloat(tickCount)).rounded(.down))
+        if played != lastPlayedCount {
+            lastPlayedCount = played
+            playedTicks.path = tickPath(range: 0..<played)
+        }
         CATransaction.commit()
     }
 
@@ -152,18 +168,12 @@ final class PosterRingView: UIView {
             self.elapsedLabel.alpha = on ? 1 : 0
             self.totalLabel.alpha = on ? 1 : 0
         }, completion: nil)
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = ticks.presentation()?.opacity ?? ticks.opacity
-        fade.toValue = on ? 1 : 0
-        fade.duration = 0.25
-        ticks.opacity = on ? 1 : 0
-        ticks.add(fade, forKey: "fade")
         let w = CABasicAnimation(keyPath: "lineWidth")
-        w.toValue = on ? 4 : 2
+        w.toValue = on ? 3.2 : 2.2
         w.duration = 0.25
-        baseLine.lineWidth = on ? 4 : 2
-        fillLine.lineWidth = on ? 4 : 2
-        baseLine.add(w, forKey: "w"); fillLine.add(w, forKey: "w")
+        ticks.lineWidth = on ? 3.2 : 2.2
+        playedTicks.lineWidth = on ? 3.2 : 2.2
+        ticks.add(w, forKey: "w"); playedTicks.add(w, forKey: "w")
     }
 
     // MARK: - Chạm / kéo
@@ -173,7 +183,7 @@ final class PosterRingView: UIView {
         let d = hypot(point.x - circleCenter.x, point.y - circleCenter.y)
         let a = PosterGeometry.arcAngles()
         let ang = atan2(point.y - circleCenter.y, point.x - circleCenter.x)
-        return abs(d - (circleRadius + (expanded ? 12 : 0))) < 28 && ang >= a.end - 0.04 && ang <= a.start + 0.04
+        return abs(d - (circleRadius + 20 + (expanded ? 12 : 0))) < 30 && ang >= a.end - 0.04 && ang <= a.start + 0.04
     }
 
     private func fraction(at p: CGPoint) -> Double {
@@ -204,6 +214,8 @@ final class PosterRingView: UIView {
             let a = PosterGeometry.arcAngles()
             CATransaction.begin(); CATransaction.setDisableActions(true)
             fillLine.path = arcPath(from: a.start, to: a.start + (a.end - a.start) * CGFloat(v))
+            let played = Int((CGFloat(v) * CGFloat(tickCount)).rounded(.down))
+            if played != lastPlayedCount { lastPlayedCount = played; playedTicks.path = tickPath(range: 0..<played) }
             CATransaction.commit()
             onScrub?(v, false)
         default:

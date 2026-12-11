@@ -1012,6 +1012,18 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     }
 
     /// Gọi mỗi khung hình; cập nhật dòng đang hát, tô từng từ, cuộn tới dòng đó.
+    /// Dòng đang hát tại thời điểm `time` (cùng độ sớm với lời chính) và chỉ số của nó; nil nếu chưa tới dòng đầu / không có lời đồng bộ.
+    func activeLine(at time: Double) -> (line: LyricLine, index: Int)? {
+        guard !lines.isEmpty else { return nil }
+        let lead = UIStyle.android ? 0.55 : 0.35
+        var lo = 0, hi = lines.count - 1, idx = -1
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            if lines[mid].time <= time + lead { idx = mid; lo = mid + 1 } else { hi = mid - 1 }
+        }
+        return idx >= 0 ? (lines[idx], idx) : nil
+    }
+
     func update(time: Double) {
         guard !lines.isEmpty else { return }
         var lo = 0, hi = lines.count - 1, idx = -1

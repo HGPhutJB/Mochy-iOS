@@ -160,6 +160,9 @@ final class NowPlayingViewController: UIViewController {
     private let artFade = CAGradientLayer()
     private let posterMask = CAShapeLayer()
     private let posterRing = PosterRingView()
+    private let posterOverlay = PosterOverlayView()
+    private var posterHiddenViews: [UIView] = []
+    private var posterTimer: Timer?
     private var posterOn: Bool { return UIStyle.android && AppSettings.posterPlayer }
     private let video = VideoBackdrop()
     private let fluidView = FluidBackgroundView()
@@ -308,6 +311,8 @@ final class NowPlayingViewController: UIViewController {
     }
 
     override func viewDidDisappear(_ animated: Bool) {
+        posterTimer?.invalidate()
+        posterTimer = nil
         super.viewDidDisappear(animated)
         lyricsView.setRunning(false)
         LiquidGlass.suspended = false
@@ -337,7 +342,8 @@ final class NowPlayingViewController: UIViewController {
         } else if artView.layer.mask !== artFade {
             artView.layer.mask = artFade
         }
-        posterRing.isHidden = !poster || mode != .cover
+        posterOverlay.frame = view.bounds
+        syncPoster()
         video.layer.frame = mediaView.bounds
         let bandTop = h * 0.42 + (artH - min(w, h))
         bandBlur.frame = CGRect(x: 0, y: bandTop, width: w, height: h - bandTop)
@@ -350,6 +356,38 @@ final class NowPlayingViewController: UIViewController {
         let landscape = w > h
         if landscape != isLandscape { setLandscape(landscape) }
         updateLyricsFrame()
+    }
+
+    /// Kiểu Poster: ở chế độ bìa dọc thì ẩn tên bài, thanh tiến trình và hàng nút cũ, hiện lớp phủ Poster; thoát chế độ thì trả lại đúng các view đã ẩn.
+    private func syncPoster() {
+        let active = posterOn && !isLandscape && mode == .cover
+        posterOverlay.isHidden = !active
+        posterRing.isHidden = !active
+        if active, posterTimer == nil {
+            // Từ đang hát đổi nhanh hơn nhịp 0,5 giây của bộ đếm thời gian: dùng timer riêng ~12 lần/giây khi lớp phủ đang hiện.
+            posterTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in self?.posterTick() }
+        } else if !active, let t = posterTimer {
+            t.invalidate()
+            posterTimer = nil
+        }
+        if active {
+            if posterHiddenViews.isEmpty {
+                let candidates: [UIView] = [infoA, infoB] + chromeBottom
+                posterHiddenViews = candidates.filter { !$0.isHidden }
+                posterHiddenViews.forEach { $0.isHidden = true }
+            }
+        } else if !posterHiddenViews.isEmpty {
+            posterHiddenViews.forEach { $0.isHidden = false }
+            posterHiddenViews = []
+        }
+    }
+
+    private func posterTick() {
+        let engine = PlayerEngine.shared
+        let t = engine.livePosition
+        let at = lyricsView.activeLine(at: t)
+        posterOverlay.update(line: at?.line, index: at?.index ?? -1, time: t)
+        if engine.duration > 0 { posterRing.value = min(1, max(0, t / engine.duration)) }
     }
 
     // MARK: - Dựng giao diện
@@ -533,6 +571,13 @@ final class NowPlayingViewController: UIViewController {
         chromeBottom = [progress, elapsedLabel, remainingLabel, shuffleButton, shuffleDot, prevButton, playButton,
                         nextButton, repeatButton, lyricsButton, deviceButton, routePicker, queueButton]
         chromeBottom.forEach { view.addSubview($0) }
+        posterOverlay.isHidden = true
+        posterOverlay.heartButton.addTarget(self, action: #selector(likeTapped(_:)), for: .touchUpInside)
+        posterOverlay.prevButton.addTarget(self, action: #selector(prevTapped), for: .touchUpInside)
+        posterOverlay.playButton.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
+        posterOverlay.nextButton.addTarget(self, action: #selector(nextTapped), for: .touchUpInside)
+        posterOverlay.onLyricsTap = { [weak self] in self?.lyricsTapped() }
+        view.addSubview(posterOverlay)
 
         let guide = view.safeAreaLayoutGuide
         let side: CGFloat = 30
@@ -885,12 +930,13 @@ final class NowPlayingViewController: UIViewController {
             infoB.thumb.image = nil
             lyricsVideoId = nil
             video.stop()
-            if mode != .cover { loadLyrics() }
+            if mode != .cover || posterOn { loadLyrics() }
         }
         let liked = Library.shared.isLiked(song)
         let explicit = song.explicit ?? false
         infoA.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
         infoB.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
+        posterOverlay.set(title: song.title, artist: song.artist, liked: liked)
 
         let context = engine.contextTitle ?? L("Đang phát")
         if contextPill.titleLabel.text != context {
@@ -929,6 +975,7 @@ final class NowPlayingViewController: UIViewController {
 
         let showsPause = engine.isPlaying || engine.isLoading
         playButton.setImageAnimated(showsPause ? Icons.pause(64) : Icons.play(64), key: showsPause ? "pause" : "play")
+        posterOverlay.setPlaying(showsPause)
         shuffleButton.tintColor = engine.shuffleOn ? NowPlayingViewController.green : iconColor.withAlphaComponent(0.7)
         shuffleDot.alpha = engine.shuffleOn && mode != .immersive ? 1 : 0
         switch engine.repeatMode {
@@ -992,6 +1039,7 @@ final class NowPlayingViewController: UIViewController {
         let explicit = song.explicit ?? false
         infoA.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
         infoB.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
+        posterOverlay.set(title: song.title, artist: song.artist, liked: liked)
     }
 
     @objc private func timeChanged() {
@@ -1006,7 +1054,9 @@ final class NowPlayingViewController: UIViewController {
                 posterRing.value = fraction
                 posterRing.elapsedText = formatTime(engine.currentTime)
                 posterRing.totalText = total > 0 ? formatTime(total) : "-:--"
-                posterRing.isHidden = isLandscape || mode != .cover
+                syncPoster()
+                let at = lyricsView.activeLine(at: engine.livePosition)
+                posterOverlay.update(line: at?.line, index: at?.index ?? -1, time: engine.livePosition)
             }
             elapsedLabel.text = formatTime(engine.currentTime)
             remainingLabel.text = total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--"
