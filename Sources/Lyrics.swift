@@ -559,6 +559,13 @@ final class LyricCell: UITableViewCell {
     }
     static var inactiveScale: CGFloat { return UIStyle.android ? 0.9 : (landscape ? 0.94 : 0.78) }
     static var sideInset: CGFloat { return landscape ? 20 : 26 }
+    /// Kiểu Android: dòng đang hát 1,06 · sắp hát 0,98 · xa phía trước 0,93 · đã hát 0,95 (tính tương đối so với dòng đang hát).
+    static func stateScale(row: Int, current: Int) -> CGFloat {
+        guard UIStyle.android else { return inactiveScale }
+        if row == current { return 1 }
+        let abs: CGFloat = (current >= 0 && row < current) ? 0.95 : (row == current + 1 ? 0.98 : 0.93)
+        return abs / 1.06
+    }
     static var vPad: CGFloat { return UIStyle.android ? 16 : 17 }   // khoảng cách giữa hai câu = 2 × vPad (kiểu Apple Music: thoáng, rõ từng câu)
     static let blurPad: CGFloat = 44   // đủ rộng để vầng mờ lan hết, không bị cắt
 
@@ -710,8 +717,8 @@ final class LyricCell: UITableViewCell {
     }
 
     /// Dòng đang hát thì giữ cỡ lớn, các dòng khác thu nhỏ (neo ở mép trái-trên).
-    func setActive(_ active: Bool) {
-        let s = active || row < 0 ? 1 : LyricCell.inactiveScale
+    func setActive(_ active: Bool, scale override: CGFloat? = nil) {
+        let s = active || row < 0 ? 1 : (override ?? LyricCell.inactiveScale)
         holder.transform = CGAffineTransform(scaleX: s, y: s)
         if scaleNow != s { scaleNow = s; setNeedsLayout() }
     }
@@ -1132,7 +1139,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             base = LyricCell.measure(t.isEmpty ? "♪" : t, width: w, font: LyricCell.font)
             heightCache[key] = base
         }
-        let scale = indexPath.row == current ? 1 : LyricCell.inactiveScale
+        let scale = indexPath.row == current ? 1 : LyricCell.stateScale(row: indexPath.row, current: current)
         var extra: CGFloat = 0
         if indexPath.row < translations.count, !translations[indexPath.row].isEmpty {
             let tk = indexPath.row
@@ -1175,7 +1182,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             cell.showActive(time: time)
             return
         }
-        cell.setActive(false)
+        cell.setActive(false, scale: LyricCell.stateScale(row: cell.row, current: current))
         if hidesPast && current >= 0 && cell.row < current {
             cell.showDim(image: nil, alpha: 0, subImage: nil)
             return
