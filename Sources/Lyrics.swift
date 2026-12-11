@@ -444,7 +444,7 @@ final class WordView: UIView {
     private var lastP: CGFloat = -1
 
     init(frame: CGRect, text: String, font: UIFont) {
-        edge = max(10, frame.width * 0.4)
+        edge = UIStyle.android ? max(4, frame.width * 0.1) : max(10, frame.width * 0.4)   // Android: mép gradient ±5% từ
         total = frame.width + edge
         super.init(frame: frame)
         isUserInteractionEnabled = false
@@ -468,7 +468,7 @@ final class WordView: UIView {
             label.frame = CGRect(x: 0, y: 0, width: frame.width + 3, height: frame.height)
             addSubview(label)
         }
-        dim.textColor = UIColor.white.withAlphaComponent(0.4)
+        dim.textColor = UIColor.white.withAlphaComponent(UIStyle.android ? 0.45 : 0.4)
         bright.textColor = .white
         maskLayer.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
         maskLayer.locations = [0, NSNumber(value: Double(frame.width / total)), 1]
@@ -542,6 +542,12 @@ final class WordView: UIView {
         CATransaction.setDisableActions(true)
         maskLayer.frame = CGRect(x: (p - 1) * total, y: -16, width: total, height: bounds.height + 32)
         CATransaction.commit()
+        if UIStyle.android {
+            // Bản Android (MochyLyrics.kt): không nổi/phóng to, chỉ tô dần và phát sáng theo tiến độ từ (alpha 0,6 × tiến độ).
+            glow.alpha = glowReady ? 0.6 * p : 0
+            transform = .identity
+            return
+        }
         glow.alpha = glowReady ? 0.9 * lift : 0
         let scale = 1 + 0.075 * lift
         transform = CGAffineTransform(translationX: 0, y: -4.5 * lift).scaledBy(x: scale, y: scale)
