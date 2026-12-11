@@ -37,7 +37,7 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
                   open: { $0.navigationController?.pushViewController(AudioLabViewController(), animated: true) }),
             Entry(title: L("Phát nhạc"), icon: Icons.play(20), keywords: "playback quality crossfade chất lượng",
                   open: section(L("Phát nhạc"), [L("Âm thanh")])),
-            Entry(title: L("Giao diện"), icon: Icons.wave(20), keywords: "customisation theme skin font accent màu kiểu",
+            Entry(title: L("Giao diện"), icon: Icons.reverb(20), keywords: "customisation theme skin font accent màu kiểu",
                   open: section(L("Giao diện"), [L("Giao diện")])),
             Entry(title: L("Bộ nhớ"), icon: Icons.clock(20), keywords: "storage downloads cache backup tải xuống sao lưu",
                   open: section(L("Bộ nhớ"), [L("Bộ nhớ"), L("Dữ liệu")])),
