@@ -380,6 +380,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(ShelfCell.self, forCellReuseIdentifier: ShelfCell.reuseId)
+        tableView.register(HistoryListCell.self, forCellReuseIdentifier: HistoryListCell.reuseId)
         tableView.separatorStyle = .none
         tableView.allowsSelection = false
         tableView.tableFooterView = UIView()
@@ -615,7 +616,13 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        if isHistoryList(indexPath.section) { return HistoryListCell.totalHeight }
         return SongCardCell.size.height + 8
+    }
+
+    /// Kiểu Android: mục "Nghe gần đây" là danh sách 3 hàng (như "Lịch sử" của bản gốc) thay vì hàng thẻ ngang.
+    private func isHistoryList(_ section: Int) -> Bool {
+        return UIStyle.android && section < shelves.count && shelves[section].tag == "recent"
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
@@ -684,6 +691,19 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if isHistoryList(indexPath.section) {
+            let list = tableView.dequeueReusableCell(withIdentifier: HistoryListCell.reuseId, for: indexPath) as! HistoryListCell
+            let shelf = shelves[indexPath.section]
+            let songs = shelf.songs
+            list.revealKey = shelf.title
+            list.configure(songs: Array(songs.prefix(HistoryListCell.maxRows)))
+            list.onSelect = { index in HomeFeed.shared.play(queue: songs, index: index, context: shelf.title) }
+            list.onMore = { [weak self] song, source in
+                guard let self = self else { return }
+                SongActions.present(for: song, from: self, sourceView: source)
+            }
+            return list
+        }
         let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
         let shelf = shelves[indexPath.section]
         let songs = shelf.songs
