@@ -38,6 +38,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case lastfm
         case accounts
         case mochyAccount
+        case premium
         case advanced
         case sourceSwitches
         case audioLab
@@ -132,9 +133,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         }
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
-        var accountSections: [Section] = []
+        var accountSections: [Section] = [Section(title: "Mochy Premium", footer: L("Nhập key để mở trang tuỳ chỉnh hồ sơ: màu tên, biểu ngữ, huy hiệu."), rows: [.premium])]
         if MochyCloud.shared.isConfigured {
-            accountSections = [Section(title: L("Tài khoản"), footer: L("Đăng nhập để đồng bộ yêu thích, playlist, lịch sử nghe, cài đặt và danh sách bài đã tải giữa các máy."), rows: [.mochyAccount])]
+            accountSections += [Section(title: L("Tài khoản"), footer: L("Đăng nhập để đồng bộ yêu thích, playlist, lịch sử nghe, cài đặt và danh sách bài đã tải giữa các máy."), rows: [.mochyAccount])]
         }
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối. Liquid Glass tự bật trên iOS 17 trở lên (dưới iOS 17 dùng kính mờ cũ) và tắt khi bật lời bài hát hoặc Chế độ nguồn điện thấp."),
@@ -297,13 +298,16 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
             cell.textLabel?.textColor = Theme.accent
 
-        case .accounts, .mochyAccount, .recap, .importList, .lastfm, .advanced, .sourceSwitches, .audioLab, .streamSources:
+        case .accounts, .mochyAccount, .premium, .recap, .importList, .lastfm, .advanced, .sourceSwitches, .audioLab, .streamSources:
             cell = M3Cell(style: .value1, reuseIdentifier: nil)
             switch row {
             case .accounts:
                 cell.textLabel?.text = L("Tài khoản nhạc (đồng bộ playlist)")
                 let n = AccountSync.shared.linkedServices.count
                 cell.detailTextLabel?.text = n == 0 ? L("Chưa liên kết") : Lf("%@ tài khoản", n)
+            case .premium:
+                cell.textLabel?.text = "Mochy Premium"
+                cell.detailTextLabel?.text = PremiumGate.isActive ? L("Đã kích hoạt") : L("Nhập key")
             case .mochyAccount:
                 cell.textLabel?.text = L("Tài khoản Mochy")
                 cell.detailTextLabel?.text = MochyCloud.shared.isLoggedIn ? "@" + (MochyCloud.shared.username ?? "") : L("Chưa đăng nhập")
@@ -495,6 +499,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         switch row {
         case .accounts:
             AccountsSheetViewController.present(from: self)
+        case .premium:
+            navigationController?.pushViewController(PremiumViewController(), animated: true)
         case .mochyAccount:
             navigationController?.pushViewController(MochyAccountViewController(), animated: true)
         case .reverb:

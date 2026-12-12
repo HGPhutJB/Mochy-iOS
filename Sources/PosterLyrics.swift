@@ -433,35 +433,55 @@ final class PosterLyricsView: UIView {
     }
 
     /// Hạt bụi của một từ: lúc vào, các hạt từ bên phải/trên bay tới và ghép thành chữ; lúc đi, chữ tan thành hạt bay sang phải rồi mờ.
+    /// Mỗi hạt có motion blur: vẽ thành vệt từ vị trí vài khung trước tới vị trí hiện tại (vệt dài theo tốc độ, đuôi mờ hơn đầu).
     private func drawDust(_ ctx: CGContext, cell: WordCell, w: Int, index: Int, x: CGFloat, y: CGFloat, scale: CGFloat, e: CGFloat, out: CGFloat) {
         guard e < 0.999 || out > 0.001 else { return }
         let ww = cell.width * scale, hh = cell.height * scale
         let n = Int(min(120, max(26, ww * 1.1)))
+        ctx.setLineCap(.round)
         for p in 0..<n {
             let r1 = noise(index, w, p * 7 + 1), r2 = noise(index, w, p * 7 + 2), r3 = noise(index, w, p * 7 + 3)
             let r4 = noise(index, w, p * 7 + 4), r5 = noise(index, w, p * 7 + 5)
             // Đích: một điểm trong thân chữ (phần giữa chiều cao, nơi nét chữ dày hơn).
             let target = CGPoint(x: x + r1 * ww, y: y + hh * (0.28 + 0.6 * r2))
-            var pos = target
-            var a: CGFloat = 0
-            if e < 0.999 {
-                let k = 1 - e
-                let dist = 30 + r3 * 110
-                let ang = (r4 - 0.5) * 1.6                           // đa số đến từ bên phải, hơi chéo
-                let swirl = sin(k * 5 + r5 * 6.28) * 6 * k
-                pos = CGPoint(x: target.x + cos(ang) * dist * k * k + swirl, y: target.y + sin(ang) * dist * k * k - 14 * k * r5)
-                a = smoothstep(e / 0.3) * (1 - smoothstep((e - 0.72) / 0.28))
+            // Vị trí + độ mờ của hạt ở trạng thái (e, out) bất kỳ, dùng cho cả đầu vệt và đuôi vệt.
+            func place(_ e: CGFloat, _ out: CGFloat) -> (CGPoint, CGFloat) {
+                var pos = target
+                var a: CGFloat = 0
+                if e < 0.999 {
+                    let k = 1 - e
+                    let dist = 30 + r3 * 110
+                    let ang = (r4 - 0.5) * 1.6                           // đa số đến từ bên phải, hơi chéo
+                    let swirl = sin(k * 5 + r5 * 6.28) * 6 * k
+                    pos = CGPoint(x: target.x + cos(ang) * dist * k * k + swirl, y: target.y + sin(ang) * dist * k * k - 14 * k * r5)
+                    a = smoothstep(e / 0.3) * (1 - smoothstep((e - 0.72) / 0.28))
+                }
+                if out > 0.001 {
+                    let drift = CGPoint(x: 40 + r3 * 120, y: (r4 - 0.62) * 80)
+                    let m = smootherstep(out)
+                    pos = CGPoint(x: target.x + drift.x * m, y: target.y + drift.y * m - 10 * m * r5)
+                    a = max(a, smoothstep(out / 0.15) * (1 - smoothstep((out - 0.45) / 0.55)))
+                }
+                return (pos, a)
             }
-            if out > 0.001 {
-                let drift = CGPoint(x: 40 + r3 * 120, y: (r4 - 0.62) * 80)
-                let m = smootherstep(out)
-                pos = CGPoint(x: target.x + drift.x * m, y: target.y + drift.y * m - 10 * m * r5)
-                a = max(a, smoothstep(out / 0.15) * (1 - smoothstep((out - 0.45) / 0.55)))
-            }
+            let (head, a) = place(e, out)
             if a < 0.02 { continue }
+            // Đuôi vệt: lùi lại một nhịp ngắn (≈ 2 khung) theo tiến trình vào/ra.
+            let tail = place(min(1, max(0, e - 0.05)), max(0, out - 0.05)).0
             let size = 0.55 + r5 * 1.0
-            ctx.setFillColor(UIColor(white: 1, alpha: 0.7 * a).cgColor)
-            ctx.fillEllipse(in: CGRect(x: pos.x - size / 2, y: pos.y - size / 2, width: size, height: size))
+            ctx.setStrokeColor(UIColor(white: 1, alpha: 0.7 * a).cgColor)
+            ctx.setLineWidth(size)
+            let len = hypot(head.x - tail.x, head.y - tail.y)
+            if len < 0.8 {
+                ctx.setFillColor(UIColor(white: 1, alpha: 0.7 * a).cgColor)
+                ctx.fillEllipse(in: CGRect(x: head.x - size / 2, y: head.y - size / 2, width: size, height: size))
+            } else {
+                let cap = min(len, 28)
+                let d = CGPoint(x: (tail.x - head.x) / len, y: (tail.y - head.y) / len)
+                ctx.move(to: head)
+                ctx.addLine(to: CGPoint(x: head.x + d.x * cap, y: head.y + d.y * cap))
+                ctx.strokePath()
+            }
         }
     }
 }
