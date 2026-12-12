@@ -58,6 +58,8 @@ final class PosterRingView: UIView {
     private let fillLine = CAShapeLayer()
     private let ticks = CAShapeLayer()
     private let playedTicks = CAShapeLayer()
+    private let thumb = CAShapeLayer()
+    private let lineExtra: CGFloat = 9   // đường thanh nằm ngoài mép tròn 9pt
     private var tickAngles: [CGFloat] = []
     private var lastPlayedCount = -1
     private let tickCount = 44
@@ -86,9 +88,20 @@ final class PosterRingView: UIView {
         fillLine.strokeColor = UIColor.white.cgColor
         ticks.strokeColor = UIColor(white: 1, alpha: 0.4).cgColor
         playedTicks.strokeColor = UIColor.white.cgColor
-        // Kiểu Poster gốc: không vẽ đường cung, chỉ có thước vạch bên ngoài mép tròn (vạch đã hát trắng, chưa hát mờ).
-        baseLine.opacity = 0
-        fillLine.opacity = 0
+        // Thanh thời lượng là một đường liền ôm sát mép vòng tròn (phần đã phát trắng, phần chưa phát mờ) + chấm tròn ở đầu.
+        ticks.opacity = 0
+        playedTicks.opacity = 0
+        baseLine.lineCap = .round
+        fillLine.lineCap = .round
+        setLineWidths(3)
+        thumb.fillColor = UIColor.white.cgColor
+        thumb.path = UIBezierPath(ovalIn: CGRect(x: -5.5, y: -5.5, width: 11, height: 11)).cgPath
+        thumb.shadowColor = UIColor.black.cgColor
+        thumb.shadowOpacity = 0.35
+        thumb.shadowRadius = 3
+        thumb.shadowOffset = .zero
+        thumb.opacity = 0
+        host.layer.addSublayer(thumb)
         for l in [elapsedLabel, totalLabel] {
             l.font = AppFont.font(12, .semibold)
             l.textColor = .white
@@ -131,7 +144,7 @@ final class PosterRingView: UIView {
 
     private func arcPath(from startAngle: CGFloat, to endAngle: CGFloat) -> CGPath {
         // Đi theo chiều giảm góc (từ trái sang phải trên màn hình) = ngược chiều kim đồng hồ.
-        return UIBezierPath(arcCenter: circleCenter, radius: circleRadius, startAngle: startAngle, endAngle: endAngle, clockwise: false).cgPath
+        return UIBezierPath(arcCenter: circleCenter, radius: circleRadius + lineExtra, startAngle: startAngle, endAngle: endAngle, clockwise: false).cgPath
     }
 
     private func rebuildPaths() {
@@ -167,6 +180,7 @@ final class PosterRingView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fillLine.path = v > 0.001 ? arcPath(from: a.start, to: a.start + (a.end - a.start) * v) : nil
+        thumb.position = point(at: a.start + (a.end - a.start) * v, extra: lineExtra)
         let played = Int((v * CGFloat(tickCount)).rounded(.down))
         if played != lastPlayedCount {
             lastPlayedCount = played
@@ -221,13 +235,13 @@ final class PosterRingView: UIView {
         if !heard { barLevels.silence() }
         barLevels.ease(dt: dt)
         let path = UIBezierPath()
-        let gap: CGFloat = 38 + 12 * barsExpand
+        let gap: CGFloat = 18 + 12 * barsExpand
         for i in 0..<count {
             let t = count == 1 ? 0 : CGFloat(i) / CGFloat(count - 1)
             let a = start + (end - start) * t
             let level = CGFloat(barLevels.shown[i])
             let taper = 0.65 + 0.35 * min(t, 0.3) / 0.3     // đầu trái nằm trên chỗ bắt đầu lời: thanh thấp hơn chút
-            let len = 4 + (34 - 4) * level * taper
+            let len = 4 + (26 - 4) * level * taper
             let dir = CGPoint(x: cos(a), y: sin(a))
             let inner = CGPoint(x: c.x + dir.x * (r + gap), y: c.y + dir.y * (r + gap))
             path.move(to: inner)
@@ -268,9 +282,16 @@ final class PosterRingView: UIView {
         let w = CABasicAnimation(keyPath: "lineWidth")
         w.toValue = on ? 3.2 : 2.2
         w.duration = 0.25
-        ticks.lineWidth = on ? 3.2 : 2.2
-        playedTicks.lineWidth = on ? 3.2 : 2.2
-        ticks.add(w, forKey: "w"); playedTicks.add(w, forKey: "w")
+        w.fromValue = on ? 3 : 4.5
+        w.toValue = on ? 4.5 : 3
+        setLineWidths(on ? 4.5 : 3)
+        baseLine.add(w, forKey: "w"); fillLine.add(w, forKey: "w")
+        let o = CABasicAnimation(keyPath: "opacity")
+        o.duration = 0.25
+        o.fromValue = on ? 0 : 1
+        o.toValue = on ? 1 : 0
+        thumb.opacity = on ? 1 : 0
+        thumb.add(o, forKey: "o")
     }
 
     // MARK: - Chạm / kéo
@@ -311,6 +332,7 @@ final class PosterRingView: UIView {
             let a = arcs
             CATransaction.begin(); CATransaction.setDisableActions(true)
             fillLine.path = arcPath(from: a.start, to: a.start + (a.end - a.start) * CGFloat(v))
+            thumb.position = point(at: a.start + (a.end - a.start) * CGFloat(v), extra: lineExtra)
             let played = Int((CGFloat(v) * CGFloat(tickCount)).rounded(.down))
             if played != lastPlayedCount { lastPlayedCount = played; playedTicks.path = tickPath(range: 0..<played) }
             CATransaction.commit()

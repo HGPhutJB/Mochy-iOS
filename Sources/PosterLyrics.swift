@@ -127,8 +127,9 @@ private final class LineCells {
                 let w = words[j]
                 let s = w.rest >= 1 ? 1 : w.rest + (1 - w.rest) * grow(w.word, t)
                 scale[j] = s
-                baseline = max(baseline, w.baseline * s)
-                height = max(height, w.height * s)
+                // Chiều cao hàng tính theo cỡ ĐỈNH của từ nhấn nên các hàng đứng yên khi từ phóng to (chỉ các từ cùng hàng giãn ra).
+                baseline = max(baseline, w.baseline)
+                height = max(height, w.height)
                 j += 1
             }
             var cx: CGFloat = 0
@@ -139,7 +140,7 @@ private final class LineCells {
                 cx += w.width * scale[k] + space
             }
             bottom = rowTop + height
-            rowTop += height * 0.98
+            rowTop += height * 0.9
             i = j
         }
         totalHeight = bottom
@@ -265,7 +266,7 @@ final class PosterLyricsView: UIView {
         guard !words.isEmpty else { return nil }
         let shared = overlaps[index] || (index > 0 && overlaps[index - 1])
         let stackGap = baseSize * 0.28
-        let budget = shared ? (height * 0.94 - stackGap) / 2 : height * 0.94
+        let budget = (shared ? (height - stackGap) * 0.62 : height) + PosterLyricsView.padBottom * 0.5
         let scales = wordScales(words.map { $0.text })
         var base = baseSize
         var attempt = 0
@@ -282,14 +283,14 @@ final class PosterLyricsView: UIView {
             var x: CGFloat = 0, row = 0, rowHeight: CGFloat = 0, total: CGFloat = 0, widest: CGFloat = 0
             for i in words.indices {
                 let ww = sizes[i].width
-                if x > 0 && x + ww > width { total += rowHeight * 0.98; rowHeight = 0; x = 0; row += 1 }
+                if x > 0 && x + ww > width { total += rowHeight * 0.9; rowHeight = 0; x = 0; row += 1 }
                 rows[i] = row
                 x += ww + space
                 rowHeight = max(rowHeight, sizes[i].height)
                 widest = max(widest, ww)
             }
             total += rowHeight
-            if (widest <= width && total <= budget) || attempt >= 10 {
+            if (widest <= width && total <= budget) || attempt >= 22 {
                 var charStart = 0
                 var cells: [WordCell] = []
                 for (i, w) in words.enumerated() {
@@ -315,7 +316,7 @@ final class PosterLyricsView: UIView {
                 cache[index] = line
                 return line
             }
-            base *= 0.88
+            base *= 0.94
             attempt += 1
         }
     }
@@ -401,9 +402,10 @@ final class PosterLyricsView: UIView {
         let within = CGFloat(min(1, max(0, (t - cell.word.start) / max(0.001, cell.word.end - cell.word.start))))
         let swellEnvelope = hold * smootherstep(within / 0.2) * smootherstep((1 - within) / 0.12)
         let active = smootherstep(through / 0.15) * (1 - smootherstep(CGFloat((t - cell.word.end) / 0.45)))
-        ctx.saveGState()
-        ctx.translateBy(x: x, y: y)
-        ctx.scaleBy(x: scale, y: scale)
+        // Chữ vẽ đúng cỡ thật (không co giãn bằng ma trận) và đặt đúng ô điểm ảnh → hết rung/nhoè khi vị trí đổi từng khung.
+        let px = 1 / UIScreen.main.scale
+        func snap(_ v: CGFloat) -> CGFloat { return (v / px).rounded() * px }
+        let font = scale >= 0.999 && scale <= 1.001 ? cell.font : cell.font.withSize(cell.sizePx * scale)
         for (i, letter) in cell.letters.enumerated() {
             let c = CGFloat(i)
             let letterRise = k >= CGFloat(n) ? 1 : smootherstep((k - c + 0.8) / 3.2)
@@ -411,15 +413,14 @@ final class PosterLyricsView: UIView {
             let d = k - (c + 0.5)
             let wave = smootherstep((d + 1.6) / 1.6) * (1 - smootherstep(d / 3.2)) * active
             let swell = swellEnvelope * smootherstep((k - c + 0.35) / 1.4)
-            let liftPx = (rise * 0.07 + wave * 0.025 + swell * 0.02) * cell.sizePx
-            let zoom = 1 + wave * 0.035 + swell * 0.07
+            let liftPx = (rise * 0.07 + wave * 0.025 + swell * 0.02) * cell.sizePx * 0.9
             let lit = min(1, max(0, (front - (letter.x + letter.w / 2)) / max(1, soft)))
             let since = k - (c + 0.5)
             let trail: CGFloat = since <= 0 ? 1 : 1 - smootherstep(since / 2.5)
             var glow: CGFloat = letter.x >= front ? 0 : min(1, max(0, active * lit * (0.3 + 0.7 * trail) + swell * 0.6))
             if glow <= 0.04 { glow = 0 }
             let tone = dimAlpha + (1 - dimAlpha) * (letter.x + letter.w <= front - soft ? 1 : (letter.x >= front ? 0 : lit))
-            var attrs: [NSAttributedString.Key: Any] = [.font: cell.font, .foregroundColor: UIColor(white: 1, alpha: tone * alpha)]
+            var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(white: 1, alpha: tone * alpha)]
             if glow > 0 {
                 let sh = NSShadow()
                 sh.shadowColor = UIColor(white: 1, alpha: 0.6 * glow * alpha)
@@ -427,23 +428,15 @@ final class PosterLyricsView: UIView {
                 sh.shadowOffset = .zero
                 attrs[.shadow] = sh
             }
-            ctx.saveGState()
-            ctx.translateBy(x: letter.x, y: -liftPx)
-            let pv = CGPoint(x: letter.w / 2, y: cell.height * 0.85)
-            ctx.translateBy(x: pv.x, y: pv.y)
-            ctx.scaleBy(x: zoom, y: zoom)
-            ctx.translateBy(x: -pv.x, y: -pv.y)
-            (letter.text as NSString).draw(at: .zero, withAttributes: attrs)
-            ctx.restoreGState()
+            (letter.text as NSString).draw(at: CGPoint(x: snap(x + letter.x * scale), y: snap(y - liftPx * scale)), withAttributes: attrs)
         }
-        ctx.restoreGState()
     }
 
     /// Hạt bụi của một từ: lúc vào, các hạt từ bên phải/trên bay tới và ghép thành chữ; lúc đi, chữ tan thành hạt bay sang phải rồi mờ.
     private func drawDust(_ ctx: CGContext, cell: WordCell, w: Int, index: Int, x: CGFloat, y: CGFloat, scale: CGFloat, e: CGFloat, out: CGFloat) {
         guard e < 0.999 || out > 0.001 else { return }
         let ww = cell.width * scale, hh = cell.height * scale
-        let n = Int(min(46, max(10, ww * 0.45)))
+        let n = Int(min(120, max(26, ww * 1.1)))
         for p in 0..<n {
             let r1 = noise(index, w, p * 7 + 1), r2 = noise(index, w, p * 7 + 2), r3 = noise(index, w, p * 7 + 3)
             let r4 = noise(index, w, p * 7 + 4), r5 = noise(index, w, p * 7 + 5)
@@ -453,7 +446,7 @@ final class PosterLyricsView: UIView {
             var a: CGFloat = 0
             if e < 0.999 {
                 let k = 1 - e
-                let dist = 40 + r3 * 90
+                let dist = 30 + r3 * 110
                 let ang = (r4 - 0.5) * 1.6                           // đa số đến từ bên phải, hơi chéo
                 let swirl = sin(k * 5 + r5 * 6.28) * 6 * k
                 pos = CGPoint(x: target.x + cos(ang) * dist * k * k + swirl, y: target.y + sin(ang) * dist * k * k - 14 * k * r5)
@@ -466,8 +459,8 @@ final class PosterLyricsView: UIView {
                 a = max(a, smoothstep(out / 0.15) * (1 - smoothstep((out - 0.45) / 0.55)))
             }
             if a < 0.02 { continue }
-            let size = 0.9 + r5 * 1.8
-            ctx.setFillColor(UIColor(white: 1, alpha: 0.85 * a).cgColor)
+            let size = 0.55 + r5 * 1.0
+            ctx.setFillColor(UIColor(white: 1, alpha: 0.7 * a).cgColor)
             ctx.fillEllipse(in: CGRect(x: pos.x - size / 2, y: pos.y - size / 2, width: size, height: size))
         }
     }

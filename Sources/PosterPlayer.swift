@@ -23,6 +23,7 @@ final class PosterOverlayView: UIView {
         super.init(frame: frame)
         backgroundColor = .clear
         lyrics.onTap = { [weak self] in self?.onLyricsTap?() }
+        lyrics.clipsToBounds = true   // lời và bụi chỉ nằm trong khu vực giữa cung tròn, nút bên phải và tên bài
         addSubview(lyrics)
         artistLabel.font = AppFont.font(12, .semibold)
         artistLabel.textColor = UIColor(white: 1, alpha: 0.85)
