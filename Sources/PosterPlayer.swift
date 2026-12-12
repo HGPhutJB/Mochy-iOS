@@ -15,22 +15,15 @@ final class PosterOverlayView: UIView {
     var visualizerRoom: CGFloat = 0 { didSet { if oldValue != visualizerRoom { setNeedsLayout() } } }
     private var lyricRoom: CGFloat = 120
 
-    private let lyricLabel = UILabel()
+    private let lyrics = PosterLyricsView()
     private let artistLabel = UILabel()
     private let titleLabel = UILabel()
-    private var lastKey = ""
-    private var shownLine = -1
-    private let baseSize: CGFloat = 18
-    private let activeSize: CGFloat = 27
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
-        lyricLabel.numberOfLines = 0
-        lyricLabel.lineBreakMode = .byWordWrapping
-        lyricLabel.isUserInteractionEnabled = true
-        lyricLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(lyricTapped)))
-        addSubview(lyricLabel)
+        lyrics.onTap = { [weak self] in self?.onLyricsTap?() }
+        addSubview(lyrics)
         artistLabel.font = AppFont.font(12, .semibold)
         artistLabel.textColor = UIColor(white: 1, alpha: 0.85)
         titleLabel.font = AppFont.font(14, .bold)
@@ -86,15 +79,12 @@ final class PosterOverlayView: UIView {
         let lyricTop = min(u * 1.24 + visualizerRoom, artistY - 92)
         lyricRoom = max(60, artistY - 10 - lyricTop)
         let lyricWidth = w - 22 - pillW - 16 - side
-        lyricLabel.frame = CGRect(x: side, y: lyricTop, width: lyricWidth, height: lyricRoom)
+        let px = PosterLyricsView.padX, pt = PosterLyricsView.padTop, pb = PosterLyricsView.padBottom
+        lyrics.frame = CGRect(x: side - px, y: lyricTop - pt, width: lyricWidth + px, height: lyricRoom + pt + pb)
+        // Cỡ chữ gốc của Android: 0,12 × bề ngang, kẹp 34…56 (tự thu nhỏ nếu không vừa chỗ).
+        lyrics.baseSize = min(56, max(34, w * 0.12))
         artistLabel.frame = CGRect(x: side, y: artistY, width: lyricWidth, height: 18)
         titleLabel.frame = CGRect(x: side, y: h * 0.945 - 10, width: lyricWidth, height: 20)
-        sizeLyricToFit()
-    }
-
-    private func sizeLyricToFit() {
-        let fit = lyricLabel.sizeThatFits(CGSize(width: lyricLabel.bounds.width, height: .greatestFiniteMagnitude))
-        lyricLabel.frame.size.height = min(max(fit.height, 40), lyricRoom)
     }
 
     private var heartLiked = false
@@ -122,56 +112,8 @@ final class PosterOverlayView: UIView {
         playButton.setImage((playing ? Icons.pause(24) : Icons.play(24)).withRenderingMode(.alwaysTemplate), for: .normal)
     }
 
-    @objc private func lyricTapped() { onLyricsTap?() }
-
-    /// Cập nhật lời: `line` là dòng đang hát (nil = chưa có/không lời), `index` để biết khi nào đổi dòng, `time` là giây hiện tại.
-    func update(line: LyricLine?, index: Int, time: Double) {
-        guard let line = line, !line.text.isEmpty else {
-            if shownLine != -1 { shownLine = -1; lastKey = ""; fade(to: nil) }
-            return
-        }
-        // Chữ chỉ dựng lại khi từ đang hát đổi (hoặc khi đổi dòng) để khỏi vẽ lại mỗi khung hình.
-        var activeWord = -1
-        if !line.words.isEmpty {
-            for (i, w) in line.words.enumerated() where time >= w.start { activeWord = i }
-        }
-        let key = "\(index)/\(activeWord)"
-        guard key != lastKey else { return }
-        lastKey = key
-        let text = attributed(line: line, activeWord: activeWord, time: time)
-        if shownLine != index {
-            shownLine = index
-            fade(to: text)
-        } else {
-            lyricLabel.attributedText = text
-            sizeLyricToFit()
-        }
-    }
-
-    private func fade(to text: NSAttributedString?) {
-        UIView.transition(with: lyricLabel, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction], animations: {
-            self.lyricLabel.attributedText = text
-        }, completion: nil)
-        sizeLyricToFit()
-    }
-
-    private func attributed(line: LyricLine, activeWord: Int, time: Double) -> NSAttributedString {
-        let para = NSMutableParagraphStyle()
-        para.lineSpacing = 2
-        let out = NSMutableAttributedString()
-        if line.words.isEmpty {
-            out.append(NSAttributedString(string: line.text, attributes: [
-                .font: AppFont.font(22, .bold), .foregroundColor: UIColor.white, .paragraphStyle: para]))
-            return out
-        }
-        for (i, w) in line.words.enumerated() {
-            let sung = i < activeWord || (i == activeWord && time >= w.end)
-            let active = i == activeWord && !sung
-            let font = active ? AppFont.font(activeSize, .bold) : AppFont.font(baseSize, .semibold)
-            let color = (sung || active) ? UIColor.white : UIColor(white: 1, alpha: 0.38)
-            let piece = w.text
-            out.append(NSAttributedString(string: piece, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: para]))
-        }
-        return out
+    /// Nạp lời của bài đang phát (đã có mốc thời gian); bản vẽ tự chạy theo PlayerEngine.livePosition.
+    func setLines(_ lines: [LyricLine]) {
+        lyrics.setLines(lines)
     }
 }

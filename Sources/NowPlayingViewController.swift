@@ -439,8 +439,7 @@ final class NowPlayingViewController: UIViewController {
     private func posterTick() {
         let engine = PlayerEngine.shared
         let t = engine.livePosition
-        let at = lyricsView.activeLine(at: t)
-        posterOverlay.update(line: at?.line, index: at?.index ?? -1, time: t)
+        posterOverlay.setLines(lyricsView.syncedLines)
         if engine.duration > 0 { posterRing.value = min(1, max(0, t / engine.duration)) }
     }
 

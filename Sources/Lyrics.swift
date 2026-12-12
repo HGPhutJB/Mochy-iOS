@@ -853,6 +853,8 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private let table = UITableView(frame: .zero, style: .plain)
     private let statusLabel = UILabel()
     private var lines: [LyricLine] = []
+    /// Các dòng lời đã có mốc thời gian của bài hiện tại (kiểu Poster tự vẽ từ danh sách này).
+    var syncedLines: [LyricLine] { return lines }
     private var plain: String?
     private var current = -1
     private var userScrolledAt = Date.distantPast
