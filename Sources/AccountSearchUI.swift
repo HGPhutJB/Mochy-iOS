@@ -61,6 +61,8 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
     private let avatarView = UIImageView()
     private let nameLabel = UILabel()
     private let countLabel = UILabel()
+    private let grid = PlaylistGridView()
+    private let card = PremiumProfileCard()
 
     init(username: String) {
         self.username = username
@@ -85,7 +87,12 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
         countLabel.font = Theme.regular(14)
         countLabel.textColor = Theme.secondaryText
         countLabel.textAlignment = .center
-        [avatarView, nameLabel, countLabel].forEach { header.addSubview($0) }
+        [avatarView, nameLabel, countLabel, card, grid].forEach { header.addSubview($0) }
+        card.isHidden = true
+        grid.onSelect = { [weak self] list in
+            guard let self = self else { return }
+            self.navigationController?.pushViewController(SharedPlaylistViewController(playlist: list, owner: self.username), animated: true)
+        }
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background
@@ -126,6 +133,7 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
                 self.profile = profile
                 if let photo = profile.avatar { self.avatarView.image = AccountAvatarButton.render(letter: nil, photo: photo, side: 96) }
                 self.messageLabel.text = profile.playlists.isEmpty ? L("Người này chưa chia sẻ playlist nào.") : nil
+                self.grid.playlists = profile.playlists
                 self.layoutHeader()
                 self.tableView.reloadData()
             } else {
@@ -141,7 +149,29 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
 
     private func layoutHeader() {
         let w = tableView.bounds.width > 0 ? tableView.bounds.width : view.bounds.width
-        header.frame = CGRect(x: 0, y: 0, width: w, height: 190)
+        let n = profile?.playlists.count ?? 0
+        let gridWidth = w - 32
+        let gridHeight = grid.height(forWidth: gridWidth)
+        if let p = profile, let style = p.premium {
+            // Hồ sơ Premium: thẻ biểu ngữ + tên theo font/màu người đó chọn (lấy từ máy chủ, không cần cập nhật app).
+            avatarView.isHidden = true; nameLabel.isHidden = true; card.isHidden = false
+            var st = style
+            st.hasBanner = p.banner != nil
+            card.custom = (p.username, p.avatar, st, p.banner)
+            card.refresh()
+            card.frame = CGRect(x: 16, y: 12, width: gridWidth, height: 206)
+            countLabel.text = Lf("%@ playlist công khai", n)
+            countLabel.frame = CGRect(x: 16, y: 226, width: w - 32, height: 20)
+            countLabel.textAlignment = .left
+            grid.frame = CGRect(x: 16, y: 256, width: gridWidth, height: gridHeight)
+            header.frame = CGRect(x: 0, y: 0, width: w, height: 256 + gridHeight + 20)
+            tableView.tableHeaderView = header
+            return
+        }
+        avatarView.isHidden = false; nameLabel.isHidden = false; card.isHidden = true
+        countLabel.textAlignment = .center
+        grid.frame = CGRect(x: 16, y: 190, width: gridWidth, height: gridHeight)
+        header.frame = CGRect(x: 0, y: 0, width: w, height: 190 + gridHeight + 20)
         avatarView.center = CGPoint(x: w / 2, y: 68)
         let text = NSMutableAttributedString(string: "@" + username + " ", attributes: [.font: Theme.heavy(22), .foregroundColor: Theme.primaryText])
         if let tick = CloudSocial.tick(for: username, badges: profile?.badges ?? []) {
@@ -152,13 +182,12 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
         }
         nameLabel.attributedText = text
         nameLabel.frame = CGRect(x: 16, y: 126, width: w - 32, height: 30)
-        let n = profile?.playlists.count ?? 0
         countLabel.text = profile == nil ? nil : Lf("%@ playlist công khai", n)
         countLabel.frame = CGRect(x: 16, y: 156, width: w - 32, height: 20)
         tableView.tableHeaderView = header
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { return profile?.playlists.count ?? 0 }
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { return 0 }   // playlist hiển thị dạng ô trong header
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat { return 68 }
 

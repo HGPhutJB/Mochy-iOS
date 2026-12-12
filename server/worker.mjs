@@ -32,6 +32,24 @@ const MAX_BLOB = 2 * 1024 * 1024;
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 365;
 const ITERATIONS = 100000;
 
+// Mochy Premium: kiểu hồ sơ hợp lệ (máy chủ kiểm tra lại, không tin app).
+const PREMIUM_FONTS = ['system', 'georgia', 'palatino', 'baskerville', 'didot', 'avenir', 'menlo', 'times'];
+const hexColor = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null);
+function cleanStyle(x) {
+  if (!x || typeof x !== 'object') return null;
+  const a = hexColor(x.colorA), b = hexColor(x.colorB);
+  return {
+    font: PREMIUM_FONTS.includes(x.font) ? x.font : 'system',
+    colorA: a || '#ffffff',
+    colorB: b || a || '#ffffff',
+    banner: Math.max(0, Math.min(5, Number.isInteger(x.banner) ? x.banner : 0)),
+    badge: x.badge !== false,
+  };
+}
+async function sha256Hex(text) {
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+}
+
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 function cleanSong(x) {
   if (!x || typeof x !== 'object') return null;
@@ -94,6 +112,9 @@ export class MochyDO extends DurableObject {
     s.exec('CREATE TABLE IF NOT EXISTS data (name TEXT PRIMARY KEY, version INTEGER NOT NULL, updated INTEGER NOT NULL, blob TEXT NOT NULL)');
     s.exec('CREATE TABLE IF NOT EXISTS avatars (name TEXT PRIMARY KEY, image TEXT NOT NULL)');
     // Quyền riêng tư: profile=1 thì hồ sơ (tên, ảnh) hiện khi người khác tìm; playlist chỉ hiện khi nằm trong bảng shared (mặc định riêng tư).
+    // Mochy Premium: mỗi key (lưu dạng băm) chỉ gắn với một tài khoản; kiểu hồ sơ + ảnh bìa nằm ở đây để người khác thấy ngay.
+    s.exec('CREATE TABLE IF NOT EXISTS premium (name TEXT PRIMARY KEY, keyhash TEXT NOT NULL UNIQUE, since INTEGER NOT NULL, style TEXT NOT NULL DEFAULT \'{}\')');
+    s.exec('CREATE TABLE IF NOT EXISTS banners (name TEXT PRIMARY KEY, image TEXT NOT NULL)');
     s.exec('CREATE TABLE IF NOT EXISTS privacy (name TEXT PRIMARY KEY, profile INTEGER NOT NULL DEFAULT 0)');
     s.exec('CREATE TABLE IF NOT EXISTS shared (name TEXT NOT NULL, pid TEXT NOT NULL, title TEXT NOT NULL, songs TEXT NOT NULL, PRIMARY KEY (name, pid))');
   }
@@ -157,6 +178,16 @@ export class MochyDO extends DurableObject {
 
   async userExists(name) {
     return !!(await this.getUser(name));
+  }
+
+  premiumOf(name) {
+    const row = this.one('SELECT style FROM premium WHERE name = ?', name);
+    if (!row) return null;
+    let style = {};
+    try { style = JSON.parse(row.style) || {}; } catch (e) { /* bỏ qua */ }
+    const s = cleanStyle(style) || cleanStyle({});
+    s.hasBanner = !!this.one('SELECT 1 AS x FROM banners WHERE name = ?', name);
+    return s;
   }
 
   isPublicProfile(name) {
@@ -253,6 +284,8 @@ export class MochyDO extends DurableObject {
     if (path === '/account' && request.method === 'DELETE') {
       this.run('DELETE FROM data WHERE name = ?', who.name);
       this.run('DELETE FROM avatars WHERE name = ?', who.name);
+      this.run('DELETE FROM banners WHERE name = ?', who.name);
+      this.run('DELETE FROM premium WHERE name = ?', who.name);
       this.run('DELETE FROM privacy WHERE name = ?', who.name);
       this.run('DELETE FROM shared WHERE name = ?', who.name);
       this.run('DELETE FROM sessions WHERE name = ?', who.name);
@@ -303,6 +336,64 @@ export class MochyDO extends DurableObject {
       return reply({ ok: true });
     }
 
+    // --- Mochy Premium ---
+    if (path === '/premium' && request.method === 'GET') {
+      const p = this.premiumOf(who.name);
+      return reply({ premium: !!p, style: p });
+    }
+
+    if (path === '/premium/redeem' && request.method === 'POST') {
+      const body = await readJSON(request);
+      const key = body && typeof body.key === 'string' ? body.key.trim().toLowerCase() : '';
+      if (!/^[a-z0-9-]{6,64}$/.test(key)) return fail(400, 'Key không hợp lệ');
+      if (!this.allow(`redeem:${who.name}`, 10, 3600) || !this.allow(`redeemip:${ip}`, 30, 3600)) return fail(429, 'Nhập sai quá nhiều lần, thử lại sau');
+      const valid = String(this.env.PREMIUM_KEYS || '').split(/[\s,;]+/).map((k) => k.trim().toLowerCase()).filter(Boolean);
+      if (!valid.includes(key)) return fail(403, 'Key không đúng');
+      const keyhash = await sha256Hex('premium|' + key);
+      const mine = this.one('SELECT keyhash FROM premium WHERE name = ?', who.name);
+      if (mine) return reply({ premium: true, style: this.premiumOf(who.name) });   // đã là Premium
+      const taken = this.one('SELECT name FROM premium WHERE keyhash = ?', keyhash);
+      if (taken) return fail(409, 'Key này đã được dùng cho một tài khoản khác');
+      this.run('INSERT INTO premium (name, keyhash, since, style) VALUES (?, ?, ?, ?)', who.name, keyhash, Date.now(), JSON.stringify(cleanStyle({})));
+      return reply({ premium: true, style: this.premiumOf(who.name) });
+    }
+
+    if (path === '/premium/style' && request.method === 'PUT') {
+      if (!this.one('SELECT 1 AS x FROM premium WHERE name = ?', who.name)) return fail(403, 'Cần Mochy Premium');
+      const body = await readJSON(request);
+      const style = cleanStyle(body);
+      if (!style) return fail(400, 'Dữ liệu không hợp lệ');
+      if (!this.allow(`pstyle:${who.name}`, 120, 3600)) return fail(429, 'Đổi quá nhiều lần, thử lại sau');
+      this.run('UPDATE premium SET style = ? WHERE name = ?', JSON.stringify(style), who.name);
+      return reply({ ok: true });
+    }
+
+    if (path === '/premium/banner' && request.method === 'GET') {
+      const target = (url.searchParams.get('user') || who.name).toLowerCase();
+      if (!validName(target)) return fail(400, 'Tên không hợp lệ');
+      if (target !== who.name && !this.isPublicProfile(target)) return reply({ image: null });
+      if (!this.one('SELECT 1 AS x FROM premium WHERE name = ?', target)) return reply({ image: null });
+      const row = this.one('SELECT image FROM banners WHERE name = ?', target);
+      return reply({ image: row ? row.image : null });
+    }
+
+    if (path === '/premium/banner' && request.method === 'PUT') {
+      if (!this.one('SELECT 1 AS x FROM premium WHERE name = ?', who.name)) return fail(403, 'Cần Mochy Premium');
+      const body = await readJSON(request);
+      const image = body && body.image;
+      if (typeof image !== 'string' || image.length > 260000 || !image.startsWith('/9j/') || !/^[A-Za-z0-9+/=]+$/.test(image)) {
+        return fail(400, 'Ảnh bìa không hợp lệ hoặc quá lớn');
+      }
+      if (!this.allow(`banner:${who.name}`, 20, 3600)) return fail(429, 'Đổi ảnh quá nhiều lần, thử lại sau');
+      this.run('INSERT OR REPLACE INTO banners (name, image) VALUES (?, ?)', who.name, image);
+      return reply({ ok: true });
+    }
+
+    if (path === '/premium/banner' && request.method === 'DELETE') {
+      this.run('DELETE FROM banners WHERE name = ?', who.name);
+      return reply({ ok: true });
+    }
+
     // --- Quyền riêng tư + tìm tài khoản ---
     if (path === '/privacy' && request.method === 'GET') {
       const row = this.one('SELECT profile FROM privacy WHERE name = ?', who.name);
@@ -337,7 +428,7 @@ export class MochyDO extends DurableObject {
       const rows = this.rows(
         "SELECT name FROM privacy WHERE profile = 1 AND name != ? AND name LIKE ? ESCAPE '\\' ORDER BY CASE WHEN name LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, name LIMIT 20",
         who.name, `%${esc}%`, `${esc}%`);
-      return reply({ users: rows.map((r) => ({ username: r.name, badges: BADGES[r.name] || [] })) });
+      return reply({ users: rows.map((r) => ({ username: r.name, badges: BADGES[r.name] || [], premium: !!this.one('SELECT 1 AS x FROM premium WHERE name = ?', r.name) })) });
     }
 
     if (path === '/user' && request.method === 'GET') {
@@ -350,7 +441,10 @@ export class MochyDO extends DurableObject {
         try { songs = JSON.parse(r.songs); } catch (e) { /* bỏ qua */ }
         return { id: r.pid, name: r.title, songs };
       });
-      return reply({ username: target, badges: BADGES[target] || [], avatar: av ? av.image : null, playlists: lists });
+      const prem = this.premiumOf(target);
+      let banner = null;
+      if (prem && prem.hasBanner) { const b = this.one('SELECT image FROM banners WHERE name = ?', target); banner = b ? b.image : null; }
+      return reply({ username: target, badges: BADGES[target] || [], avatar: av ? av.image : null, playlists: lists, premium: prem, banner });
     }
 
     // Dịch lời bằng Workers AI (m2m100). Cần đăng nhập, có giới hạn tốc độ.

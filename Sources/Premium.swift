@@ -11,7 +11,7 @@ import CommonCrypto
 
 /// Mochy Premium: nhập key để mở trang tuỳ chỉnh hồ sơ (màu tên, biểu ngữ, huy hiệu) kiểu Nitro.
 /// Key không nằm trong mã nguồn ở dạng chữ: chỉ có băm PBKDF2-SHA256 (200.000 vòng, salt riêng) của từng key, nên đọc mã cũng không lấy được key.
-/// Chưa có máy chủ nên một key kích hoạt được trên nhiều máy; muốn mỗi key chỉ dùng một lần cần thêm dịch vụ kiểm tra phía máy chủ.
+/// Khi đã đăng nhập, máy chủ kiểm tra key và gắn mỗi key với một tài khoản; kiểu hồ sơ + ảnh bìa lưu trên máy chủ để người khác thấy ngay.
 enum PremiumGate {
     private static let salt = Data(base64Encoded: "OiPBxZs0GtdFJqYbUpJGIA==")!
     private static let hashes: Set<String> = [
@@ -89,17 +89,138 @@ enum PremiumGate {
         ("Than", UIColor(white: 0.08, alpha: 1), UIColor(white: 0.3, alpha: 1)),
     ]
 
+    // Kiểu hồ sơ lưu trên máy; mỗi lần đổi sẽ tự đẩy lên máy chủ (nếu đã đăng nhập) để người khác thấy ngay.
+    static var font: String {
+        get { return d.string(forKey: "premium.font") ?? "system" }
+        set { d.set(newValue, forKey: "premium.font"); touched() }
+    }
+    static var colorA: String { return d.string(forKey: "premium.colorA") ?? "#ffffff" }
+    static var colorB: String { return d.string(forKey: "premium.colorB") ?? colorA }
+    static func setColors(_ a: UIColor, _ b: UIColor) {
+        d.set(PremiumStyle.hex(a), forKey: "premium.colorA"); d.set(PremiumStyle.hex(b), forKey: "premium.colorB"); touched()
+    }
+    /// Chỉ số màu mẫu đang dùng, -1 nếu là màu tuỳ chỉnh.
     static var nameIndex: Int {
-        get { return min(max(0, d.integer(forKey: "premium.name")), nameColors.count - 1) }
-        set { d.set(newValue, forKey: "premium.name"); NotificationCenter.default.post(name: changed, object: nil) }
+        return nameColors.firstIndex { PremiumStyle.hex($0.1) == colorA && PremiumStyle.hex($0.2) == colorB } ?? -1
     }
     static var bannerIndex: Int {
         get { return min(max(0, d.integer(forKey: "premium.banner")), banners.count - 1) }
-        set { d.set(newValue, forKey: "premium.banner"); NotificationCenter.default.post(name: changed, object: nil) }
+        set { d.set(newValue, forKey: "premium.banner"); touched() }
     }
     static var showBadge: Bool {
         get { return d.object(forKey: "premium.badge") == nil ? true : d.bool(forKey: "premium.badge") }
-        set { d.set(newValue, forKey: "premium.badge"); NotificationCenter.default.post(name: changed, object: nil) }
+        set { d.set(newValue, forKey: "premium.badge"); touched() }
+    }
+
+    static var style: PremiumStyle {
+        var s = PremiumStyle()
+        s.font = font; s.colorA = colorA; s.colorB = colorB; s.banner = bannerIndex; s.badge = showBadge
+        s.hasBanner = bannerImage != nil
+        return s
+    }
+
+    // Ảnh bìa (biểu ngữ) do người dùng chọn: cắt 3:1, 900x300, lưu tệp JPEG trong thư mục của app.
+    private static var bannerFile: URL { return Library.supportDirectory.appendingPathComponent("premium-banner.jpg") }
+    private static var bannerCache: UIImage?
+    static var bannerImage: UIImage? {
+        if let c = bannerCache { return c }
+        guard let data = try? Data(contentsOf: bannerFile), let img = UIImage(data: data) else { return nil }
+        bannerCache = img
+        return img
+    }
+
+    static func setBanner(_ image: UIImage?, completion: @escaping (String?) -> Void) {
+        guard let image = image else {
+            try? FileManager.default.removeItem(at: bannerFile); bannerCache = nil
+            NotificationCenter.default.post(name: changed, object: nil)
+            if MochyCloud.shared.isLoggedIn { MochyCloud.shared.request("/premium/banner", method: "DELETE", body: nil, auth: true) { _, _ in } }
+            completion(nil); return
+        }
+        let size = CGSize(width: 900, height: 300)
+        let cut = UIGraphicsImageRenderer(size: size).image { _ in
+            let w = max(image.size.width, 1), h = max(image.size.height, 1)
+            let k = max(size.width / w, size.height / h)
+            let sz = CGSize(width: w * k, height: h * k)
+            image.draw(in: CGRect(x: (size.width - sz.width) / 2, y: (size.height - sz.height) / 2, width: sz.width, height: sz.height))
+        }
+        guard let data = cut.jpegData(compressionQuality: 0.78) else { completion(L("Không xử lý được ảnh.")); return }
+        do { try data.write(to: bannerFile, options: .atomic) } catch { completion(L("Không lưu được ảnh.")); return }
+        bannerCache = cut
+        NotificationCenter.default.post(name: changed, object: nil)
+        pushStyleNow()
+        guard MochyCloud.shared.isLoggedIn else { completion(nil); return }
+        MochyCloud.shared.request("/premium/banner", method: "PUT", body: ["image": data.base64EncodedString()], auth: true) { status, json in
+            completion(status == 200 ? nil : ((json?["error"] as? String) ?? L("Không tải được ảnh bìa lên máy chủ.")))
+        }
+    }
+
+    // MARK: - Đồng bộ với máy chủ
+
+    private static var pushWork: DispatchWorkItem?
+    private static func touched() {
+        d.set(true, forKey: "premium.styled")
+        NotificationCenter.default.post(name: changed, object: nil)
+        pushWork?.cancel()
+        let w = DispatchWorkItem { pushStyleNow() }
+        pushWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: w)
+    }
+
+    static func pushStyleNow() {
+        guard isActive, MochyCloud.shared.isLoggedIn else { return }
+        MochyCloud.shared.request("/premium/style", method: "PUT", body: style.payload, auth: true) { _, _ in }
+    }
+
+    /// Ghi chú trạng thái máy chủ để hiện trên màn Premium ("Người khác đã thấy hồ sơ của bạn" / lý do chưa thấy).
+    static var serverNote: String? { return d.string(forKey: "premium.serverNote") }
+
+    private static func apply(server s: PremiumStyle) {
+        d.set(s.font, forKey: "premium.font"); d.set(s.colorA, forKey: "premium.colorA"); d.set(s.colorB, forKey: "premium.colorB")
+        d.set(s.banner, forKey: "premium.banner"); d.set(s.badge, forKey: "premium.badge")
+    }
+
+    /// Đối chiếu với máy chủ: nếu tài khoản đã Premium thì bật và lấy kiểu về (khi máy này chưa chỉnh gì),
+    /// nếu chưa mà máy đã có key (nhập lúc chưa đăng nhập) thì đổi key đó cho tài khoản.
+    static func syncServer(completion: (() -> Void)? = nil) {
+        guard MochyCloud.shared.isLoggedIn else { completion?(); return }
+        MochyCloud.shared.request("/premium", method: "GET", body: nil, auth: true) { status, json in
+            guard status == 200, let json = json else { d.set(nil, forKey: "premium.serverNote"); completion?(); return }
+            if (json["premium"] as? Bool) == true, let remote = PremiumStyle(json: json["style"]) {
+                d.set(true, forKey: "premium.active")
+                d.removeObject(forKey: "premium.pendingKey")
+                d.set(L("Hồ sơ Premium của bạn đã hiển thị cho mọi người."), forKey: "premium.serverNote")
+                if !d.bool(forKey: "premium.styled") { apply(server: remote) } else { pushStyleNow() }
+                NotificationCenter.default.post(name: changed, object: nil)
+                completion?()
+            } else if isActive, let key = d.string(forKey: "premium.pendingKey") {
+                redeem(key) { err in
+                    if let err = err { d.set(err, forKey: "premium.serverNote") }
+                    NotificationCenter.default.post(name: changed, object: nil)
+                    completion?()
+                }
+            } else {
+                if isActive { d.set(L("Tài khoản này chưa gắn key Premium nên người khác chưa thấy hồ sơ. Nhập lại key khi đã đăng nhập."), forKey: "premium.serverNote") }
+                completion?()
+            }
+        }
+    }
+
+    /// Đổi key trên máy chủ (key chỉ gắn được với một tài khoản). Trả về lỗi (nếu có).
+    static func redeem(_ key: String, completion: @escaping (String?) -> Void) {
+        MochyCloud.shared.request("/premium/redeem", method: "POST", body: ["key": key], auth: true) { status, json in
+            if status == 200 {
+                d.set(true, forKey: "premium.active")
+                d.removeObject(forKey: "premium.pendingKey")
+                d.set(L("Hồ sơ Premium của bạn đã hiển thị cho mọi người."), forKey: "premium.serverNote")
+                pushStyleNow()
+                if let img = bannerImage, let data = img.jpegData(compressionQuality: 0.78) {
+                    MochyCloud.shared.request("/premium/banner", method: "PUT", body: ["image": data.base64EncodedString()], auth: true) { _, _ in }
+                }
+                completion(nil)
+            } else {
+                completion((json?["error"] as? String) ?? L("Không kết nối được máy chủ."))
+            }
+        }
     }
 
     // Khoá tạm khi nhập sai: 3 lần → 30 giây, 6 lần → 5 phút.
@@ -108,9 +229,30 @@ enum PremiumGate {
         return max(0, until.timeIntervalSinceNow)
     }
 
-    /// Kiểm tra key (chạy nền), gọi lại trên luồng chính. Đúng thì bật Premium.
-    static func activate(_ raw: String, completion: @escaping (Bool) -> Void) {
+    /// Kích hoạt key. Đã đăng nhập: máy chủ kiểm tra và gắn key vào tài khoản (nguồn chính xác nhất).
+    /// Chưa đăng nhập: kiểm tra băm trên máy, nhớ key để tự đổi khi đăng nhập. Gọi lại trên luồng chính: (thành công, thông báo lỗi).
+    static func activate(_ raw: String, completion: @escaping (Bool, String?) -> Void) {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        func fail() {
+            let n = d.integer(forKey: "premium.fails") + 1
+            d.set(n, forKey: "premium.fails")
+            let wait: TimeInterval = n >= 6 ? 300 : (n >= 3 ? 30 : 0)
+            if wait > 0 { d.set(Date().addingTimeInterval(wait), forKey: "premium.lockUntil") }
+        }
+        if MochyCloud.shared.isLoggedIn {
+            redeem(key) { err in
+                if err == nil {
+                    d.removeObject(forKey: "premium.fails"); d.removeObject(forKey: "premium.lockUntil")
+                    d.set(Date(), forKey: "premium.since")
+                    NotificationCenter.default.post(name: changed, object: nil)
+                    completion(true, nil)
+                } else {
+                    if err == "Key không đúng" { fail() }
+                    completion(false, err)
+                }
+            }
+            return
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             var ok = false
             if let derived = DevGate.pbkdf2(Data((key + "|premium").utf8), salt: salt, length: 32) {
@@ -120,15 +262,12 @@ enum PremiumGate {
                 if ok {
                     d.removeObject(forKey: "premium.fails"); d.removeObject(forKey: "premium.lockUntil")
                     d.set(true, forKey: "premium.active")
+                    d.set(key, forKey: "premium.pendingKey")
                     d.set(Date(), forKey: "premium.since")
+                    d.set(L("Đăng nhập tài khoản Mochy để người khác thấy hồ sơ Premium của bạn."), forKey: "premium.serverNote")
                     NotificationCenter.default.post(name: changed, object: nil)
-                } else {
-                    let n = d.integer(forKey: "premium.fails") + 1
-                    d.set(n, forKey: "premium.fails")
-                    let wait: TimeInterval = n >= 6 ? 300 : (n >= 3 ? 30 : 0)
-                    if wait > 0 { d.set(Date().addingTimeInterval(wait), forKey: "premium.lockUntil") }
-                }
-                completion(ok)
+                } else { fail() }
+                completion(ok, ok ? nil : L("Key không đúng"))
             }
         }
     }
@@ -139,35 +278,34 @@ enum PremiumGate {
     }
 }
 
-/// Thẻ hồ sơ: biểu ngữ chuyển sắc, ảnh đại diện tròn, tên có màu chuyển sắc và huy hiệu PREMIUM.
+/// Thẻ hồ sơ: biểu ngữ (ảnh hoặc chuyển sắc), ảnh đại diện tròn, tên theo font/màu đã chọn và huy hiệu PREMIUM.
 final class PremiumProfileCard: UIView {
-    private let banner = CAGradientLayer()
-    private let avatar = UILabel()
-    private let nameLabel = UILabel()
-    private let nameGradient = CAGradientLayer()
+    private let bannerGradient = CAGradientLayer()
+    private let bannerImage = UIImageView()
+    private let avatar = UIImageView()
+    private let nameView = PremiumNameView()
     private let badge = UILabel()
     private let sub = UILabel()
+    /// Dữ liệu hiển thị; nil nghĩa là dùng của chính mình.
+    var custom: (name: String, avatar: UIImage?, style: PremiumStyle, banner: UIImage?)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         layer.cornerRadius = 20
         clipsToBounds = true
         backgroundColor = UIColor(white: 0.12, alpha: 1)
-        banner.startPoint = CGPoint(x: 0, y: 0); banner.endPoint = CGPoint(x: 1, y: 1)
-        layer.addSublayer(banner)
-        avatar.textAlignment = .center
-        avatar.font = Theme.bold(30)
-        avatar.textColor = .white
-        avatar.backgroundColor = UIColor(white: 0.2, alpha: 1)
+        bannerGradient.startPoint = CGPoint(x: 0, y: 0); bannerGradient.endPoint = CGPoint(x: 1, y: 1)
+        layer.addSublayer(bannerGradient)
+        bannerImage.contentMode = .scaleAspectFill
+        bannerImage.clipsToBounds = true
+        addSubview(bannerImage)
+        avatar.contentMode = .scaleAspectFill
         avatar.layer.cornerRadius = 40
         avatar.layer.borderWidth = 5
         avatar.layer.borderColor = UIColor(white: 0.12, alpha: 1).cgColor
         avatar.clipsToBounds = true
         addSubview(avatar)
-        nameLabel.font = Theme.bold(22)
-        nameLabel.textColor = .white
-        nameGradient.startPoint = CGPoint(x: 0, y: 0.5); nameGradient.endPoint = CGPoint(x: 1, y: 0.5)
-        addSubview(nameLabel)
+        addSubview(nameView)
         badge.font = Theme.bold(11)
         badge.text = "  ✦ PREMIUM  "
         badge.textColor = .black
@@ -183,39 +321,39 @@ final class PremiumProfileCard: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
     func refresh() {
-        let name = (MochyCloud.shared.isLoggedIn ? MochyCloud.shared.username : nil) ?? L("Bạn")
-        nameLabel.text = name
-        avatar.text = String(name.prefix(1)).uppercased()
-        sub.text = MochyCloud.shared.isLoggedIn ? "@" + name : L("Chưa đăng nhập tài khoản Mochy")
-        let b = PremiumGate.banners[PremiumGate.bannerIndex]
-        banner.colors = [b.1.cgColor, b.2.cgColor]
-        let n = PremiumGate.nameColors[PremiumGate.nameIndex]
-        nameGradient.colors = [n.1.cgColor, n.2.cgColor]
-        badge.isHidden = !PremiumGate.showBadge
+        let cloud = MochyCloud.shared
+        let name = custom?.name ?? ((cloud.isLoggedIn ? cloud.username : nil) ?? L("Bạn"))
+        let style = custom?.style ?? PremiumGate.style
+        let photo = custom != nil ? custom?.avatar : cloud.avatarImage
+        nameView.text = name
+        nameView.style = style
+        nameView.size = 22
+        avatar.image = AccountAvatarButton.render(letter: photo == nil ? String(name.prefix(1)).uppercased() : nil, photo: photo, side: 80)
+        sub.text = (custom != nil || cloud.isLoggedIn) ? "@" + name : L("Chưa đăng nhập tài khoản Mochy")
+        let b = style.bannerColors
+        bannerGradient.colors = [b.0.cgColor, b.1.cgColor]
+        let img = custom != nil ? custom?.banner : PremiumGate.bannerImage
+        bannerImage.image = img
+        bannerImage.isHidden = img == nil
+        badge.isHidden = !style.badge
         setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = bounds.width
-        banner.frame = CGRect(x: 0, y: 0, width: w, height: 96)
+        bannerGradient.frame = CGRect(x: 0, y: 0, width: w, height: 96)
+        bannerImage.frame = CGRect(x: 0, y: 0, width: w, height: 96)
         avatar.frame = CGRect(x: 18, y: 56, width: 80, height: 80)
-        nameLabel.sizeToFit()
-        nameLabel.frame = CGRect(x: 18, y: 144, width: min(nameLabel.bounds.width, w - 36), height: 28)
-        // Tên tô bằng dải chuyển sắc: mặt nạ chính là chữ.
-        nameGradient.frame = nameLabel.frame
-        let mask = UILabel(frame: nameGradient.bounds)
-        mask.text = nameLabel.text; mask.font = nameLabel.font
-        nameGradient.mask = mask.layer
-        if nameGradient.superlayer == nil { layer.addSublayer(nameGradient) }
-        nameLabel.textColor = .clear
+        let nw = min(nameView.fittingWidth(), w - 36 - (badge.isHidden ? 0 : 100))
+        nameView.frame = CGRect(x: 18, y: 144, width: max(40, nw), height: 30)
         badge.sizeToFit()
-        badge.frame = CGRect(x: nameLabel.frame.maxX + 8, y: nameLabel.frame.midY - 9, width: badge.bounds.width, height: 18)
+        badge.frame = CGRect(x: nameView.frame.maxX + 8, y: nameView.frame.midY - 9, width: badge.bounds.width, height: 18)
         sub.frame = CGRect(x: 18, y: 176, width: w - 36, height: 18)
     }
 }
 
-final class PremiumViewController: UIViewController, UITextFieldDelegate {
+final class PremiumViewController: UIViewController, UITextFieldDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     private let scroll = UIScrollView()
     private let content = UIView()
     private let card = PremiumProfileCard()
@@ -223,8 +361,12 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate {
     private let activate = UIButton(type: .custom)
     private let status = UILabel()
     private let perks = UILabel()
-    private let nameTitle = UILabel(), bannerTitle = UILabel()
-    private var nameDots: [UIButton] = [], bannerDots: [UIButton] = []
+    private let bannerTitle = UILabel(), fontTitle = UILabel(), nameTitle = UILabel()
+    private let pickPhoto = UIButton(type: .system), removePhoto = UIButton(type: .system)
+    private var bannerDots: [UIButton] = [], nameDots: [UIButton] = [], fontButtons: [UIButton] = []
+    private let hueSlider = UISlider()
+    private let hueLabel = UILabel()
+    private let note = UILabel()
     private let badgeLabel = UILabel()
     private let badgeSwitch = UISwitch()
     private let off = UIButton(type: .system)
@@ -259,12 +401,42 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate {
         status.font = Theme.regular(13); status.textColor = Theme.secondaryText; status.numberOfLines = 0; status.textAlignment = .center
         content.addSubview(status)
         perks.font = Theme.regular(14); perks.textColor = Theme.secondaryText; perks.numberOfLines = 0
-        perks.text = "✦ " + L("Tên có màu chuyển sắc") + "\n✦ " + L("Biểu ngữ hồ sơ nhiều màu") + "\n✦ " + L("Huy hiệu PREMIUM cạnh tên")
+        perks.text = "✦ " + L("Ảnh bìa hồ sơ của riêng bạn") + "\n✦ " + L("Đổi font và màu chuyển sắc cho tên") + "\n✦ " + L("Người khác thấy ngay, không cần cập nhật app") + "\n✦ " + L("Huy hiệu PREMIUM cạnh tên")
         content.addSubview(perks)
-        for t in [nameTitle, bannerTitle, badgeLabel] { t.font = Theme.bold(15); t.textColor = Theme.primaryText; content.addSubview(t) }
-        nameTitle.text = L("Màu tên"); bannerTitle.text = L("Biểu ngữ"); badgeLabel.text = L("Hiện huy hiệu PREMIUM")
-        for (i, c) in PremiumGate.nameColors.enumerated() { nameDots.append(dot(c.1, c.2, tag: i, action: #selector(nameTapped(_:)))) }
+        for t in [bannerTitle, fontTitle, nameTitle, badgeLabel] { t.font = Theme.bold(15); t.textColor = Theme.primaryText; content.addSubview(t) }
+        bannerTitle.text = L("Ảnh bìa"); fontTitle.text = L("Font tên"); nameTitle.text = L("Màu tên"); badgeLabel.text = L("Hiện huy hiệu PREMIUM")
         for (i, c) in PremiumGate.banners.enumerated() { bannerDots.append(dot(c.1, c.2, tag: i, action: #selector(bannerTapped(_:)))) }
+        for (i, c) in PremiumGate.nameColors.enumerated() { nameDots.append(dot(c.1, c.2, tag: i, action: #selector(nameTapped(_:)))) }
+        for (i, f) in PremiumStyle.fonts.enumerated() {
+            let b = UIButton(type: .custom)
+            b.tag = i
+            b.setTitle(f.1, for: .normal)
+            b.setTitleColor(Theme.primaryText, for: .normal)
+            b.titleLabel?.font = PremiumStyle(font: f.0).uiFont(17)
+            b.backgroundColor = Theme.chip
+            b.layer.cornerRadius = 12
+            b.layer.borderWidth = 2
+            b.addTarget(self, action: #selector(fontTapped(_:)), for: .touchUpInside)
+            content.addSubview(b)
+            fontButtons.append(b)
+        }
+        for (b, t) in [(pickPhoto, L("Chọn ảnh bìa")), (removePhoto, L("Xoá ảnh"))] {
+            b.setTitle(t, for: .normal)
+            b.titleLabel?.font = Theme.bold(15)
+            b.backgroundColor = Theme.chip
+            b.layer.cornerRadius = 12
+            content.addSubview(b)
+        }
+        removePhoto.setTitleColor(.systemRed, for: .normal)
+        pickPhoto.addTarget(self, action: #selector(pickTapped), for: .touchUpInside)
+        removePhoto.addTarget(self, action: #selector(removeTapped), for: .touchUpInside)
+        hueSlider.minimumValue = 0; hueSlider.maximumValue = 1
+        hueSlider.addTarget(self, action: #selector(hueChanged), for: .valueChanged)
+        content.addSubview(hueSlider)
+        hueLabel.font = Theme.regular(13); hueLabel.textColor = Theme.secondaryText; hueLabel.text = L("Màu tuỳ chỉnh")
+        content.addSubview(hueLabel)
+        note.font = Theme.regular(13); note.textColor = Theme.secondaryText; note.numberOfLines = 0
+        content.addSubview(note)
         badgeSwitch.isOn = PremiumGate.showBadge
         badgeSwitch.addTarget(self, action: #selector(badgeChanged), for: .valueChanged)
         content.addSubview(badgeSwitch)
@@ -275,6 +447,11 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate {
         content.addSubview(off)
         NotificationCenter.default.addObserver(self, selector: #selector(sync), name: PremiumGate.changed, object: nil)
         sync()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        PremiumGate.syncServer()
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
@@ -295,9 +472,34 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate {
         return btn
     }
 
-    @objc private func nameTapped(_ s: UIButton) { Haptics.tap(); PremiumGate.nameIndex = s.tag }
+    @objc private func nameTapped(_ s: UIButton) { Haptics.tap(); let c = PremiumGate.nameColors[s.tag]; PremiumGate.setColors(c.1, c.2) }
     @objc private func bannerTapped(_ s: UIButton) { Haptics.tap(); PremiumGate.bannerIndex = s.tag }
+    @objc private func fontTapped(_ s: UIButton) { Haptics.tap(); PremiumGate.font = PremiumStyle.fonts[s.tag].0 }
     @objc private func badgeChanged() { PremiumGate.showBadge = badgeSwitch.isOn }
+    @objc private func hueChanged() {
+        let h = CGFloat(hueSlider.value)
+        PremiumGate.setColors(UIColor(hue: h, saturation: 0.45, brightness: 1, alpha: 1), UIColor(hue: min(1, h + 0.08), saturation: 0.85, brightness: 0.95, alpha: 1))
+    }
+
+    @objc private func pickTapped() {
+        guard UIImagePickerController.isSourceTypeAvailable(.photoLibrary) else { Toast.show(L("Không mở được thư viện ảnh.")); return }
+        let picker = UIImagePickerController()
+        picker.sourceType = .photoLibrary
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        picker.dismiss(animated: true)
+        guard let image = info[.originalImage] as? UIImage else { return }
+        PremiumGate.setBanner(image) { err in
+            Toast.show(err ?? (MochyCloud.shared.isLoggedIn ? L("Đã đặt ảnh bìa") : L("Đã đặt ảnh bìa (đăng nhập để người khác thấy)")))
+        }
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { picker.dismiss(animated: true) }
+
+    @objc private func removeTapped() { PremiumGate.setBanner(nil) { _ in } }
 
     @objc private func offTapped() {
         let a = UIAlertController(title: L("Tắt Premium trên máy này?"), message: L("Bạn có thể nhập lại key để bật lại."), preferredStyle: .alert)
@@ -314,14 +516,14 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate {
         busy = true
         view.endEditing(true)
         status.text = L("Đang kiểm tra…"); status.textColor = Theme.secondaryText
-        PremiumGate.activate(key) { [weak self] ok in
+        PremiumGate.activate(key) { [weak self] ok, err in
             guard let self = self else { return }
             self.busy = false
             if ok {
                 self.field.text = ""
                 Toast.show(L("Đã bật Mochy Premium"))
             } else {
-                self.status.text = L("Key không đúng")
+                self.status.text = err ?? L("Key không đúng")
                 self.status.textColor = .systemRed
             }
         }
@@ -333,10 +535,15 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate {
         let on = PremiumGate.isActive
         field.isHidden = on; activate.isHidden = on; perks.isHidden = on
         status.isHidden = on
-        for v in nameDots + bannerDots + [nameTitle, bannerTitle, badgeLabel, badgeSwitch, off] { v.isHidden = !on }
+        let controls: [UIView] = bannerDots + nameDots + fontButtons + [bannerTitle, fontTitle, nameTitle, badgeLabel, badgeSwitch, off, pickPhoto, removePhoto, hueSlider, hueLabel, note]
+        for v in controls { v.isHidden = !on }
+        removePhoto.isHidden = !on || PremiumGate.bannerImage == nil
+        let st = PremiumGate.style
+        for (i, b) in bannerDots.enumerated() { b.layer.borderColor = (i == st.banner && !st.hasBanner ? Theme.primaryText : UIColor.clear).cgColor }
         for (i, b) in nameDots.enumerated() { b.layer.borderColor = (i == PremiumGate.nameIndex ? Theme.primaryText : UIColor.clear).cgColor }
-        for (i, b) in bannerDots.enumerated() { b.layer.borderColor = (i == PremiumGate.bannerIndex ? Theme.primaryText : UIColor.clear).cgColor }
-        badgeSwitch.isOn = PremiumGate.showBadge
+        for (i, b) in fontButtons.enumerated() { b.layer.borderColor = (PremiumStyle.fonts[i].0 == st.font ? Theme.accent : UIColor.clear).cgColor }
+        badgeSwitch.isOn = st.badge
+        note.text = PremiumGate.serverNote
         card.refresh()
         view.setNeedsLayout()
     }
@@ -344,27 +551,44 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scroll.frame = view.bounds
-        let w = view.bounds.width, pad: CGFloat = 18
+        let w = view.bounds.width, pad: CGFloat = 18, cw = w - pad * 2
         let on = PremiumGate.isActive
         var y: CGFloat = 12
-        card.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: 206)
+        card.frame = CGRect(x: pad, y: y, width: cw, height: 206)
         y += 206 + 20
         if on {
-            nameTitle.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: 22); y += 30
-            y = placeDots(nameDots, y: y, w: w, pad: pad) + 16
-            bannerTitle.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: 22); y += 30
-            y = placeDots(bannerDots, y: y, w: w, pad: pad) + 16
+            bannerTitle.frame = CGRect(x: pad, y: y, width: cw, height: 22); y += 30
+            let half = (cw - 10) / 2
+            if removePhoto.isHidden {
+                pickPhoto.frame = CGRect(x: pad, y: y, width: cw, height: 44)
+            } else {
+                pickPhoto.frame = CGRect(x: pad, y: y, width: half, height: 44)
+                removePhoto.frame = CGRect(x: pad + half + 10, y: y, width: half, height: 44)
+            }
+            y += 44 + 12
+            y = placeDots(bannerDots, y: y, w: w, pad: pad) + 20
+            fontTitle.frame = CGRect(x: pad, y: y, width: cw, height: 22); y += 30
+            for (i, b) in fontButtons.enumerated() {
+                b.frame = CGRect(x: pad + CGFloat(i % 2) * (half + 10), y: y + CGFloat(i / 2) * 48, width: half, height: 40)
+            }
+            y += CGFloat((fontButtons.count + 1) / 2) * 48 + 12
+            nameTitle.frame = CGRect(x: pad, y: y, width: cw, height: 22); y += 30
+            y = placeDots(nameDots, y: y, w: w, pad: pad) + 12
+            hueLabel.frame = CGRect(x: pad, y: y, width: cw, height: 18); y += 20
+            hueSlider.frame = CGRect(x: pad, y: y, width: cw, height: 30); y += 30 + 16
             badgeLabel.frame = CGRect(x: pad, y: y, width: w - 100, height: 31)
             badgeSwitch.frame.origin = CGPoint(x: w - pad - badgeSwitch.bounds.width, y: y)
-            y += 31 + 24
-            off.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: 44); y += 44
+            y += 31 + 14
+            let nh = note.sizeThatFits(CGSize(width: cw, height: 200)).height
+            note.frame = CGRect(x: pad, y: y, width: cw, height: nh); y += nh + 14
+            off.frame = CGRect(x: pad, y: y, width: cw, height: 44); y += 44
         } else {
-            let ph = perks.sizeThatFits(CGSize(width: w - pad * 2, height: 200)).height
-            perks.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: ph); y += ph + 20
-            field.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: 50); y += 50 + 12
-            activate.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: 50); y += 50 + 10
-            let sh = status.sizeThatFits(CGSize(width: w - pad * 2, height: 100)).height
-            status.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: max(20, sh)); y += max(20, sh)
+            let ph = perks.sizeThatFits(CGSize(width: cw, height: 200)).height
+            perks.frame = CGRect(x: pad, y: y, width: cw, height: ph); y += ph + 20
+            field.frame = CGRect(x: pad, y: y, width: cw, height: 50); y += 50 + 12
+            activate.frame = CGRect(x: pad, y: y, width: cw, height: 50); y += 50 + 10
+            let sh = status.sizeThatFits(CGSize(width: cw, height: 100)).height
+            status.frame = CGRect(x: pad, y: y, width: cw, height: max(20, sh)); y += max(20, sh)
         }
         content.frame = CGRect(x: 0, y: 0, width: w, height: y + 30)
         scroll.contentSize = content.frame.size

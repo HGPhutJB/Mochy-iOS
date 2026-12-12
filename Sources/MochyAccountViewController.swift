@@ -21,9 +21,17 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private var busy = false
 
+    private var premiumObserver: NSObjectProtocol?
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        if MochyCloud.shared.isLoggedIn && !busy { rebuild() }
+        if MochyCloud.shared.isLoggedIn && !busy { rebuild(); PremiumGate.syncServer() }
+        if premiumObserver == nil {
+            premiumObserver = NotificationCenter.default.addObserver(forName: PremiumGate.changed, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self, self.isViewLoaded, self.view.window != nil, MochyCloud.shared.isLoggedIn, !self.busy else { return }
+                self.rebuild()
+            }
+        }
     }
 
     override func viewDidLoad() {
@@ -163,7 +171,17 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         head.axis = .horizontal
         head.spacing = 16
         head.alignment = .center
-        stack.addArrangedSubview(head)
+        if PremiumGate.isActive {
+            // Premium: thẻ hồ sơ có ảnh bìa + tên theo font/màu đã chọn (chạm để chỉnh), kèm hàng thống kê.
+            let card = PremiumProfileCard()
+            card.heightAnchor.constraint(equalToConstant: 206).isActive = true
+            card.isUserInteractionEnabled = true
+            card.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openPremium)))
+            stack.addArrangedSubview(card)
+            stack.addArrangedSubview(stats)
+        } else {
+            stack.addArrangedSubview(head)
+        }
         if (cloud.username ?? "").lowercased() == "taojb" {
             // 200 tick xanh xếp kín nhiều dòng (vẽ thành một ảnh duy nhất cho nhẹ).
             let wall = AccountTickWall.view(count: 200, width: min(UIScreen.main.bounds.width - 40, 420))
@@ -196,8 +214,21 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         actions.spacing = 8
         actions.distribution = .fill
         stack.addArrangedSubview(actions)
+        let lists = Library.shared.playlists
+        if !lists.isEmpty {
+            stack.addArrangedSubview(label("Playlist", font: Theme.heavy(20), color: Theme.primaryText))
+            let grid = PlaylistGridView()
+            grid.playlists = lists
+            grid.heightAnchor.constraint(equalToConstant: grid.height(forWidth: UIScreen.main.bounds.width - 40)).isActive = true
+            grid.onSelect = { [weak self] list in
+                self?.navigationController?.pushViewController(SongListViewController(source: .playlist(list.id)), animated: true)
+            }
+            stack.addArrangedSubview(grid)
+        }
         stack.addArrangedSubview(spinner)
     }
+
+    @objc private func openPremium() { navigationController?.pushViewController(PremiumViewController(), animated: true) }
 
     private func statButton(number: Int, caption: String, action: Selector?) -> UIView {
         let b = UIButton(type: .custom)
@@ -230,6 +261,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         if cloud.avatarImage != nil {
             sheet.addAction(UIAlertAction(title: L("Xoá ảnh đại diện"), style: .default) { [weak self] _ in self?.removeAvatarTapped() })
         }
+        sheet.addAction(UIAlertAction(title: "Mochy Premium", style: .default) { [weak self] _ in self?.openPremium() })
         sheet.addAction(UIAlertAction(title: L("Quyền riêng tư"), style: .default) { [weak self] _ in
             self?.navigationController?.pushViewController(PrivacySettingsViewController(), animated: true)
         })

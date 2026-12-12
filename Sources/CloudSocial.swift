@@ -18,6 +18,8 @@ struct PublicProfile {
     let badges: [String]
     let avatar: UIImage?
     let playlists: [Playlist]
+    var premium: PremiumStyle? = nil
+    var banner: UIImage? = nil
 }
 
 /// Phần "mạng xã hội" của tài khoản Mochy: quyền riêng tư (hồ sơ + từng playlist, mặc định riêng tư),
@@ -194,8 +196,10 @@ final class CloudSocial {
                 }
                 lists.append(Playlist(id: id, name: title, songs: songs, created: Date()))
             }
+            var banner: UIImage?
+            if let text = json["banner"] as? String, let data = Data(base64Encoded: text) { banner = UIImage(data: data) }
             completion(PublicProfile(username: (json["username"] as? String) ?? name, badges: (json["badges"] as? [String]) ?? [],
-                                     avatar: avatar, playlists: lists), nil)
+                                     avatar: avatar, playlists: lists, premium: PremiumStyle(json: json["premium"]), banner: banner), nil)
         }
     }
 
