@@ -817,6 +817,7 @@ enum EnglishStrings {
  "Dự phòng cuối, dạng HLS": "Last fallback, HLS",
  "Về bản chính thức": "Back to the official version",
  "Xem": "View",
+ "Tạm dừng": "Pause",
  "Kích hoạt": "Activate",
  "Key không đúng": "Wrong key",
  "Đã bật Mochy Premium": "Mochy Premium enabled",

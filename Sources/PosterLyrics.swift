@@ -66,7 +66,7 @@ private func wordScales(_ words: [String]) -> [CGFloat] {
     var shortest = Int.max
     for (i, w) in words.enumerated() where w.count >= 3 && w.count < shortest { shortest = w.count; emphasised = i }
     return words.enumerated().map { i, w in
-        if i == emphasised && words.count > 1 { return 1.55 }
+        if i == emphasised && words.count > 1 { return 1.3 }
         if w.count >= 11 { return 0.74 }
         if w.count >= 9 { return 0.86 }
         return 1
@@ -266,7 +266,8 @@ final class PosterLyricsView: UIView {
         guard !words.isEmpty else { return nil }
         let shared = overlaps[index] || (index > 0 && overlaps[index - 1])
         let stackGap = baseSize * 0.28
-        let budget = (shared ? (height - stackGap) * 0.62 : height) + PosterLyricsView.padBottom * 0.5
+        let budget = height + PosterLyricsView.padBottom * 0.5
+        _ = shared; _ = stackGap
         let scales = wordScales(words.map { $0.text })
         var base = baseSize
         var attempt = 0
@@ -290,7 +291,7 @@ final class PosterLyricsView: UIView {
                 widest = max(widest, ww)
             }
             total += rowHeight
-            if (widest <= width && total <= budget) || attempt >= 22 {
+            if (widest <= width && total <= budget) || (widest <= width && base <= baseSize * 0.8) || attempt >= 22 {
                 var charStart = 0
                 var cells: [WordCell] = []
                 for (i, w) in words.enumerated() {

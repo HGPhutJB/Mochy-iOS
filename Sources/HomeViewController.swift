@@ -180,6 +180,14 @@ final class AndroidHeroPill: UIControl {
     private let label = UILabel()
     private let kind: Kind
     static let height: CGFloat = 33
+    private let ink = UIColor(red: 0x2F / 255, green: 0x2F / 255, blue: 0x2F / 255, alpha: 1)
+
+    /// Đổi chữ + biểu tượng (dùng cho nút Phát / Tạm dừng khi thẻ nổi bật đang hiện bài đang phát).
+    func set(title: String, icon image: UIImage) {
+        label.attributedText = Theme.tracked(title, font: AppFont.system(16, .bold), em: -0.06, color: ink)
+        icon.image = image.withRenderingMode(.alwaysTemplate)
+        setNeedsLayout()
+    }
 
     init(kind: Kind, title: String) {
         self.kind = kind
@@ -237,6 +245,7 @@ final class HeroView: UIView {
     private let aPlay = AndroidHeroPill(kind: .play, title: L("Phát"))
     private let aView = AndroidHeroPill(kind: .view, title: L("Xem"))
     private var kickerText = ""
+    private(set) var nowPlaying = false
     var onPlay: (() -> Void)?
     var onView: (() -> Void)?
 
@@ -334,7 +343,8 @@ final class HeroView: UIView {
         let stops: [(CGFloat, CGFloat)] = [(0, 0.86), (0.2199, 0.59), (0.463, 0), (0.533, 0), (0.7414, 0.59), (0.989, 1), (1, 1)]
         shade.gradientLayer.colors = stops.map { UIColor(white: 0, alpha: 1 - 0.64 * (1 - $0.1)).cgColor }
         shade.gradientLayer.locations = stops.map { NSNumber(value: Double($0.0)) }
-        for v in [aPlay, aView] { v.isHidden = false }
+        aPlay.isHidden = false
+        aView.isHidden = nowPlaying
         for v in [playButton, viewButton] { v.isHidden = true }
         let inset: CGFloat = 36
         let w = bounds.width - inset * 2
@@ -354,7 +364,13 @@ final class HeroView: UIView {
         kickerLabel.frame = CGRect(x: inset, y: titleLabel.frame.minY - 4 - 19, width: w, height: 19)
     }
 
-    func configure(song: Song, kicker: String) {
+    func configure(song: Song, kicker: String, nowPlaying: Bool = false, playing: Bool = false) {
+        self.nowPlaying = nowPlaying && UIStyle.android
+        if self.nowPlaying {
+            aPlay.set(title: playing ? L("Tạm dừng") : L("Phát"), icon: playing ? Icons.pause(15) : Icons.play(15))
+        } else {
+            aPlay.set(title: L("Phát"), icon: Icons.play(15))
+        }
         kickerText = kicker
         kickerLabel.text = kicker
         titleLabel.text = song.title
@@ -428,6 +444,53 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     @objc private func accentRefresh() { applyChipStyle() }
 
+    // MARK: Giao diện Android: không có thanh tiêu đề, logo + tài khoản nổi trên thẻ nổi bật tràn lên đỉnh màn
+    private let aLogo = UIImageView()
+    private let aAvatar = AccountAvatarButton()
+    private var androidBarHidden = false
+
+    private func applyAndroidChrome() {
+        let on = UIStyle.android
+        if on {
+            if aLogo.superview == nil {
+                aLogo.image = SplashView.logoImage()?.withRenderingMode(.alwaysTemplate)
+                aLogo.contentMode = .scaleAspectFit
+                aLogo.tintColor = .white
+                aLogo.alpha = SplashView.landing ? 0 : 1
+                aAvatar.translatesAutoresizingMaskIntoConstraints = true
+                aAvatar.addTarget(self, action: #selector(openAccount), for: .touchUpInside)
+                view.addSubview(aLogo)
+                view.addSubview(aAvatar)
+            }
+            SplashView.targetView = aLogo
+            tableView.contentInsetAdjustmentBehavior = .never
+        } else {
+            tableView.contentInsetAdjustmentBehavior = .automatic
+        }
+        aLogo.isHidden = !on
+        aAvatar.isHidden = !on
+        if navigationController?.isNavigationBarHidden != on {
+            navigationController?.setNavigationBarHidden(on, animated: false)
+        }
+        androidBarHidden = on
+        view.setNeedsLayout()
+    }
+
+    private func layoutAndroidChrome() {
+        guard UIStyle.android else { return }
+        let top = view.safeAreaInsets.top
+        aLogo.frame = CGRect(x: 20, y: top + 8, width: 30, height: 30)
+        aAvatar.frame = CGRect(x: view.bounds.width - 20 - 34, y: top + 6, width: 34, height: 34)
+        view.bringSubviewToFront(aLogo)
+        view.bringSubviewToFront(aAvatar)
+    }
+
+    @objc private func playerStateForHero() {
+        guard UIStyle.android, isViewLoaded, hero.superview != nil, let cur = PlayerEngine.shared.currentSong else { return }
+        heroSong = cur
+        hero.configure(song: cur, kicker: L("Đang phát"), nowPlaying: true, playing: PlayerEngine.shared.isPlaying)
+    }
+
     @objc private func xmasChanged() {
         title = greetingText()
         layoutHeader()
@@ -461,6 +524,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(xmasChanged), name: XmasFun.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(recentChanged), name: .libraryChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(playerStateForHero), name: .playerStateChanged, object: nil)
         title = greetingText()
         let avatar = AccountAvatarButton()
         avatar.addTarget(self, action: #selector(openAccount), for: .touchUpInside)
@@ -519,12 +583,20 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             spinner.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -12)
         ])
 
+        applyAndroidChrome()
         reload(animated: false)
         load(force: false)
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // Các màn đẩy lên từ Trang chủ (nghệ sĩ, playlist…) cần thanh điều hướng của chúng.
+        if androidBarHidden, navigationController?.isNavigationBarHidden == true { navigationController?.setNavigationBarHidden(false, animated: false) }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        applyAndroidChrome()
         title = greetingText()
         // Vừa kết nối/ngắt Spotify ở nơi khác: tải lại gợi ý theo tài khoản.
         if wasConfigured != SpotifyCanvas.isConfigured {
@@ -591,6 +663,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         layoutHeader()
+        layoutAndroidChrome()
     }
 
     private func layoutHeader() {
@@ -629,7 +702,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             let landscape = view.bounds.width > view.bounds.height
             // Ngang: banner tràn cả khung nhìn (chiều cao = phần màn hình nhìn thấy), cuộn xuống mới tới các hàng nhạc.
             let visible = view.bounds.height - view.safeAreaInsets.top - (FloatingTabBar.height + 30) - y
-            let h = landscape ? max(210, visible) : (UIStyle.android ? view.bounds.height * 0.6 : width * 0.95)   // Android: HeroHeightFraction 0,6
+            let h = landscape ? max(210, visible) : (UIStyle.android ? view.bounds.height * 0.62 : width * 0.95)   // Android: HeroHeightFraction 0,6 (+ phần dưới thanh trạng thái)
             if UIStyle.android {
                 hero.frame = CGRect(x: 0, y: y, width: width, height: h)
             } else {
@@ -689,7 +762,11 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let likedCard: [Shelf] = (UIStyle.android && !Library.shared.liked.isEmpty && filter == .all) ? [Shelf(title: "", songs: Array(Library.shared.liked.prefix(1)), tag: "androidLiked")] : []
         let all = xmas + recent + likedCard + (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // rồi "Dành cho bạn" (theo gu)
         shelves = filter.tag == nil ? all : all.filter { $0.tag == filter.tag || ($0.tag == ChristmasFeed.tag && filter == .global) }
-        if let hero = HomeFeed.shared.heroSong(), filter == .all {
+        if UIStyle.android, let cur = PlayerEngine.shared.currentSong {
+            // Giống bản gốc: đang phát thì thẻ nổi bật là bài đang phát, nút Tạm dừng / Phát.
+            heroSong = cur
+            self.hero.configure(song: cur, kicker: L("Đang phát"), nowPlaying: true, playing: PlayerEngine.shared.isPlaying)
+        } else if let hero = HomeFeed.shared.heroSong(), filter == .all {
             heroSong = hero.song
             self.hero.configure(song: hero.song, kicker: hero.kicker)
         } else {
@@ -715,6 +792,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     private func playHero() {
         guard let song = heroSong else { return }
+        if hero.nowPlaying { PlayerEngine.shared.togglePlayPause(); return }
         let pool = HomeFeed.shared.shelves.first(where: { $0.songs.contains(song) })?.songs ?? [song]
         let index = pool.firstIndex(of: song) ?? 0
         HomeFeed.shared.play(queue: pool, index: index)

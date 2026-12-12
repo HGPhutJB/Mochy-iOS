@@ -59,7 +59,7 @@ final class PosterRingView: UIView {
     private let ticks = CAShapeLayer()
     private let playedTicks = CAShapeLayer()
     private let thumb = CAShapeLayer()
-    private let lineExtra: CGFloat = 9   // đường thanh nằm ngoài mép tròn 9pt
+    private let lineExtra: CGFloat = -14   // đường thanh mảnh nằm TRONG ảnh bìa, cách mép tròn 14pt (như bản gốc)
     private var tickAngles: [CGFloat] = []
     private var lastPlayedCount = -1
     private let tickCount = 44
@@ -89,11 +89,10 @@ final class PosterRingView: UIView {
         ticks.strokeColor = UIColor(white: 1, alpha: 0.4).cgColor
         playedTicks.strokeColor = UIColor.white.cgColor
         // Thanh thời lượng là một đường liền ôm sát mép vòng tròn (phần đã phát trắng, phần chưa phát mờ) + chấm tròn ở đầu.
-        ticks.opacity = 0
-        playedTicks.opacity = 0
         baseLine.lineCap = .round
         fillLine.lineCap = .round
-        setLineWidths(3)
+        setLineWidths(2.5)
+        baseLine.strokeColor = UIColor(white: 1, alpha: 0.4).cgColor
         thumb.fillColor = UIColor.white.cgColor
         thumb.path = UIBezierPath(ovalIn: CGRect(x: -5.5, y: -5.5, width: 11, height: 11)).cgPath
         thumb.shadowColor = UIColor.black.cgColor
@@ -235,7 +234,7 @@ final class PosterRingView: UIView {
         if !heard { barLevels.silence() }
         barLevels.ease(dt: dt)
         let path = UIBezierPath()
-        let gap: CGFloat = 18 + 12 * barsExpand
+        let gap: CGFloat = 28 + 12 * barsExpand
         for i in 0..<count {
             let t = count == 1 ? 0 : CGFloat(i) / CGFloat(count - 1)
             let a = start + (end - start) * t
@@ -243,9 +242,10 @@ final class PosterRingView: UIView {
             let taper = 0.65 + 0.35 * min(t, 0.3) / 0.3     // đầu trái nằm trên chỗ bắt đầu lời: thanh thấp hơn chút
             let len = 4 + (26 - 4) * level * taper
             let dir = CGPoint(x: cos(a), y: sin(a))
-            let inner = CGPoint(x: c.x + dir.x * (r + gap), y: c.y + dir.y * (r + gap))
+            // Sóng âm nằm bên trong ảnh bìa, dưới đường thanh thời lượng, đi từ mép vào tâm.
+            let inner = CGPoint(x: c.x + dir.x * (r - gap), y: c.y + dir.y * (r - gap))
             path.move(to: inner)
-            path.addLine(to: CGPoint(x: inner.x + dir.x * len, y: inner.y + dir.y * len))
+            path.addLine(to: CGPoint(x: inner.x - dir.x * len, y: inner.y - dir.y * len))
         }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         barsLayer.frame = bounds
@@ -282,9 +282,9 @@ final class PosterRingView: UIView {
         let w = CABasicAnimation(keyPath: "lineWidth")
         w.toValue = on ? 3.2 : 2.2
         w.duration = 0.25
-        w.fromValue = on ? 3 : 4.5
-        w.toValue = on ? 4.5 : 3
-        setLineWidths(on ? 4.5 : 3)
+        w.fromValue = on ? 2.5 : 3.5
+        w.toValue = on ? 3.5 : 2.5
+        setLineWidths(on ? 3.5 : 2.5)
         baseLine.add(w, forKey: "w"); fillLine.add(w, forKey: "w")
         let o = CABasicAnimation(keyPath: "opacity")
         o.duration = 0.25
