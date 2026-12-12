@@ -259,6 +259,11 @@ final class NowPlayingViewController: UIViewController {
         buildXmasDecor()
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(syncXmas), name: XmasFun.changed, object: nil)
+        center.addObserver(self, selector: #selector(playerStyleChanged), name: .playerStyleChanged, object: nil)
+        let styleHold = UILongPressGestureRecognizer(target: self, action: #selector(openStylePicker(_:)))
+        styleHold.minimumPressDuration = 0.6
+        styleHold.cancelsTouchesInView = false
+        view.addGestureRecognizer(styleHold)
         center.addObserver(self, selector: #selector(updateReverbIndicator), name: .reverbChanged, object: nil)
         updateReverbIndicator()
         center.addObserver(self, selector: #selector(stateChanged), name: .playerStateChanged, object: nil)
@@ -356,6 +361,22 @@ final class NowPlayingViewController: UIViewController {
         let landscape = w > h
         if landscape != isLandscape { setLandscape(landscape) }
         updateLyricsFrame()
+    }
+
+    /// Nhấn giữ trên màn đang phát: mở carousel chọn kiểu trình phát (kiểu Android).
+    @objc private func openStylePicker(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, UIStyle.android, presentedViewController == nil else { return }
+        let vc = PlayerStylePickerViewController()
+        vc.modalPresentationStyle = .overFullScreen
+        vc.modalTransitionStyle = .crossDissolve
+        Haptics.tap()
+        present(vc, animated: true)
+    }
+
+    @objc private func playerStyleChanged() {
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        if posterOn && mode == .cover { loadLyrics() }
     }
 
     /// Kiểu Poster: ở chế độ bìa dọc thì ẩn tên bài, thanh tiến trình và hàng nút cũ, hiện lớp phủ Poster; thoát chế độ thì trả lại đúng các view đã ẩn.

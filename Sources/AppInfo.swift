@@ -127,8 +127,8 @@ enum AppSettings {
 
     /// Kiểu trình phát Poster của Mochy Android (bìa cắt tròn + thanh tua vòng cung); chỉ có tác dụng với giao diện Android.
     static var posterPlayer: Bool {
-        get { return defaults.bool(forKey: "player.poster") }
-        set { defaults.set(newValue, forKey: "player.poster") }
+        get { return playerStyle == .poster }
+        set { playerStyle = newValue ? .poster : .classic }
     }
 
     /// Độ đậm của lời bài hát: 0 (Light) ... 6 (Black).
