@@ -433,7 +433,7 @@ final class NowPlayingViewController: UIViewController {
         posterRing.isHidden = !active
         let spectrumOn = active && AppSettings.posterVisualizer
         posterRing.visualizerOn = spectrumOn
-        posterOverlay.visualizerRoom = 0
+        posterOverlay.visualizerRoom = spectrumOn ? 26 : 0
         setSpectrum(spectrumOn)
         if active, posterTimer == nil {
             // Từ đang hát đổi nhanh hơn nhịp 0,5 giây của bộ đếm thời gian: dùng timer riêng ~12 lần/giây khi lớp phủ đang hiện.

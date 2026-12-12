@@ -29,78 +29,52 @@ enum PosterGeometry {
     }
 }
 
+/// Vòng thời lượng + sóng âm quanh bìa tròn của Poster, theo đúng `CoverRing.kt` của Mochy Android:
+/// - Thanh thời lượng là MỘT cung: lúc nghỉ nằm mỏng, mờ ngay trong bìa (cách mép 15pt, dày 3); khi nở (3 giây đầu bài hoặc khi chạm)
+///   nó dịch ra ngoài mép 22pt, dày 7, sáng hẳn, hai số thời gian xoay theo cung nằm ở hai đầu.
+/// - Sóng âm đứng ngoài mép, thấp bên trái → cao bên phải, bị đẩy ra xa hơn khi thanh nở (khoảng cách 13 → 47pt). Không có thước vạch.
 final class PosterRingView: UIView {
     var onScrub: ((Double, Bool) -> Void)?
     private(set) var isDragging = false
 
     var value: Double = 0 {
-        didSet { if !isDragging { updateProgress() } }
+        didSet { if abs(oldValue - value) > 0.0005 { renderBar() } }
     }
-    var elapsedText = "0:00" { didSet { elapsedLabel.text = elapsedText } }
-    var totalText = "-:--" { didSet { totalLabel.text = totalText } }
+    var elapsedText = "0:00" { didSet { if oldValue != elapsedText { elapsedLabel.text = elapsedText; renderBar() } } }
+    var totalText = "-:--" { didSet { if oldValue != totalText { totalLabel.text = totalText; renderBar() } } }
+    var visualizerOn = false { didSet { if oldValue != visualizerOn { updateLink() } } }
+    var playing = false { didSet { if oldValue != playing { updateLink() } } }
 
-    // Sóng âm thời gian thực (CoverRing của Android): các thanh đứng ngoài mép cung, tần thấp ở bên trái.
+    private final class LinkProxy {
+        weak var owner: PosterRingView?
+        @objc func tick(_ l: CADisplayLink) { owner?.step(l) }
+    }
+
     private let barsLayer = CAShapeLayer()
+    private let baseLayer = CAShapeLayer()
+    private let fillLayer = CAShapeLayer()
+    private let elapsedLabel = UILabel()
+    private let totalLabel = UILabel()
     private var barLevels = BarLevels()
     private var spectrum: [Float] = []
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
-    private var barsExpand: CGFloat = 0
-    var visualizerOn = false { didSet { if oldValue != visualizerOn { updateLink() } } }
-    var playing = false { didSet { if oldValue != playing { updateLink() } } }
-    private final class LinkProxy {
-        weak var owner: PosterRingView?
-        @objc func tick(_ l: CADisplayLink) { owner?.tickBars(l) }
-    }
-
-    private let host = UIView()
-    private let baseLine = CAShapeLayer()
-    private let fillLine = CAShapeLayer()
-    private let ticks = CAShapeLayer()
-    private let playedTicks = CAShapeLayer()
-    private let thumb = CAShapeLayer()
-    private let lineExtra: CGFloat = -14   // đường thanh mảnh nằm TRONG ảnh bìa, cách mép tròn 14pt (như bản gốc)
-    private var tickAngles: [CGFloat] = []
-    private var lastPlayedCount = -1
-    private let tickCount = 44
-    private let elapsedLabel = UILabel()
-    private let totalLabel = UILabel()
-    private var expanded = false
+    private var e: CGFloat = 0            // 0 = thanh mỏng trong bìa, 1 = thanh nở ngoài mép
+    private var ev: CGFloat = 0           // vận tốc của lò xo
+    private var target: CGFloat = 0
+    private var held = false
     private var collapseTimer: Timer?
-    private var lastWidth: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         clipsToBounds = false
-        addSubview(host)
-        barsLayer.fillColor = UIColor.clear.cgColor
-        barsLayer.lineCap = .round
-        barsLayer.lineWidth = 5
-        barsLayer.strokeColor = UIColor(white: 1, alpha: 0.55).cgColor
-        layer.insertSublayer(barsLayer, at: 0)
-        for l in [baseLine, fillLine, ticks, playedTicks] {
+        for l in [barsLayer, baseLayer, fillLayer] {
             l.fillColor = UIColor.clear.cgColor
             l.lineCap = .round
-            host.layer.addSublayer(l)
+            layer.addSublayer(l)
         }
-        baseLine.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
-        fillLine.strokeColor = UIColor.white.cgColor
-        ticks.strokeColor = UIColor(white: 1, alpha: 0.4).cgColor
-        playedTicks.strokeColor = UIColor.white.cgColor
-        // Thanh thời lượng là một đường liền ôm sát mép vòng tròn (phần đã phát trắng, phần chưa phát mờ) + chấm tròn ở đầu.
-        baseLine.lineCap = .round
-        fillLine.lineCap = .round
-        setLineWidths(2.5)
-        baseLine.strokeColor = UIColor(white: 1, alpha: 0.4).cgColor
-        thumb.fillColor = UIColor.white.cgColor
-        thumb.path = UIBezierPath(ovalIn: CGRect(x: -5.5, y: -5.5, width: 11, height: 11)).cgPath
-        thumb.shadowColor = UIColor.black.cgColor
-        thumb.shadowOpacity = 0.35
-        thumb.shadowRadius = 3
-        thumb.shadowOffset = .zero
-        thumb.opacity = 0
-        host.layer.addSublayer(thumb)
+        barsLayer.lineWidth = 5
         for l in [elapsedLabel, totalLabel] {
             l.font = AppFont.font(12, .semibold)
             l.textColor = .white
@@ -110,93 +84,92 @@ final class PosterRingView: UIView {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         pan.maximumNumberOfTouches = 1
         addGestureRecognizer(pan)
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
-        addGestureRecognizer(tap)
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
     /// Đơn vị dài của poster (xem `PosterGeometry.unit`); mặc định là bề ngang.
-    var unit: CGFloat = 0 { didSet { if abs(oldValue - unit) > 0.5 { lastWidth = 0; setNeedsLayout() } } }
+    var unit: CGFloat = 0 { didSet { if abs(oldValue - unit) > 0.5 { setNeedsLayout() } } }
     private var u: CGFloat { return unit > 0 ? unit : bounds.width }
-    private var arcs: (start: CGFloat, end: CGFloat) { return PosterGeometry.arcAngles(width: bounds.width, unit: u) }
-    private var circleCenter: CGPoint { return CGPoint(x: PosterGeometry.center.x * u, y: PosterGeometry.center.y * u) }
-    private var circleRadius: CGFloat { return PosterGeometry.radius * u }
+    private var c: CGPoint { return CGPoint(x: PosterGeometry.center.x * u, y: PosterGeometry.center.y * u) }
+    private var R: CGFloat { return PosterGeometry.radius * u }
 
-    private func point(at angle: CGFloat, extra: CGFloat = 0) -> CGPoint {
-        let r = circleRadius + extra
-        return CGPoint(x: circleCenter.x + cos(angle) * r, y: circleCenter.y + sin(angle) * r)
+    // MARK: Hình học (RingGeometry của bản Android)
+
+    private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { return a + (b - a) * t }
+    private func barRadius(_ e: CGFloat) -> CGFloat { return R + lerp(-15, 22, e) }
+    /// Góc (rad, 0 = phải, π/2 = xuống) nơi đường tròn bán kính r cắt x ở nửa dưới.
+    private func angleAtX(_ x: CGFloat, _ r: CGFloat) -> CGFloat {
+        let dx = min(max(x - c.x, -r * 0.999), r * 0.999)
+        return atan2(sqrt(r * r - dx * dx), dx)
+    }
+    private func span(_ r: CGFloat, from: CGFloat, to: CGFloat) -> (CGFloat, CGFloat) {
+        return (angleAtX(from, r), angleAtX(bounds.width - to, r))
+    }
+    private func barEnds(_ e: CGFloat) -> (CGFloat, CGFloat) {
+        return span(barRadius(e), from: lerp(26, 64, e), to: lerp(26, 52, e))
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        host.frame = bounds
         guard bounds.width > 0 else { return }
-        if abs(lastWidth - bounds.width) > 0.5 { lastWidth = bounds.width; rebuildPaths() }
-        let a = arcs
-        elapsedLabel.sizeToFit(); totalLabel.sizeToFit()
-        let p0 = point(at: a.start, extra: 26), p1 = point(at: a.end, extra: 26)
-        elapsedLabel.center = CGPoint(x: max(elapsedLabel.bounds.width / 2 + 12, p0.x), y: min(bounds.height - 12, p0.y))
-        totalLabel.center = CGPoint(x: min(bounds.width - totalLabel.bounds.width / 2 - 12, p1.x), y: p1.y)
-        updateProgress()
+        barsLayer.frame = bounds
+        renderBar()
     }
 
-    private func arcPath(from startAngle: CGFloat, to endAngle: CGFloat) -> CGPath {
-        // Đi theo chiều giảm góc (từ trái sang phải trên màn hình) = ngược chiều kim đồng hồ.
-        return UIBezierPath(arcCenter: circleCenter, radius: circleRadius + lineExtra, startAngle: startAngle, endAngle: endAngle, clockwise: false).cgPath
-    }
+    // MARK: Vẽ thanh thời lượng + hai số
 
-    private func rebuildPaths() {
-        let a = arcs
-        baseLine.path = arcPath(from: a.start, to: a.end)
-        tickAngles = (0..<tickCount).map { i in a.start + (a.end - a.start) * (CGFloat(i) + 0.5) / CGFloat(tickCount) }
-        ticks.path = tickPath(range: 0..<tickCount)
-        ticks.lineWidth = 2.2
-        playedTicks.lineWidth = 2.2
-        lastPlayedCount = -1
-    }
-
-    /// Đường vẽ các vạch thước (cao thấp xen kẽ) cho các chỉ số trong `range`.
-    private func tickPath(range: Range<Int>) -> CGPath {
-        let path = UIBezierPath()
-        for i in range where i < tickAngles.count {
-            let len: CGFloat = i % 4 == 0 ? 22 : (i % 2 == 0 ? 15 : 11)
-            path.move(to: point(at: tickAngles[i], extra: 8))
-            path.addLine(to: point(at: tickAngles[i], extra: 8 + len))
-        }
-        return path.cgPath
-    }
-
-    private func setLineWidths(_ w: CGFloat) {
-        baseLine.lineWidth = w
-        fillLine.lineWidth = w
-    }
-
-    private func updateProgress() {
+    private func renderBar() {
         guard bounds.width > 0 else { return }
-        let a = arcs
+        let r = barRadius(e)
+        let (start, end) = barEnds(e)
+        let stroke = lerp(3, 7, e)
+        let ink = lerp(0.3, 1, e)
         let v = CGFloat(min(1, max(0, value)))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        fillLine.path = v > 0.001 ? arcPath(from: a.start, to: a.start + (a.end - a.start) * v) : nil
-        thumb.position = point(at: a.start + (a.end - a.start) * v, extra: lineExtra)
-        let played = Int((v * CGFloat(tickCount)).rounded(.down))
-        if played != lastPlayedCount {
-            lastPlayedCount = played
-            playedTicks.path = tickPath(range: 0..<played)
-        }
+        baseLayer.path = UIBezierPath(arcCenter: c, radius: r, startAngle: start, endAngle: end, clockwise: false).cgPath
+        baseLayer.lineWidth = stroke
+        baseLayer.strokeColor = UIColor(white: 1, alpha: 0.38 * ink).cgColor
+        let played = max(v, 0.0005)
+        fillLayer.path = UIBezierPath(arcCenter: c, radius: r, startAngle: start, endAngle: start + (end - start) * played, clockwise: false).cgPath
+        fillLayer.lineWidth = stroke
+        fillLayer.strokeColor = UIColor(white: 1, alpha: 0.96 * ink).cgColor
         CATransaction.commit()
+        // hai số thời gian: chỉ hiện khi thanh đã nở (e > 0,3), xoay theo cung, luôn đứng thẳng chiều đọc
+        let shown = min(1, max(0, (e - 0.3) / 0.7))
+        let hasTotal = totalText != "-:--"
+        place(elapsedLabel, at: start, outward: 1, r: r, shown: shown)
+        place(totalLabel, at: end, outward: -1, r: r, shown: hasTotal ? shown : 0)
     }
 
-    // MARK: - Sóng âm
+    private func place(_ label: UILabel, at angle: CGFloat, outward: CGFloat, r: CGFloat, shown: CGFloat) {
+        label.alpha = shown
+        guard shown > 0.001 else { return }
+        label.sizeToFit()
+        let gapPx = label.bounds.width / 2 + 8 + 10 * (1 - shown)
+        let a = angle + outward * gapPx / r
+        let at = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
+        var turn = a - .pi / 2
+        while turn > .pi / 2 { turn -= .pi }
+        while turn < -.pi / 2 { turn += .pi }
+        let s = 0.86 + 0.14 * shown
+        label.center = at
+        label.transform = CGAffineTransform(rotationAngle: turn).scaledBy(x: s, y: s)
+    }
+
+    // MARK: Khung hình: lò xo mở/thu + sóng âm
 
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
         if newWindow == nil { link?.invalidate(); link = nil } else { DispatchQueue.main.async { [weak self] in self?.updateLink() } }
     }
 
+    private var springSettled: Bool { return abs(e - target) < 0.002 && abs(ev) < 0.01 }
+
     private func updateLink() {
-        let need = visualizerOn && window != nil && (playing || !barLevels.settled)
+        let need = window != nil && ((visualizerOn && (playing || !barLevels.settled)) || !springSettled)
         if need, link == nil {
             let proxy = LinkProxy(); proxy.owner = self
             let l = CADisplayLink(target: proxy, selector: #selector(LinkProxy.tick(_:)))
@@ -212,19 +185,34 @@ final class PosterRingView: UIView {
         }
     }
 
-    private func tickBars(_ l: CADisplayLink) {
-        guard bounds.width > 0, visualizerOn else { return }
-        let dt = lastFrame == 0 ? 0.016 : Float(min(max(l.timestamp - lastFrame, 0.001), 0.1))
+    private func step(_ l: CADisplayLink) {
+        guard bounds.width > 0 else { return }
+        let dt = lastFrame == 0 ? 0.016 : min(max(l.timestamp - lastFrame, 0.001), 0.05)
         lastFrame = l.timestamp
-        // Vị trí thanh tua mở ra thì đẩy các thanh ra xa hơn (gap 13 → 47 trong bản Android).
-        barsExpand += ((expanded ? 1 : 0) - barsExpand) * CGFloat(1 - exp(-dt / 0.12))
-        let r = circleRadius
-        // Các thanh phủ gần hết mép cung đang hiện trên màn hình (từ 14pt tới 10pt cách hai mép).
-        let c = circleCenter
-        let start = acos(min(0.999, max(-0.999, (14 - c.x) / r)))
-        let end = acos(min(0.999, max(-0.999, (bounds.width - 10 - c.x) / r)))
-        let span = abs(start - end)
-        let count = min(max(Int(r * span / 21), 12), 40)
+        if !springSettled {
+            // mở: lò xo độ cứng 340, tắt dần 0,7; thu: độ cứng 170, tắt dần 0,9 (Android ExpandSpring / CollapseSpring)
+            let opening = target > e
+            let k: CGFloat = opening ? 340 : 170
+            let z: CGFloat = opening ? 0.7 : 0.9
+            let steps = max(1, Int(ceil(dt / 0.004)))
+            let h = CGFloat(dt) / CGFloat(steps)
+            for _ in 0..<steps {
+                let a = k * (target - e) - 2 * z * sqrt(k) * ev
+                ev += a * h
+                e += ev * h
+            }
+            if springSettled { e = target; ev = 0 }
+            renderBar()
+        }
+        if visualizerOn { renderBars(dt: Float(dt)) }
+        updateLink()
+    }
+
+    private func renderBars(dt: Float) {
+        let r = R
+        let (start, end) = span(r, from: 14, to: 10)
+        let spanRad = abs(start - end)
+        let count = min(max(Int(r * spanRad / 21), 12), 40)
         barLevels.resize(count)
         var heard = false
         if playing, SpectrumHub.shared.read(into: &spectrum, count: count) {
@@ -234,81 +222,55 @@ final class PosterRingView: UIView {
         if !heard { barLevels.silence() }
         barLevels.ease(dt: dt)
         let path = UIBezierPath()
-        let gap: CGFloat = 28 + 12 * barsExpand
+        let gap = 13 + 34 * e
         for i in 0..<count {
             let t = count == 1 ? 0 : CGFloat(i) / CGFloat(count - 1)
             let a = start + (end - start) * t
             let level = CGFloat(barLevels.shown[i])
-            let taper = 0.65 + 0.35 * min(t, 0.3) / 0.3     // đầu trái nằm trên chỗ bắt đầu lời: thanh thấp hơn chút
-            let len = 4 + (26 - 4) * level * taper
+            let taper = 0.65 + 0.35 * min(t, 0.3) / 0.3   // đầu trái nằm trên chỗ bắt đầu lời: thanh thấp hơn chút
+            let len = 4 + (40 - 4) * level * taper
             let dir = CGPoint(x: cos(a), y: sin(a))
-            // Sóng âm nằm bên trong ảnh bìa, dưới đường thanh thời lượng, đi từ mép vào tâm.
-            let inner = CGPoint(x: c.x + dir.x * (r - gap), y: c.y + dir.y * (r - gap))
+            let inner = CGPoint(x: c.x + dir.x * (r + gap), y: c.y + dir.y * (r + gap))
             path.move(to: inner)
-            path.addLine(to: CGPoint(x: inner.x - dir.x * len, y: inner.y - dir.y * len))
+            path.addLine(to: CGPoint(x: inner.x + dir.x * len, y: inner.y + dir.y * len))
         }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        barsLayer.frame = bounds
         barsLayer.path = path.cgPath
-        barsLayer.strokeColor = UIColor(white: 1, alpha: 0.55 * (1 - 0.5 * barsExpand)).cgColor
+        barsLayer.strokeColor = UIColor(white: 1, alpha: 0.55 * (1 - 0.5 * e)).cgColor
         CATransaction.commit()
-        if !playing && barLevels.settled { l.invalidate(); link = nil }
     }
 
-    // MARK: - Mở rộng / thu gọn
+    // MARK: Nở / thu
 
+    /// Nở ra rồi tự thu sau `seconds` giây trừ khi đang bị giữ (Android: peek).
     func peek(for seconds: TimeInterval) {
-        setExpanded(true)
         collapseTimer?.invalidate()
+        setTarget(1)
         collapseTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-            guard let self = self, !self.isDragging else { return }
-            self.setExpanded(false)
+            guard let self = self, !self.held else { return }
+            self.setTarget(0)
         }
     }
 
-    private func setExpanded(_ on: Bool) {
-        guard expanded != on, bounds.width > 0 else { return }
-        expanded = on
-        let scale = (circleRadius + (on ? 12 : 0)) / circleRadius
-        let c = circleCenter
-        // Phóng quanh tâm hình tròn để thanh "dịch ra ngoài mép" như bản Android.
-        var t = CGAffineTransform.identity
-        t = t.translatedBy(x: c.x, y: c.y).scaledBy(x: scale, y: scale).translatedBy(x: -c.x, y: -c.y)
-        UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
-            self.host.transform = on ? t : .identity
-            self.elapsedLabel.alpha = on ? 1 : 0
-            self.totalLabel.alpha = on ? 1 : 0
-        }, completion: nil)
-        let w = CABasicAnimation(keyPath: "lineWidth")
-        w.toValue = on ? 3.2 : 2.2
-        w.duration = 0.25
-        w.fromValue = on ? 2.5 : 3.5
-        w.toValue = on ? 3.5 : 2.5
-        setLineWidths(on ? 3.5 : 2.5)
-        baseLine.add(w, forKey: "w"); fillLine.add(w, forKey: "w")
-        let o = CABasicAnimation(keyPath: "opacity")
-        o.duration = 0.25
-        o.fromValue = on ? 0 : 1
-        o.toValue = on ? 1 : 0
-        thumb.opacity = on ? 1 : 0
-        thumb.add(o, forKey: "o")
+    private func setTarget(_ t: CGFloat) {
+        target = t
+        updateLink()
     }
 
-    // MARK: - Chạm / kéo
+    // MARK: Chạm / kéo (Android: onBand, grab, letGo)
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        // Chỉ nhận chạm gần cung tròn (28pt), phần còn lại của màn hình để cho các nút khác.
-        let d = hypot(point.x - circleCenter.x, point.y - circleCenter.y)
-        let a = arcs
-        let ang = atan2(point.y - circleCenter.y, point.x - circleCenter.x)
-        return abs(d - (circleRadius + 20 + (expanded ? 12 : 0))) < 30 && ang >= a.end - 0.04 && ang <= a.start + 0.04
+        let d = hypot(point.x - c.x, point.y - c.y)
+        if d < R - 46 || d > R + 60 { return false }
+        let (start, end) = barEnds(0)
+        let ang = atan2(point.y - c.y, point.x - c.x)
+        return ang >= min(start, end) - 0.07 && ang <= max(start, end) + 0.07
     }
 
     private func fraction(at p: CGPoint) -> Double {
-        let a = arcs
-        let ang = atan2(p.y - circleCenter.y, p.x - circleCenter.x)
-        let t = (a.start - ang) / (a.start - a.end)
-        return Double(min(1, max(0, t)))
+        let (start, end) = barEnds(1)
+        let ang = atan2(p.y - c.y, p.x - c.x)
+        return Double(min(1, max(0, (ang - start) / (end - start))))
     }
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
@@ -322,23 +284,17 @@ final class PosterRingView: UIView {
         let v = fraction(at: g.location(in: self))
         switch g.state {
         case .began:
-            isDragging = true
+            isDragging = true; held = true
             collapseTimer?.invalidate()
-            setExpanded(true)
+            setTarget(1)
             Haptics.tap()
             fallthrough
         case .changed:
             isDragging = true
-            let a = arcs
-            CATransaction.begin(); CATransaction.setDisableActions(true)
-            fillLine.path = arcPath(from: a.start, to: a.start + (a.end - a.start) * CGFloat(v))
-            thumb.position = point(at: a.start + (a.end - a.start) * CGFloat(v), extra: lineExtra)
-            let played = Int((CGFloat(v) * CGFloat(tickCount)).rounded(.down))
-            if played != lastPlayedCount { lastPlayedCount = played; playedTicks.path = tickPath(range: 0..<played) }
-            CATransaction.commit()
+            value = v
             onScrub?(v, false)
         default:
-            isDragging = false
+            isDragging = false; held = false
             value = v
             onScrub?(v, true)
             peek(for: 1.4)

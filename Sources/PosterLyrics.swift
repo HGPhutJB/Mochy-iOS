@@ -269,57 +269,76 @@ final class PosterLyricsView: UIView {
         let budget = height + PosterLyricsView.padBottom * 0.5
         _ = shared; _ = stackGap
         let scales = wordScales(words.map { $0.text })
-        var base = baseSize
-        var attempt = 0
-        while true {
+        // Đo một dòng ở cỡ `base` và chiều rộng ngắt hàng `wrapW`: số hàng, tổng cao, từ rộng nhất.
+        func fit(_ base: CGFloat, _ wrapW: CGFloat) -> (rows: [Int], total: CGFloat, widest: CGFloat, sizes: [CGSize], fonts: [UIFont], space: CGFloat) {
             let space = base * 0.26
             var sizes: [CGSize] = [], fonts: [UIFont] = []
             for (i, w) in words.enumerated() {
                 let f = AppFont.font(base * scales[i], .bold)
                 fonts.append(f)
-                let s = (w.text as NSString).size(withAttributes: [.font: f])
-                sizes.append(CGSize(width: ceil(s.width), height: f.lineHeight))
+                let sz = (w.text as NSString).size(withAttributes: [.font: f])
+                sizes.append(CGSize(width: ceil(sz.width), height: f.lineHeight))
             }
             var rows = [Int](repeating: 0, count: words.count)
             var x: CGFloat = 0, row = 0, rowHeight: CGFloat = 0, total: CGFloat = 0, widest: CGFloat = 0
             for i in words.indices {
                 let ww = sizes[i].width
-                if x > 0 && x + ww > width { total += rowHeight * 0.9; rowHeight = 0; x = 0; row += 1 }
+                if x > 0 && x + ww > wrapW { total += rowHeight * 0.9; rowHeight = 0; x = 0; row += 1 }
                 rows[i] = row
                 x += ww + space
                 rowHeight = max(rowHeight, sizes[i].height)
                 widest = max(widest, ww)
             }
             total += rowHeight
-            if (widest <= width && total <= budget) || (widest <= width && base <= baseSize * 0.8) || attempt >= 22 {
-                var charStart = 0
-                var cells: [WordCell] = []
-                for (i, w) in words.enumerated() {
-                    let ns = w.text as NSString
-                    var letters: [Letter] = []
-                    let rtl = w.text.unicodeScalars.contains { $0.value >= 0x0590 && $0.value < 0x0900 }
-                    if rtl {
-                        letters = [Letter(text: w.text, x: 0, w: sizes[i].width)]
-                    } else {
-                        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byComposedCharacterSequences) { sub, range, _, _ in
-                            guard let sub = sub else { return }
-                            let x0 = range.location == 0 ? 0 : ns.substring(to: range.location).size(withAttributes: [.font: fonts[i]]).width
-                            let x1 = ns.substring(to: range.location + range.length).size(withAttributes: [.font: fonts[i]]).width
-                            letters.append(Letter(text: sub, x: x0, w: max(1, x1 - x0)))
-                        }
-                    }
-                    cells.append(WordCell(word: w, letters: letters, font: fonts[i], width: sizes[i].width, height: sizes[i].height,
-                                          baseline: fonts[i].ascender, rest: scales[i] > 1 ? 1 / scales[i] : 1, sizePx: base * scales[i],
-                                          row: rows[i], charStart: charStart))
-                    charStart += letters.count
-                }
-                let line = LineCells(words: cells, space: space, maxWidth: width)
-                cache[index] = line
-                return line
-            }
-            base *= 0.94
-            attempt += 1
+            return (rows, total, widest, sizes, fonts, space)
         }
+        // Chọn cỡ chữ lớn nhất vừa chỗ: dòng ngắn được phóng to (tới 1,3 cỡ gốc), dòng dài thu dần (tới 0,62 cỡ gốc) rồi xuống hàng.
+        let hi = baseSize * 1.3, lo = baseSize * 0.62
+        var base = hi
+        var chosen = fit(base, width)
+        var tries = 0
+        while !(chosen.widest <= width && chosen.total <= budget) && base > lo && tries < 30 {
+            base = max(lo, base * 0.96)
+            chosen = fit(base, width)
+            tries += 1
+        }
+        // Ngắt hàng cân bằng: thu hẹp bề rộng ngắt tới mức nhỏ nhất mà số hàng không đổi → hết cảnh một hàng dài kèm một từ lẻ ở hàng cuối.
+        let rowCount = (chosen.rows.last ?? 0) + 1
+        if rowCount > 1 {
+            var loW = chosen.widest, hiW = width
+            for _ in 0..<9 {
+                let mid = (loW + hiW) / 2
+                let t = fit(base, mid)
+                if (t.rows.last ?? 0) + 1 == rowCount && t.widest <= mid { hiW = mid } else { loW = mid }
+            }
+            let balanced = fit(base, hiW)
+            if (balanced.rows.last ?? 0) + 1 == rowCount { chosen = balanced }
+        }
+        let rows = chosen.rows, sizes = chosen.sizes, fonts = chosen.fonts, space = chosen.space
+        var charStart = 0
+        var cells: [WordCell] = []
+        for (i, w) in words.enumerated() {
+            let ns = w.text as NSString
+            var letters: [Letter] = []
+            let rtl = w.text.unicodeScalars.contains { $0.value >= 0x0590 && $0.value < 0x0900 }
+            if rtl {
+                letters = [Letter(text: w.text, x: 0, w: sizes[i].width)]
+            } else {
+                ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byComposedCharacterSequences) { sub, range, _, _ in
+                    guard let sub = sub else { return }
+                    let x0 = range.location == 0 ? 0 : ns.substring(to: range.location).size(withAttributes: [.font: fonts[i]]).width
+                    let x1 = ns.substring(to: range.location + range.length).size(withAttributes: [.font: fonts[i]]).width
+                    letters.append(Letter(text: sub, x: x0, w: max(1, x1 - x0)))
+                }
+            }
+            cells.append(WordCell(word: w, letters: letters, font: fonts[i], width: sizes[i].width, height: sizes[i].height,
+                                  baseline: fonts[i].ascender, rest: scales[i] > 1 ? 1 / scales[i] : 1, sizePx: base * scales[i],
+                                  row: rows[i], charStart: charStart))
+            charStart += letters.count
+        }
+        let line = LineCells(words: cells, space: space, maxWidth: width)
+        cache[index] = line
+        return line
     }
 
     // MARK: - Chọn dòng đang hiện
@@ -383,14 +402,15 @@ final class PosterLyricsView: UIView {
             ctx.translateBy(x: pivot.x, y: pivot.y)
             ctx.scaleBy(x: zoom, y: zoom)
             ctx.translateBy(x: -pivot.x, y: -pivot.y)
-            drawDust(ctx, cell: cell, w: w, index: index, x: px, y: py, scale: s, e: e, out: out)
-            if textAlpha > 0.01 { drawWord(ctx, cell: cell, x: px, y: py, scale: s, head: head, t: t, alpha: textAlpha) }
+            // Như Android: từ nâng lên, nhoè rồi rõ dần khi vào; nâng lên, nhoè và mờ dần khi ra (không còn hạt bụi).
+            let blur = max(1 - e, out)
+            if textAlpha > 0.01 { drawWord(ctx, cell: cell, x: px, y: py, scale: s, head: head, t: t, alpha: textAlpha, blur: blur) }
             ctx.restoreGState()
         }
     }
 
     /// Một từ ở thời điểm t: sóng nhích lên, phóng nhẹ, vầng sáng đi theo giọng và mép sáng mềm chạy qua chữ (drawWord của Android).
-    private func drawWord(_ ctx: CGContext, cell: WordCell, x: CGFloat, y: CGFloat, scale: CGFloat, head: CGFloat, t: Double, alpha: CGFloat) {
+    private func drawWord(_ ctx: CGContext, cell: WordCell, x: CGFloat, y: CGFloat, scale: CGFloat, head: CGFloat, t: Double, alpha: CGFloat, blur: CGFloat = 0) {
         let n = cell.letters.count
         guard n > 0 else { return }
         let k = min(max(head - CGFloat(cell.charStart), 0), CGFloat(n))
@@ -429,60 +449,18 @@ final class PosterLyricsView: UIView {
                 sh.shadowOffset = .zero
                 attrs[.shadow] = sh
             }
-            (letter.text as NSString).draw(at: CGPoint(x: snap(x + letter.x * scale), y: snap(y - liftPx * scale)), withAttributes: attrs)
-        }
-    }
-
-    /// Hạt bụi của một từ: lúc vào, các hạt từ bên phải/trên bay tới và ghép thành chữ; lúc đi, chữ tan thành hạt bay sang phải rồi mờ.
-    /// Mỗi hạt có motion blur: vẽ thành vệt từ vị trí vài khung trước tới vị trí hiện tại (vệt dài theo tốc độ, đuôi mờ hơn đầu).
-    private func drawDust(_ ctx: CGContext, cell: WordCell, w: Int, index: Int, x: CGFloat, y: CGFloat, scale: CGFloat, e: CGFloat, out: CGFloat) {
-        guard e < 0.999 || out > 0.001 else { return }
-        let ww = cell.width * scale, hh = cell.height * scale
-        let n = Int(min(120, max(26, ww * 1.1)))
-        ctx.setLineCap(.round)
-        for p in 0..<n {
-            let r1 = noise(index, w, p * 7 + 1), r2 = noise(index, w, p * 7 + 2), r3 = noise(index, w, p * 7 + 3)
-            let r4 = noise(index, w, p * 7 + 4), r5 = noise(index, w, p * 7 + 5)
-            // Đích: một điểm trong thân chữ (phần giữa chiều cao, nơi nét chữ dày hơn).
-            let target = CGPoint(x: x + r1 * ww, y: y + hh * (0.28 + 0.6 * r2))
-            // Vị trí + độ mờ của hạt ở trạng thái (e, out) bất kỳ, dùng cho cả đầu vệt và đuôi vệt.
-            func place(_ e: CGFloat, _ out: CGFloat) -> (CGPoint, CGFloat) {
-                var pos = target
-                var a: CGFloat = 0
-                if e < 0.999 {
-                    let k = 1 - e
-                    let dist = 30 + r3 * 110
-                    let ang = (r4 - 0.5) * 1.6                           // đa số đến từ bên phải, hơi chéo
-                    let swirl = sin(k * 5 + r5 * 6.28) * 6 * k
-                    pos = CGPoint(x: target.x + cos(ang) * dist * k * k + swirl, y: target.y + sin(ang) * dist * k * k - 14 * k * r5)
-                    a = smoothstep(e / 0.3) * (1 - smoothstep((e - 0.72) / 0.28))
-                }
-                if out > 0.001 {
-                    let drift = CGPoint(x: 40 + r3 * 120, y: (r4 - 0.62) * 80)
-                    let m = smootherstep(out)
-                    pos = CGPoint(x: target.x + drift.x * m, y: target.y + drift.y * m - 10 * m * r5)
-                    a = max(a, smoothstep(out / 0.15) * (1 - smoothstep((out - 0.45) / 0.55)))
-                }
-                return (pos, a)
+            let at = CGPoint(x: snap(x + letter.x * scale), y: snap(y - liftPx * scale))
+            if blur > 0.04 {
+                // Nhoè: vẽ chữ ngoài màn hình, chỉ bóng của nó (mờ theo bán kính) rơi vào đúng chỗ; trộn với bản rõ theo mức nhoè.
+                let far: CGFloat = 6000
+                let sh = NSShadow()
+                sh.shadowColor = UIColor(white: 1, alpha: tone * alpha * min(1, blur * 1.25))
+                sh.shadowBlurRadius = blur * cell.sizePx * 0.2
+                sh.shadowOffset = CGSize(width: far, height: 0)
+                (letter.text as NSString).draw(at: CGPoint(x: at.x - far, y: at.y), withAttributes: [.font: font, .foregroundColor: UIColor.black, .shadow: sh])
+                attrs[.foregroundColor] = UIColor(white: 1, alpha: tone * alpha * (1 - min(1, blur * 1.25)))
             }
-            let (head, a) = place(e, out)
-            if a < 0.02 { continue }
-            // Đuôi vệt: lùi lại một nhịp ngắn (≈ 2 khung) theo tiến trình vào/ra.
-            let tail = place(min(1, max(0, e - 0.05)), max(0, out - 0.05)).0
-            let size = 0.55 + r5 * 1.0
-            ctx.setStrokeColor(UIColor(white: 1, alpha: 0.7 * a).cgColor)
-            ctx.setLineWidth(size)
-            let len = hypot(head.x - tail.x, head.y - tail.y)
-            if len < 0.8 {
-                ctx.setFillColor(UIColor(white: 1, alpha: 0.7 * a).cgColor)
-                ctx.fillEllipse(in: CGRect(x: head.x - size / 2, y: head.y - size / 2, width: size, height: size))
-            } else {
-                let cap = min(len, 28)
-                let d = CGPoint(x: (tail.x - head.x) / len, y: (tail.y - head.y) / len)
-                ctx.move(to: head)
-                ctx.addLine(to: CGPoint(x: head.x + d.x * cap, y: head.y + d.y * cap))
-                ctx.strokePath()
-            }
+            (letter.text as NSString).draw(at: at, withAttributes: attrs)
         }
     }
 }

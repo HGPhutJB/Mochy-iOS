@@ -313,6 +313,7 @@ final class HeroView: UIView {
         shade.frame = bounds
         if UIStyle.android { layoutAndroid(); return }
         layer.cornerRadius = 26
+        art.layer.mask = nil; shade.layer.mask = nil
         shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.0).cgColor, UIColor(white: 0, alpha: 0.78).cgColor]
         shade.gradientLayer.locations = [0.35, 1.0]
         if titleLabel.attributedText != nil {   // vừa đổi từ Android về Gốc: trả lại chữ thường
@@ -339,6 +340,15 @@ final class HeroView: UIView {
     /// Bản Android: tràn khung, chữ lề 36, đáy 64, nhãn 16 bold trắng 69%, tên 24 bold tối đa 2 dòng, cách nút 11.
     private func layoutAndroid() {
         layer.cornerRadius = 0
+        // Mép trên và mép dưới của ảnh nổi bật mờ dần vào nền trang (không còn đường cắt cứng); chữ và nút không bị mờ theo.
+        for target in [art.layer, shade.layer] {
+            let m = (target.mask as? CAGradientLayer) ?? CAGradientLayer()
+            m.frame = bounds
+            m.startPoint = CGPoint(x: 0.5, y: 0); m.endPoint = CGPoint(x: 0.5, y: 1)
+            m.colors = [UIColor(white: 0, alpha: 0).cgColor, UIColor(white: 0, alpha: 0.55).cgColor, UIColor.black.cgColor, UIColor.black.cgColor, UIColor(white: 0, alpha: 0.5).cgColor, UIColor(white: 0, alpha: 0).cgColor]
+            m.locations = [0, 0.045, 0.14, 0.7, 0.88, 1]
+            target.mask = m
+        }
         // Lớp phủ đo từ HeroScrims (Android): tối 36% khắp ảnh, đậm dần ở đỉnh (0,86) và đáy (tới đen 0,989).
         let stops: [(CGFloat, CGFloat)] = [(0, 0.86), (0.2199, 0.59), (0.463, 0), (0.533, 0), (0.7414, 0.59), (0.989, 1), (1, 1)]
         shade.gradientLayer.colors = stops.map { UIColor(white: 0, alpha: 1 - 0.64 * (1 - $0.1)).cgColor }
