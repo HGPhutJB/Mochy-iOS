@@ -217,6 +217,8 @@ final class NowPlayingViewController: UIViewController {
     private var shownArtwork: UIImage?
     private var lyricsVideoId: String?
     private var idleTimer: Timer?
+    private var posterTopTimer: Timer?
+    private var posterTopHidden = false
     private var suppressSeekUntil = Date.distantPast
     private var videoReady = false
 
@@ -315,6 +317,7 @@ final class NowPlayingViewController: UIViewController {
             if mode == .cover { fluidView.setReveal(.band, animated: true) }
             refreshVideo()
         }
+        wakePosterTop()
     }
 
     deinit {
@@ -326,6 +329,8 @@ final class NowPlayingViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         posterTimer?.invalidate()
         posterTimer = nil
+        posterTopTimer?.invalidate()
+        posterTopTimer = nil
         posterRing.visualizerOn = false
         setSpectrum(false)
         super.viewDidDisappear(animated)
@@ -771,6 +776,8 @@ final class NowPlayingViewController: UIViewController {
             slideDest = dst
         }
         mode = new
+        posterTopHidden = false
+        DispatchQueue.main.async { [weak self] in self?.wakePosterTop() }
         let lyr = new != .cover
         lyricsView.immersive = new == .immersive
         lyricsView.anchorFraction = new == .immersive ? 0.36 : 0.2
@@ -925,6 +932,31 @@ final class NowPlayingViewController: UIViewController {
         dismiss(animated: true, completion: nil)
     }
 
+    /// Poster: các nút phía trên (quay lại, thêm vào danh sách, thêm) tự ẩn sau 3 giây; chạm thì hiện lại.
+    private func wakePosterTop() {
+        posterTopTimer?.invalidate()
+        posterTopTimer = nil
+        guard posterOn, !isLandscape, mode == .cover else {
+            if posterTopHidden { setPosterTop(hidden: false) }
+            return
+        }
+        if posterTopHidden { setPosterTop(hidden: false) }
+        posterTopTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self = self, self.posterOn, !self.isLandscape, self.mode == .cover else { return }
+            self.setPosterTop(hidden: true)
+        }
+    }
+
+    private func setPosterTop(hidden: Bool) {
+        posterTopHidden = hidden
+        if !hidden { chromeTop.forEach { $0.isUserInteractionEnabled = true } }
+        UIView.animate(withDuration: 0.3, animations: {
+            self.chromeTop.forEach { $0.alpha = hidden ? 0 : 1 }
+        }, completion: { _ in
+            if hidden && self.posterTopHidden { self.chromeTop.forEach { $0.isUserInteractionEnabled = false } }
+        })
+    }
+
     private func scheduleIdle() {
         idleTimer?.invalidate()
         idleTimer = nil
@@ -952,6 +984,7 @@ final class NowPlayingViewController: UIViewController {
 
     /// Mọi lần chạm: đang ở chế độ toàn màn hình thì hiện lại các nút; luôn tính lại 5 giây.
     private func userTouched() {
+        wakePosterTop()
         if isLandscape {
             if !stage.controlsVisible { stage.setControls(visible: true, animated: true) }
             scheduleIdle()
