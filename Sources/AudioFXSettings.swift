@@ -110,7 +110,7 @@ enum AudioFX {
 
     /// Có hiệu ứng nào đang bật không (kể cả reverb/karaoke): cần gắn bộ xử lý vào luồng phát.
     static var needsTap: Bool {
-        eq.enabled || loudness.enabled || spatial.enabled || spatial.mono || eightD.enabled || ReverbSettings.enabled || KaraokeSettings.enabled
+        eq.enabled || loudness.enabled || spatial.enabled || spatial.mono || eightD.enabled || ReverbSettings.enabled || KaraokeSettings.enabled || SpectrumHub.shared.wanted
     }
 
     /// Báo cho luồng phát gắn/gỡ bộ xử lý khi bật/tắt hiệu ứng.

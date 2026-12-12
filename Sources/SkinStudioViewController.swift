@@ -38,7 +38,7 @@ final class SkinStudioViewController: UIViewController, UITableViewDataSource, U
         switch section {
         case 0: return skins.count
         case 1: return SkinScreen.allCases.count
-        default: return 4
+        default: return 5
         }
     }
 
@@ -103,6 +103,16 @@ final class SkinStudioViewController: UIViewController, UITableViewDataSource, U
                 sw.onTintColor = Theme.accent
                 sw.addTarget(self, action: #selector(posterToggled(_:)), for: .valueChanged)
                 cell.accessoryView = sw
+            case 3:
+                cell.selectionStyle = .none
+                cell.textLabel?.text = L("Sóng âm quanh bìa Poster")
+                cell.detailTextLabel?.text = L("Các thanh chạy theo nhạc đang nghe, tần thấp ở bên trái")
+                cell.detailTextLabel?.numberOfLines = 0
+                let sw = UISwitch()
+                sw.isOn = AppSettings.posterVisualizer
+                sw.onTintColor = Theme.accent
+                sw.addTarget(self, action: #selector(visualizerToggled(_:)), for: .valueChanged)
+                cell.accessoryView = sw
             default:
                 cell.textLabel?.text = L("Đặt lại về mặc định")
                 cell.textLabel?.textColor = M3.danger
@@ -122,10 +132,15 @@ final class SkinStudioViewController: UIViewController, UITableViewDataSource, U
         case 1:
             chooseOverride(for: SkinScreen.allCases[indexPath.row], from: tableView.cellForRow(at: indexPath))
         default:
-            guard indexPath.row == 3 else { return }
+            guard indexPath.row == 4 else { return }
             UIStyle.resetTweaks()
             apply()
         }
+    }
+
+    @objc private func visualizerToggled(_ sender: UISwitch) {
+        AppSettings.posterVisualizer = sender.isOn
+        NotificationCenter.default.post(name: .playerStyleChanged, object: nil)
     }
 
     @objc private func posterToggled(_ sender: UISwitch) {

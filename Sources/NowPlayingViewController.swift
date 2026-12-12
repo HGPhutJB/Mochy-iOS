@@ -160,6 +160,7 @@ final class NowPlayingViewController: UIViewController {
     private let artFade = CAGradientLayer()
     private let posterMask = CAShapeLayer()
     private let posterRing = PosterRingView()
+    private var posterWasPlaying = false
     private let posterOverlay = PosterOverlayView()
     private var posterHiddenViews: [UIView] = []
     private var posterTimer: Timer?
@@ -325,6 +326,8 @@ final class NowPlayingViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         posterTimer?.invalidate()
         posterTimer = nil
+        posterRing.visualizerOn = false
+        setSpectrum(false)
         super.viewDidDisappear(animated)
         lyricsView.setRunning(false)
         LiquidGlass.suspended = false
@@ -381,6 +384,13 @@ final class NowPlayingViewController: UIViewController {
         updateLyricsFrame()
     }
 
+    /// Bật/tắt việc lấy phổ âm thanh từ luồng phát (gắn/gỡ bộ xử lý khi đổi).
+    private func setSpectrum(_ on: Bool) {
+        guard SpectrumHub.shared.wanted != on else { return }
+        SpectrumHub.shared.wanted = on
+        AudioFX.changed()
+    }
+
     /// Nhấn giữ trên màn đang phát: mở carousel chọn kiểu trình phát (kiểu Android).
     @objc private func openStylePicker(_ g: UILongPressGestureRecognizer) {
         guard g.state == .began, UIStyle.android, presentedViewController == nil else { return }
@@ -394,6 +404,7 @@ final class NowPlayingViewController: UIViewController {
     @objc private func playerStyleChanged() {
         view.setNeedsLayout()
         view.layoutIfNeeded()
+        syncPoster()
         if posterOn && mode == .cover { loadLyrics() }
     }
 
@@ -402,6 +413,10 @@ final class NowPlayingViewController: UIViewController {
         let active = posterOn && !isLandscape && mode == .cover
         posterOverlay.isHidden = !active
         posterRing.isHidden = !active
+        let spectrumOn = active && AppSettings.posterVisualizer
+        posterRing.visualizerOn = spectrumOn
+        posterOverlay.visualizerRoom = spectrumOn ? 52 : 0
+        setSpectrum(spectrumOn)
         if active, posterTimer == nil {
             // Từ đang hát đổi nhanh hơn nhịp 0,5 giây của bộ đếm thời gian: dùng timer riêng ~12 lần/giây khi lớp phủ đang hiện.
             posterTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in self?.posterTick() }
@@ -975,6 +990,7 @@ final class NowPlayingViewController: UIViewController {
         let explicit = song.explicit ?? false
         infoA.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
         infoB.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
+        posterWasPlaying = false   // bài mới: cho thanh thời lượng nở ra lại
         posterOverlay.set(title: song.title, artist: song.artist, liked: liked)
 
         let context = engine.contextTitle ?? L("Đang phát")
@@ -1015,6 +1031,10 @@ final class NowPlayingViewController: UIViewController {
         let showsPause = engine.isPlaying || engine.isLoading
         playButton.setImageAnimated(showsPause ? Icons.pause(64) : Icons.play(64), key: showsPause ? "pause" : "play")
         posterOverlay.setPlaying(showsPause)
+        posterRing.playing = showsPause
+        // Thanh thời lượng tự nở ra 3 giây mỗi khi nhạc bắt đầu phát hoặc sang bài mới (StartPeekMs của Android).
+        if posterOn, showsPause, !posterWasPlaying, !posterRing.isDragging { posterRing.peek(for: 3) }
+        posterWasPlaying = showsPause
         shuffleButton.tintColor = engine.shuffleOn ? NowPlayingViewController.green : iconColor.withAlphaComponent(0.7)
         shuffleDot.alpha = engine.shuffleOn && mode != .immersive ? 1 : 0
         switch engine.repeatMode {

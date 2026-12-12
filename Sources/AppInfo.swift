@@ -131,6 +131,12 @@ enum AppSettings {
         set { playerStyle = newValue ? .poster : .classic }
     }
 
+    /// Thanh sóng âm chạy theo nhạc quanh cung bìa của kiểu Poster (PosterVisualizerKey của bản Android).
+    static var posterVisualizer: Bool {
+        get { return defaults.object(forKey: "player.poster.visualizer") == nil ? true : defaults.bool(forKey: "player.poster.visualizer") }
+        set { defaults.set(newValue, forKey: "player.poster.visualizer") }
+    }
+
     /// Độ đậm của lời bài hát: 0 (Light) ... 6 (Black).
     static var lyricWeight: Int {
         get {

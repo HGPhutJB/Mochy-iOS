@@ -134,6 +134,7 @@ final class ReverbDSP {
             return
         }
         karaoke.prepare(rate: asbd.mSampleRate)
+        SpectrumHub.shared.sampleRate = Float(asbd.mSampleRate)
         interleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) == 0
         channels = Int(asbd.mChannelsPerFrame)
         ready = channels >= 1 && channels <= 2
@@ -175,10 +176,12 @@ final class ReverbDSP {
             guard let first = buffers.first, let data = first.mData?.assumingMemoryBound(to: Float.self) else { return }
             let step = max(1, Int(first.mNumberChannels))
             chain.process(FXBlock(l: data, r: step > 1 ? data + 1 : nil, stride: step, frames: frames))
+            SpectrumHub.shared.feed(l: data, r: step > 1 ? data + 1 : nil, stride: step, frames: frames)
         } else {
             guard buffers.count >= 1, let left = buffers[0].mData?.assumingMemoryBound(to: Float.self) else { return }
             let right: UnsafeMutablePointer<Float>? = buffers.count >= 2 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
             chain.process(FXBlock(l: left, r: right, stride: 1, frames: frames))
+            SpectrumHub.shared.feed(l: left, r: right, stride: 1, frames: frames)
         }
     }
 }

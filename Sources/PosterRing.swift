@@ -20,8 +20,10 @@ enum PosterGeometry {
     }
 
     /// Góc (radian, đo từ trục x, chiều kim đồng hồ trong hệ toạ độ màn hình) của hai điểm cung cắt mép phải và mép trái.
-    static func arcAngles() -> (start: CGFloat, end: CGFloat) {
-        let right = acos((1 - center.x) / radius)      // chạm mép phải
+    static func arcAngles(width: CGFloat = 0, unit: CGFloat = 0) -> (start: CGFloat, end: CGFloat) {
+        // Mép phải màn hình nằm ở w/u đơn vị (bằng 1 khi unit = w); màn 16:9 thì u < w nên cung phải đi tiếp tới sát mép.
+        let edge: CGFloat = (width > 0 && unit > 0) ? width / unit : 1
+        let right = acos(min(0.999, (edge - center.x) / radius))      // chạm mép phải
         let left = acos((0 - center.x) / radius)       // chạm mép trái
         return (left, right)                           // đi từ trái (góc lớn) sang phải (góc nhỏ)
     }
@@ -36,6 +38,20 @@ final class PosterRingView: UIView {
     }
     var elapsedText = "0:00" { didSet { elapsedLabel.text = elapsedText } }
     var totalText = "-:--" { didSet { totalLabel.text = totalText } }
+
+    // Sóng âm thời gian thực (CoverRing của Android): các thanh đứng ngoài mép cung, tần thấp ở bên trái.
+    private let barsLayer = CAShapeLayer()
+    private var barLevels = BarLevels()
+    private var spectrum: [Float] = []
+    private var link: CADisplayLink?
+    private var lastFrame: CFTimeInterval = 0
+    private var barsExpand: CGFloat = 0
+    var visualizerOn = false { didSet { if oldValue != visualizerOn { updateLink() } } }
+    var playing = false { didSet { if oldValue != playing { updateLink() } } }
+    private final class LinkProxy {
+        weak var owner: PosterRingView?
+        @objc func tick(_ l: CADisplayLink) { owner?.tickBars(l) }
+    }
 
     private let host = UIView()
     private let baseLine = CAShapeLayer()
@@ -56,6 +72,11 @@ final class PosterRingView: UIView {
         backgroundColor = .clear
         clipsToBounds = false
         addSubview(host)
+        barsLayer.fillColor = UIColor.clear.cgColor
+        barsLayer.lineCap = .round
+        barsLayer.lineWidth = 5
+        barsLayer.strokeColor = UIColor(white: 1, alpha: 0.55).cgColor
+        layer.insertSublayer(barsLayer, at: 0)
         for l in [baseLine, fillLine, ticks, playedTicks] {
             l.fillColor = UIColor.clear.cgColor
             l.lineCap = .round
@@ -86,6 +107,7 @@ final class PosterRingView: UIView {
     /// Đơn vị dài của poster (xem `PosterGeometry.unit`); mặc định là bề ngang.
     var unit: CGFloat = 0 { didSet { if abs(oldValue - unit) > 0.5 { lastWidth = 0; setNeedsLayout() } } }
     private var u: CGFloat { return unit > 0 ? unit : bounds.width }
+    private var arcs: (start: CGFloat, end: CGFloat) { return PosterGeometry.arcAngles(width: bounds.width, unit: u) }
     private var circleCenter: CGPoint { return CGPoint(x: PosterGeometry.center.x * u, y: PosterGeometry.center.y * u) }
     private var circleRadius: CGFloat { return PosterGeometry.radius * u }
 
@@ -99,7 +121,7 @@ final class PosterRingView: UIView {
         host.frame = bounds
         guard bounds.width > 0 else { return }
         if abs(lastWidth - bounds.width) > 0.5 { lastWidth = bounds.width; rebuildPaths() }
-        let a = PosterGeometry.arcAngles()
+        let a = arcs
         elapsedLabel.sizeToFit(); totalLabel.sizeToFit()
         let p0 = point(at: a.start, extra: 26), p1 = point(at: a.end, extra: 26)
         elapsedLabel.center = CGPoint(x: max(elapsedLabel.bounds.width / 2 + 12, p0.x), y: min(bounds.height - 12, p0.y))
@@ -113,7 +135,7 @@ final class PosterRingView: UIView {
     }
 
     private func rebuildPaths() {
-        let a = PosterGeometry.arcAngles()
+        let a = arcs
         baseLine.path = arcPath(from: a.start, to: a.end)
         tickAngles = (0..<tickCount).map { i in a.start + (a.end - a.start) * (CGFloat(i) + 0.5) / CGFloat(tickCount) }
         ticks.path = tickPath(range: 0..<tickCount)
@@ -140,7 +162,7 @@ final class PosterRingView: UIView {
 
     private func updateProgress() {
         guard bounds.width > 0 else { return }
-        let a = PosterGeometry.arcAngles()
+        let a = arcs
         let v = CGFloat(min(1, max(0, value)))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -151,6 +173,72 @@ final class PosterRingView: UIView {
             playedTicks.path = tickPath(range: 0..<played)
         }
         CATransaction.commit()
+    }
+
+    // MARK: - Sóng âm
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil { link?.invalidate(); link = nil } else { DispatchQueue.main.async { [weak self] in self?.updateLink() } }
+    }
+
+    private func updateLink() {
+        let need = visualizerOn && window != nil && (playing || !barLevels.settled)
+        if need, link == nil {
+            let proxy = LinkProxy(); proxy.owner = self
+            let l = CADisplayLink(target: proxy, selector: #selector(LinkProxy.tick(_:)))
+            l.add(to: .main, forMode: .common)
+            link = l
+            lastFrame = 0
+        } else if !need, let l = link {
+            l.invalidate(); link = nil
+        }
+        if !visualizerOn {
+            barLevels = BarLevels()
+            barsLayer.path = nil
+        }
+    }
+
+    private func tickBars(_ l: CADisplayLink) {
+        guard bounds.width > 0, visualizerOn else { return }
+        let dt = lastFrame == 0 ? 0.016 : Float(min(max(l.timestamp - lastFrame, 0.001), 0.1))
+        lastFrame = l.timestamp
+        // Vị trí thanh tua mở ra thì đẩy các thanh ra xa hơn (gap 13 → 47 trong bản Android).
+        barsExpand += ((expanded ? 1 : 0) - barsExpand) * CGFloat(1 - exp(-dt / 0.12))
+        let r = circleRadius
+        // Các thanh phủ gần hết mép cung đang hiện trên màn hình (từ 14pt tới 10pt cách hai mép).
+        let c = circleCenter
+        let start = acos(min(0.999, max(-0.999, (14 - c.x) / r)))
+        let end = acos(min(0.999, max(-0.999, (bounds.width - 10 - c.x) / r)))
+        let span = abs(start - end)
+        let count = min(max(Int(r * span / 21), 12), 40)
+        barLevels.resize(count)
+        var heard = false
+        if playing, SpectrumHub.shared.read(into: &spectrum, count: count) {
+            heard = true
+            barLevels.targets = spectrum
+        }
+        if !heard { barLevels.silence() }
+        barLevels.ease(dt: dt)
+        let path = UIBezierPath()
+        let gap: CGFloat = 38 + 12 * barsExpand
+        for i in 0..<count {
+            let t = count == 1 ? 0 : CGFloat(i) / CGFloat(count - 1)
+            let a = start + (end - start) * t
+            let level = CGFloat(barLevels.shown[i])
+            let taper = 0.65 + 0.35 * min(t, 0.3) / 0.3     // đầu trái nằm trên chỗ bắt đầu lời: thanh thấp hơn chút
+            let len = 4 + (34 - 4) * level * taper
+            let dir = CGPoint(x: cos(a), y: sin(a))
+            let inner = CGPoint(x: c.x + dir.x * (r + gap), y: c.y + dir.y * (r + gap))
+            path.move(to: inner)
+            path.addLine(to: CGPoint(x: inner.x + dir.x * len, y: inner.y + dir.y * len))
+        }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        barsLayer.frame = bounds
+        barsLayer.path = path.cgPath
+        barsLayer.strokeColor = UIColor(white: 1, alpha: 0.55 * (1 - 0.5 * barsExpand)).cgColor
+        CATransaction.commit()
+        if !playing && barLevels.settled { l.invalidate(); link = nil }
     }
 
     // MARK: - Mở rộng / thu gọn
@@ -190,13 +278,13 @@ final class PosterRingView: UIView {
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         // Chỉ nhận chạm gần cung tròn (28pt), phần còn lại của màn hình để cho các nút khác.
         let d = hypot(point.x - circleCenter.x, point.y - circleCenter.y)
-        let a = PosterGeometry.arcAngles()
+        let a = arcs
         let ang = atan2(point.y - circleCenter.y, point.x - circleCenter.x)
         return abs(d - (circleRadius + 20 + (expanded ? 12 : 0))) < 30 && ang >= a.end - 0.04 && ang <= a.start + 0.04
     }
 
     private func fraction(at p: CGPoint) -> Double {
-        let a = PosterGeometry.arcAngles()
+        let a = arcs
         let ang = atan2(p.y - circleCenter.y, p.x - circleCenter.x)
         let t = (a.start - ang) / (a.start - a.end)
         return Double(min(1, max(0, t)))
@@ -220,7 +308,7 @@ final class PosterRingView: UIView {
             fallthrough
         case .changed:
             isDragging = true
-            let a = PosterGeometry.arcAngles()
+            let a = arcs
             CATransaction.begin(); CATransaction.setDisableActions(true)
             fillLine.path = arcPath(from: a.start, to: a.start + (a.end - a.start) * CGFloat(v))
             let played = Int((CGFloat(v) * CGFloat(tickCount)).rounded(.down))
