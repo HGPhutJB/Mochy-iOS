@@ -1113,8 +1113,7 @@ final class NowPlayingViewController: UIViewController {
                 posterRing.elapsedText = formatTime(engine.currentTime)
                 posterRing.totalText = total > 0 ? formatTime(total) : "-:--"
                 syncPoster()
-                let at = lyricsView.activeLine(at: engine.livePosition)
-                posterOverlay.update(line: at?.line, index: at?.index ?? -1, time: engine.livePosition)
+                posterOverlay.setLines(lyricsView.syncedLines)
             }
             elapsedLabel.text = formatTime(engine.currentTime)
             remainingLabel.text = total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--"
