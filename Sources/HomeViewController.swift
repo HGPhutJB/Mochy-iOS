@@ -598,6 +598,13 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         guard width > 0 else { return }
         let pad: CGFloat = 16
         var y: CGFloat = 6
+        // Giao diện Android (bản gốc): không có hàng chip Tất cả / Việt Nam / Quốc tế / Mới; thẻ nổi bật nằm ngay dưới thanh tiêu đề.
+        let showChips = !UIStyle.android
+        chipScroll.isHidden = !showChips
+        if !showChips {
+            if filter != .all { filter = .all; reload(animated: false) }
+            y = 0
+        }
         chipScroll.frame = CGRect(x: 0, y: y, width: width, height: 34)
         var cx = pad
         for b in chipButtons {
@@ -606,7 +613,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             cx += w + 8
         }
         chipScroll.contentSize = CGSize(width: cx + pad - 8, height: 34)
-        y += 34 + 14
+        if showChips { y += 34 + 14 }
 
         let showXmas = xmasCard.refresh()
         xmasCard.isHidden = !showXmas
