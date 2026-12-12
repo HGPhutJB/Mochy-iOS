@@ -461,15 +461,20 @@ final class WordView: UIView {
         glow.alpha = 0
         addSubview(glow)
         for label in [dim, bright] {
-            label.text = text
-            label.font = font
+            // Cùng kiểu đoạn văn với dòng gốc (chiều cao dòng 1,25 ở Android): chữ không nhảy lên/xuống khi dòng chuyển sang tô từng từ.
+            let tint = label === dim ? UIColor.white.withAlphaComponent(UIStyle.android ? 0.45 : 0.4) : UIColor.white
+            if UIStyle.android {
+                label.attributedText = NSAttributedString(string: text, attributes: LyricCell.attributes(font: font, color: tint))
+            } else {
+                label.text = text
+                label.font = font
+                label.textColor = tint
+            }
             label.numberOfLines = 1
             label.lineBreakMode = .byClipping
             label.frame = CGRect(x: 0, y: 0, width: frame.width + 3, height: frame.height)
             addSubview(label)
         }
-        dim.textColor = UIColor.white.withAlphaComponent(UIStyle.android ? 0.45 : 0.4)
-        bright.textColor = .white
         maskLayer.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
         maskLayer.locations = [0, NSNumber(value: Double(frame.width / total)), 1]
         maskLayer.startPoint = CGPoint(x: 0, y: 0.5)
@@ -490,7 +495,7 @@ final class WordView: UIView {
 
     /// Vầng sáng Gaussian đầy đủ, dựng ở luồng nền; có sẵn trong bộ nhớ đệm thì dùng ngay.
     private static func upgradeGlow(text: String, font: UIFont, width: CGFloat, height: CGFloat, apply: @escaping (UIImage?) -> Void) {
-        let key = "hq|\(text)|\(font.pointSize)|\(Int(width))" as NSString
+        let key = "hq2|\(text)|\(font.pointSize)|\(Int(width))|\(Int(height))" as NSString
         if let hit = glowCache.object(forKey: key) { apply(hit); return }
         pendingGlows += 1
         glowQueue.async {
@@ -501,8 +506,14 @@ final class WordView: UIView {
             let fmt = UIGraphicsImageRendererFormat()
             fmt.scale = 1
             let flat = UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
-                (text as NSString).draw(in: CGRect(x: pad, y: pad, width: width, height: height),
-                                        withAttributes: [.font: font, .foregroundColor: UIColor.white])
+                // Cùng kiểu đoạn văn (chiều cao dòng) với dòng gốc để vầng sáng nằm đúng chỗ chữ.
+                if UIStyle.android {
+                    (text as NSString).draw(with: CGRect(x: pad, y: pad, width: width, height: height),
+                                            options: [.usesLineFragmentOrigin], attributes: LyricCell.attributes(font: font, color: .white), context: nil)
+                } else {
+                    (text as NSString).draw(in: CGRect(x: pad, y: pad, width: width, height: height),
+                                            withAttributes: [.font: font, .foregroundColor: UIColor.white])
+                }
             }
             if let input = CIImage(image: flat), let filter = CIFilter(name: "CIGaussianBlur") {
                 filter.setValue(input, forKey: kCIInputImageKey)
@@ -709,7 +720,11 @@ final class LyricCell: UITableViewCell {
         for r in wordRanges {
             let glyphs = manager.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
             let rect = manager.boundingRect(forGlyphRange: glyphs, in: container)
-            let frame = CGRect(x: rect.minX, y: rect.minY, width: ceil(rect.width), height: textFont.lineHeight)
+            // Khung từ lấy theo đúng ô dòng của TextKit (cùng chiều cao dòng và đường cơ sở với nhãn gốc).
+            let line = manager.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
+            let frame = UIStyle.android
+                ? CGRect(x: rect.minX, y: line.minY, width: ceil(rect.width), height: line.height)
+                : CGRect(x: rect.minX, y: rect.minY, width: ceil(rect.width), height: textFont.lineHeight)
             let v = WordView(frame: frame, text: ns.substring(with: r), font: textFont)
             wordsHost.addSubview(v)
             wordViews.append(v)
