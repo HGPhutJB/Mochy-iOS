@@ -817,6 +817,8 @@ enum EnglishStrings {
  "Dự phòng cuối, dạng HLS": "Last fallback, HLS",
  "Về bản chính thức": "Back to the official version",
  "Xem": "View",
+ "iPod": "iPod",
+ "Thân iPod bạc, màn hình Đang phát, bánh xe click": "Silver iPod body, Now Playing screen, click wheel",
  "Sóng âm quanh bìa Poster": "Poster cover visualizer",
  "Các thanh chạy theo nhạc đang nghe, tần thấp ở bên trái": "Bars that follow the music, low notes on the left",
  "Sửa": "Edit",

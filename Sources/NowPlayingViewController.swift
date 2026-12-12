@@ -164,6 +164,8 @@ final class NowPlayingViewController: UIViewController {
     private let posterOverlay = PosterOverlayView()
     private var posterHiddenViews: [UIView] = []
     private var posterTimer: Timer?
+    private let ipodView = IpodPlayerView()
+    private var ipodOn: Bool { return UIStyle.android && AppSettings.playerStyle == .ipod }
     private var posterOn: Bool { return UIStyle.android && AppSettings.posterPlayer }
     private let video = VideoBackdrop()
     private let fluidView = FluidBackgroundView()
@@ -415,6 +417,17 @@ final class NowPlayingViewController: UIViewController {
 
     /// Kiểu Poster: ở chế độ bìa dọc thì ẩn tên bài, thanh tiến trình và hàng nút cũ, hiện lớp phủ Poster; thoát chế độ thì trả lại đúng các view đã ẩn.
     private func syncPoster() {
+        let ipodActive = ipodOn && !isLandscape
+        if ipodActive {
+            if ipodView.superview !== view {
+                ipodView.onClose = { [weak self] in self?.dismiss(animated: true, completion: nil) }
+                ipodView.frame = view.bounds
+                ipodView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                view.addSubview(ipodView)
+            }
+            view.bringSubviewToFront(ipodView)
+        }
+        ipodView.isHidden = !ipodActive
         let active = posterOn && !isLandscape && mode == .cover
         posterOverlay.isHidden = !active
         posterRing.isHidden = !active

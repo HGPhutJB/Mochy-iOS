@@ -4,12 +4,13 @@ import UIKit
 // Mỗi kiểu được làm riêng, từng cái một; kiểu chưa làm xong thì không đưa vào danh sách.
 
 enum PlayerStyle: String, CaseIterable {
-    case classic, poster
+    case classic, poster, ipod
 
     var title: String {
         switch self {
         case .classic: return L("Mặc định")
         case .poster: return L("Poster")
+        case .ipod: return L("iPod")
         }
     }
 
@@ -17,6 +18,7 @@ enum PlayerStyle: String, CaseIterable {
         switch self {
         case .classic: return L("Bìa vuông, tên bài và nút ở dưới")
         case .poster: return L("Bìa cắt tròn, thanh tua vòng cung, lời lớn")
+        case .ipod: return L("Thân iPod bạc, màn hình Đang phát, bánh xe click")
         }
     }
 }
@@ -89,6 +91,15 @@ private final class PlayerStylePreview: UIView {
             mid.setFill(); UIBezierPath(roundedRect: CGRect(x: w * 0.08, y: h * 0.7 + 24, width: w * 0.38, height: 12), cornerRadius: 6).fill()
             strong.setFill()
             for i in 0..<4 { ctx.fillEllipse(in: CGRect(x: w * 0.85 - 6, y: h * 0.68 + CGFloat(i) * 26, width: 12, height: 12)) }
+        case .ipod:
+            let screen = CGRect(x: w * 0.08, y: h * 0.07, width: w * 0.84, height: w * 0.84 * 0.755)
+            UIColor(white: 0.9, alpha: 1).setFill(); UIBezierPath(roundedRect: screen, cornerRadius: 8).fill()
+            soft.setFill(); ctx.fill(CGRect(x: screen.minX + 12, y: screen.minY + 30, width: screen.width * 0.36, height: screen.height * 0.5))
+            strong.setFill(); UIBezierPath(roundedRect: CGRect(x: screen.minX + screen.width * 0.5, y: screen.minY + 44, width: screen.width * 0.4, height: 8), cornerRadius: 4).fill()
+            mid.setFill(); UIBezierPath(roundedRect: CGRect(x: screen.minX + screen.width * 0.5, y: screen.minY + 62, width: screen.width * 0.28, height: 6), cornerRadius: 3).fill()
+            let wc = CGPoint(x: w / 2, y: h * 0.72), wr = w * 0.34
+            UIColor(white: 0.95, alpha: 1).setFill(); ctx.fillEllipse(in: CGRect(x: wc.x - wr, y: wc.y - wr, width: wr * 2, height: wr * 2))
+            UIColor(white: 0.6, alpha: 1).setFill(); ctx.fillEllipse(in: CGRect(x: wc.x - wr * 0.47, y: wc.y - wr * 0.47, width: wr * 0.94, height: wr * 0.94))
         }
     }
 }
