@@ -1280,7 +1280,10 @@ final class NowPlayingViewController: UIViewController {
         icon?.layer.removeAllAnimations()
         icon?.alpha = 0
         let hover = CGPoint(x: view.bounds.midX, y: view.bounds.height * (isLandscape ? 0.5 : 0.36))
-        HeartTotemView.play(in: view, from: button, hover: hover, kind: kind) {
+        let inPoster = button === posterOverlay.heartButton
+        if inPoster { posterOverlay.holdHeart(true) }
+        HeartTotemView.play(in: view, from: button, hover: hover, kind: kind) { [weak self] in
+            if inPoster { self?.posterOverlay.holdHeart(false) }
             icon?.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
             icon?.alpha = 1
             UIView.animate(withDuration: 0.55, delay: 0, usingSpringWithDamping: 0.42, initialSpringVelocity: 6,

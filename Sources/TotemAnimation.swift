@@ -95,6 +95,13 @@ final class HeartTotemView: UIView {
         let v = HeartTotemView(covering: host.bounds)
         v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         host.addSubview(v)
+        // Chốt an toàn: nếu hoạt ảnh bị cắt giữa chừng (đổi màn, hệ thống huỷ) mà không báo xong thì vẫn dọn và cho phép bấm lại.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak v] in
+            guard let v = v, v.superview != nil else { return }
+            v.removeFromSuperview()
+            HeartTotemView.isPlaying = false
+            onLand()
+        }
         if kind == .like {
             v.run(start: start, hover: hover, host: host, onLand: onLand)
         } else {
@@ -289,12 +296,14 @@ final class HeartTotemView: UIView {
         line.strokeEnd = 0
         container.addSublayer(line)
 
-        let dur: CFTimeInterval = 1.7
+        // Bỏ thích: tim bay lên → đập một nhịp (thu nhỏ 20% rồi về) → nứt → vỡ làm đôi, kèm các mảnh vụn bắn ra rồi rơi.
+        let dur: CFTimeInterval = 2.2
         let s0: CGFloat = 22 / base
         let peak: CGFloat = max(110, min(150, host.bounds.width * 0.34)) / base
         let now = CACurrentMediaTime()
-        let tCrack: CFTimeInterval = 0.68, crackDraw: CFTimeInterval = 0.16
-        let tSplit = tCrack + crackDraw, splitDur: CFTimeInterval = 0.62
+        let tBeat: CFTimeInterval = 0.62, beatDur: CFTimeInterval = 0.22
+        let tCrack: CFTimeInterval = 0.92, crackDraw: CFTimeInterval = 0.14
+        let tSplit = tCrack + crackDraw, splitDur: CFTimeInterval = 0.8
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
@@ -304,7 +313,9 @@ final class HeartTotemView: UIView {
         }
         let flight: (CGFloat) -> (CGPoint, CATransform3D) = { u in
             let lift = Totem.lift(u)
-            let scale = s0 + (peak - s0) * lift
+            let b = min(1, max(0, (CFTimeInterval(u) * dur - tBeat) / beatDur))
+            let beat = 1 - 0.2 * sin(.pi * CGFloat(b))
+            let scale = (s0 + (peak - s0) * lift) * beat
             let pos = CGPoint(x: start.x + (hover.x - start.x) * lift, y: start.y + (hover.y - start.y) * lift)
             return (pos, Totem.transform(scale: scale, spin: 4 * .pi * lift, tilt: Totem.wobble(u, amount: lift)))
         }
@@ -365,6 +376,75 @@ final class HeartTotemView: UIView {
         }
         fall(leftHalf, dir: -1)
         fall(rightHalf, dir: 1)
+        spawnDebris(crack: crack.map(pt), base: base, scale: peak, hover: hover, at: now + tSplit)
+        DispatchQueue.main.asyncAfter(deadline: .now() + tCrack) { Haptics.tap() }
         CATransaction.commit()
+    }
+
+    /// Mảnh vụn của trái tim vỡ: các mảnh đỏ viền trắng bắn ra từ đường nứt, rơi theo trọng lực, xoay và mờ dần.
+    private func spawnDebris(crack: [CGPoint], base: CGFloat, scale: CGFloat, hover: CGPoint, at begin: CFTimeInterval) {
+        var rng = SystemRandomNumberGenerator()
+        let count = 18
+        let gravity: CGFloat = 1100
+        for i in 0..<count {
+            // Điểm xuất phát nằm dọc đường nứt (đổi từ toạ độ khung tim sang toạ độ màn hình).
+            let seg = Int.random(in: 0..<(crack.count - 1), using: &rng)
+            let t = CGFloat.random(in: 0...1, using: &rng)
+            let a = crack[seg], b = crack[seg + 1]
+            let local = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+            let start = CGPoint(x: hover.x + (local.x - base / 2) * scale, y: hover.y + (local.y - base / 2) * scale)
+            // Mảnh nhỏ hình tam giác/tứ giác lệch, cỡ 4–11pt.
+            let size = CGFloat.random(in: 4...11, using: &rng)
+            let poly = UIBezierPath()
+            let sides = i % 3 == 0 ? 4 : 3
+            for k in 0..<sides {
+                let ang = CGFloat(k) / CGFloat(sides) * 2 * .pi + CGFloat.random(in: -0.4...0.4, using: &rng)
+                let r = size * CGFloat.random(in: 0.55...1, using: &rng)
+                let pt = CGPoint(x: cos(ang) * r, y: sin(ang) * r)
+                if k == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
+            }
+            poly.close()
+            let shard = CAShapeLayer()
+            shard.path = poly.cgPath
+            shard.fillColor = i % 4 == 0 ? UIColor.white.cgColor : HeartTotemView.red.cgColor
+            shard.strokeColor = UIColor.white.cgColor
+            shard.lineWidth = 1
+            shard.lineJoin = .round
+            shard.position = start
+            shard.opacity = 0
+            layer.addSublayer(shard)
+
+            // Vận tốc ban đầu: bắn ra hai bên (theo phía của điểm nứt) và hơi lên trên, rồi rơi xuống.
+            let side: CGFloat = local.x < base / 2 ? -1 : 1
+            let vx = side * CGFloat.random(in: 30...210, using: &rng) + CGFloat.random(in: -40...40, using: &rng)
+            let vy = -CGFloat.random(in: 60...300, using: &rng)
+            let life = CFTimeInterval.random(in: 0.85...1.25, using: &rng)
+            let n = max(2, Int(life * 60))
+            var positions: [NSValue] = []
+            for f in 0...n {
+                let tt = CGFloat(f) / CGFloat(n) * CGFloat(life)
+                positions.append(NSValue(cgPoint: CGPoint(x: start.x + vx * tt, y: start.y + vy * tt + 0.5 * gravity * tt * tt)))
+            }
+            let move = CAKeyframeAnimation(keyPath: "position")
+            move.values = positions
+            move.calculationMode = .linear
+            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+            spin.fromValue = 0
+            spin.toValue = CGFloat.random(in: -9...9, using: &rng)
+            let shrink = CABasicAnimation(keyPath: "transform.scale")
+            shrink.fromValue = 1
+            shrink.toValue = CGFloat.random(in: 0.4...0.8, using: &rng)
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [1, 1, 0]
+            fade.keyTimes = [0, 0.55, 1]
+            let g = CAAnimationGroup()
+            g.animations = [move, spin, shrink, fade]
+            g.duration = life
+            g.beginTime = begin
+            g.fillMode = .forwards
+            g.isRemovedOnCompletion = false
+            g.timingFunction = CAMediaTimingFunction(name: .linear)
+            shard.add(g, forKey: "debris")
+        }
     }
 }
