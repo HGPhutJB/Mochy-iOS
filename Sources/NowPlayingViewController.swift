@@ -166,6 +166,13 @@ final class NowPlayingViewController: UIViewController {
     private var posterOn: Bool { return UIStyle.android && AppSettings.posterPlayer }
     private let video = VideoBackdrop()
     private let fluidView = FluidBackgroundView()
+    private let posterRim: CAGradientLayer = {
+        let g = CAGradientLayer()
+        g.type = .radial
+        g.colors = [UIColor.clear.cgColor, UIColor.clear.cgColor, UIColor(white: 0, alpha: 0.28).cgColor]
+        g.locations = [0, 0.82, 1]
+        return g
+    }()
     private let bandBlur = ProgressiveBlurView(layers: 4)
     private let bandShade = GradientView()
     private let topShade = GradientView()
@@ -336,21 +343,32 @@ final class NowPlayingViewController: UIViewController {
         if w < h && h / w > 2 { artH = min(max(artH, infoA.frame.minY - 8), w * 1.35) }
         // Kiểu Poster (Android): bìa cắt tròn từ góc trên-trái, cao 1,22 lần ngang; thanh tua nằm trên mép cung.
         let poster = posterOn && w < h
-        if poster { artH = min(w * PosterGeometry.aspect, h * 0.62) }
+        let pu = PosterGeometry.unit(width: w, height: h)
+        if poster { artH = pu * PosterGeometry.aspect }
         artView.frame = CGRect(x: 0, y: 0, width: w, height: artH)
         artFade.frame = artView.bounds
         if poster {
             posterMask.frame = artView.bounds
-            posterMask.path = PosterGeometry.circlePath(width: w)
+            posterMask.path = PosterGeometry.circlePath(width: pu)
+            // Viền bìa hơi tối dần ra mép như bản Android (radialGradient 0,82 → 1 đen 28%), nằm dưới mặt nạ tròn.
+            if posterRim.superlayer !== artView.layer { artView.layer.addSublayer(posterRim) }
+            posterRim.frame = artView.bounds
+            let cx = PosterGeometry.center.x * pu / w, cy = PosterGeometry.center.y * pu / artH
+            posterRim.startPoint = CGPoint(x: cx, y: cy)
+            posterRim.endPoint = CGPoint(x: cx + PosterGeometry.radius * pu / w, y: cy + PosterGeometry.radius * pu / artH)
             if artView.layer.mask !== posterMask { artView.layer.mask = posterMask }
-            posterRing.frame = CGRect(x: 0, y: 0, width: w, height: artH)
+            posterRing.frame = CGRect(x: 0, y: 0, width: w, height: view.bounds.height)
+            posterRing.unit = pu
         } else if artView.layer.mask !== artFade {
             artView.layer.mask = artFade
+            posterRim.removeFromSuperlayer()
         }
         posterOverlay.frame = view.bounds
+        posterOverlay.unit = pu
         syncPoster()
         video.layer.frame = mediaView.bounds
-        let bandTop = h * 0.42 + (artH - min(w, h))
+        // Poster: dải mờ/tối chỉ bắt đầu dưới bìa, không phủ lên bìa (trước đây làm bìa bị tối và như bị cắt).
+        let bandTop = poster ? artH : h * 0.42 + (artH - min(w, h))
         bandBlur.frame = CGRect(x: 0, y: bandTop, width: w, height: h - bandTop)
         bandShade.frame = bandBlur.frame
         topShade.frame = CGRect(x: 0, y: 0, width: w, height: 170)

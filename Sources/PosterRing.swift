@@ -8,6 +8,12 @@ enum PosterGeometry {
     static let radius: CGFloat = 1.14
     static let aspect: CGFloat = 1.22
 
+    /// Đơn vị dài của poster: bằng bề ngang màn hình, nhưng màn thấp (16:9) thì thu lại theo chiều cao để bìa vẫn nằm trọn
+    /// trong vòng tròn và lời không bị cung đè lên (cùng luật `minOf(w, h * 0.48f)` của bản Android cho màn gần vuông).
+    static func unit(width w: CGFloat, height h: CGFloat) -> CGFloat {
+        return min(w, max(h * 0.5, w * 0.7))
+    }
+
     static func circlePath(width w: CGFloat) -> CGPath {
         let c = CGPoint(x: center.x * w, y: center.y * w)
         return UIBezierPath(arcCenter: c, radius: radius * w, startAngle: 0, endAngle: .pi * 2, clockwise: true).cgPath
@@ -77,8 +83,11 @@ final class PosterRingView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
-    private var circleCenter: CGPoint { return CGPoint(x: PosterGeometry.center.x * bounds.width, y: PosterGeometry.center.y * bounds.width) }
-    private var circleRadius: CGFloat { return PosterGeometry.radius * bounds.width }
+    /// Đơn vị dài của poster (xem `PosterGeometry.unit`); mặc định là bề ngang.
+    var unit: CGFloat = 0 { didSet { if abs(oldValue - unit) > 0.5 { lastWidth = 0; setNeedsLayout() } } }
+    private var u: CGFloat { return unit > 0 ? unit : bounds.width }
+    private var circleCenter: CGPoint { return CGPoint(x: PosterGeometry.center.x * u, y: PosterGeometry.center.y * u) }
+    private var circleRadius: CGFloat { return PosterGeometry.radius * u }
 
     private func point(at angle: CGFloat, extra: CGFloat = 0) -> CGPoint {
         let r = circleRadius + extra

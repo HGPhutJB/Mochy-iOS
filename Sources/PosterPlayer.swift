@@ -9,6 +9,11 @@ final class PosterOverlayView: UIView {
     let playButton = UIButton(type: .custom)
     let nextButton = UIButton(type: .custom)
     var onLyricsTap: (() -> Void)?
+    /// Đơn vị dài của poster (`PosterGeometry.unit`): lời bắt đầu ngay dưới cung tròn (1,24 đơn vị) như bản Android.
+    var unit: CGFloat = 0 { didSet { if abs(oldValue - unit) > 0.5 { setNeedsLayout() } } }
+    /// Chừa chỗ cho các thanh sóng âm dưới cung (VisualizerRoom của Android).
+    var visualizerRoom: CGFloat = 0 { didSet { if oldValue != visualizerRoom { setNeedsLayout() } } }
+    private var lyricRoom: CGFloat = 120
 
     private let lyricLabel = UILabel()
     private let artistLabel = UILabel()
@@ -66,17 +71,21 @@ final class PosterOverlayView: UIView {
             b.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
             b.center = CGPoint(x: colX, y: h * y)
         }
-        let lyricTop = h * 0.60
+        let u = unit > 0 ? unit : w
+        let artistY = h * 0.914 - 9
+        // Lời bắt đầu dưới cung tròn (cung chạm mép trái ở 1,19 đơn vị), nhưng luôn chừa ít nhất 92pt cho lời trước khối tên bài.
+        let lyricTop = min(u * 1.24 + visualizerRoom, artistY - 92)
+        lyricRoom = max(60, artistY - 10 - lyricTop)
         let lyricWidth = colX - 30 - side
-        lyricLabel.frame = CGRect(x: side, y: lyricTop, width: lyricWidth, height: h * 0.15)
-        artistLabel.frame = CGRect(x: side, y: h * 0.914 - 9, width: colX - 40 - side, height: 18)
+        lyricLabel.frame = CGRect(x: side, y: lyricTop, width: lyricWidth, height: lyricRoom)
+        artistLabel.frame = CGRect(x: side, y: artistY, width: colX - 40 - side, height: 18)
         titleLabel.frame = CGRect(x: side, y: h * 0.945 - 10, width: colX - 40 - side, height: 20)
         sizeLyricToFit()
     }
 
     private func sizeLyricToFit() {
         let fit = lyricLabel.sizeThatFits(CGSize(width: lyricLabel.bounds.width, height: .greatestFiniteMagnitude))
-        lyricLabel.frame.size.height = min(max(fit.height, 40), bounds.height * 0.18)
+        lyricLabel.frame.size.height = min(max(fit.height, 40), lyricRoom)
     }
 
     func set(title: String, artist: String, liked: Bool) {
