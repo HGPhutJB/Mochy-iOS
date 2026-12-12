@@ -205,13 +205,23 @@ enum SkinSwitchOverlay {
         window.addSubview(overlay)
         overlay.isUserInteractionEnabled = true
 
-        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut], animations: { overlay.alpha = 1 }, completion: { _ in
+        // Zoom cả màn hình như iOS gốc: lúc đầu màn cũ lùi nhẹ ra sau lớp mờ, lúc lộ ra màn mới phóng từ lớn về vừa khít.
+        let rootView = { window.rootViewController?.view }
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut], animations: {
+            overlay.alpha = 1
+            rootView()?.transform = CGAffineTransform(scaleX: 0.93, y: 0.93)
+        }, completion: { _ in
+            rootView()?.transform = CGAffineTransform(scaleX: 1.12, y: 1.12)
             apply()
             // Giữ lớp phủ trên cùng (apply chèn ảnh chụp cũ lên trên).
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { window.bringSubviewToFront(overlay) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
                 window.bringSubviewToFront(overlay)
+                UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [], animations: {
+                    rootView()?.transform = .identity
+                }, completion: nil)
                 UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseInOut], animations: { overlay.alpha = 0 }, completion: { _ in
+                    rootView()?.transform = .identity
                     overlay.removeFromSuperview()
                     running = false
                 })
