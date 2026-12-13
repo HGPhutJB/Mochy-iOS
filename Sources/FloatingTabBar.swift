@@ -205,7 +205,6 @@ final class FloatingTabBar: UIView {
         if on && liquidLens == nil {
             let ll = LiquidGlassView(frame: lens.bounds)
             ll.isLens = true
-            ll.strength = 0.7   // thấu kính nhẹ hơn (mặc định 1,5): bớt méo/khúc xạ khi giữ và kéo
             ll.hostView = self
             ll.contentSource = self
             ll.excludeFromContent = lens

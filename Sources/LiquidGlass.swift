@@ -174,7 +174,7 @@ final class LiquidGlassView: UIView {
     fileprivate var effectiveBezel: CGFloat {
         if let b = bezel { return b }
         let m = min(bounds.width, bounds.height)
-        return isLens ? min(16, max(8, m * 0.28)) : min(16, max(8, m * 0.24))   // một bộ thông số chung theo thanh dock (mẫu iOS)
+        return isLens ? min(26, max(12, m * 0.42)) : min(16, max(8, m * 0.24))   // một bộ thông số chung theo thanh dock (mẫu iOS)
     }
 }
 
@@ -530,9 +530,9 @@ final class LiquidGlassEngine {
             u.tintR = 0.03; u.tintG = 0.03; u.tintB = 0.04; u.tintA = 0.30   // kính tối của thanh dock mẫu
         }
         u.bezel = Float(v.effectiveBezel)
-        u.refraction = v.isLens ? 0.8 * v.strength / 1.5 : v.strength
+        u.refraction = v.isLens ? 1.0 * v.strength / 1.5 : v.strength
         u.ior = 1.5
-        u.dispersion = v.isLens ? 0.048828125 : 0.0390625   // thấu kính +25% so với các khối kính khác
+        u.dispersion = v.isLens ? 0.07 : 0.0390625   // thấu kính +25% so với các khối kính khác
         u.specular = 0
         u.saturation = 1.3
         // Lớp blur nhẹ (bán kính tính bằng điểm ảnh của atlas); thấu kính để nguyên độ nét nội dung.
@@ -541,7 +541,7 @@ final class LiquidGlassEngine {
         u.press = min(max(grow / 0.12, 0), 1)
         if let bar = barRect, v.isLens {
             u.lens = 1
-            u.mag = 1.12
+            u.mag = 1.3   // như thấu kính Đồng hồ của iOS 26: chữ/biểu tượng bên trong phóng to rõ
             u.mip = 0
             u.barX = Float(bar.minX); u.barY = Float(bar.minY)
             u.barW = Float(max(bar.width, 1)); u.barH = Float(max(bar.height, 1))

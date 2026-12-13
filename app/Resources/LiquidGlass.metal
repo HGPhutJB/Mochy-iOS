@@ -118,7 +118,7 @@ fragment float4 lg_fragment(LGOut in [[stage_in]],
     float tanR = sinR * rsqrt(max(1.0 - sinR * sinR, 0.0004));
     float thickness = bz * u.refraction;
     // Giới hạn độ lệch để mép không lấy mẫu từ xa (nguyên nhân vòng cầu vồng quanh kính); lệch tối đa ~ 1 bề rộng bezel.
-    float disp = min(thickness * (tanT - tanR), bz * (u.lens > 0.5 ? 0.9 : 1.8)) * (t < 1.0 ? 1.0 : 0.0)
+    float disp = min(thickness * (tanT - tanR), bz * (u.lens > 0.5 ? 1.25 : 1.8)) * (t < 1.0 ? 1.0 : 0.0)
                * smoothstep(0.0, 0.14, t);   // mép ngoài cùng lấy mẫu gần như không lệch: không tạo vệt dày/sáng thứ hai sát viền trên nền nhiều chi tiết
 
     float2 c0 = hs;
