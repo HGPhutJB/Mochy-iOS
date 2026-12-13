@@ -712,7 +712,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             let landscape = view.bounds.width > view.bounds.height
             // Ngang: banner tràn cả khung nhìn (chiều cao = phần màn hình nhìn thấy), cuộn xuống mới tới các hàng nhạc.
             let visible = view.bounds.height - view.safeAreaInsets.top - (FloatingTabBar.height + 30) - y
-            let h = landscape ? max(210, visible) : (UIStyle.android ? view.bounds.height * 0.62 : width * 0.95)   // Android: HeroHeightFraction 0,6 (+ phần dưới thanh trạng thái)
+            let h = landscape ? max(210, visible) : (UIStyle.android ? view.bounds.height * 0.55 : width * 0.95)   // Android: HeroHeightFraction 0,6 (+ phần dưới thanh trạng thái)
             if UIStyle.android {
                 hero.frame = CGRect(x: 0, y: y, width: width, height: h)
             } else {
@@ -835,7 +835,16 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
         if isLikedCard(section) { return 0.01 }
-        return UIStyle.android ? 44 : 48
+        if UIStyle.android { return androidKicker(section) == nil ? 48 : 66 }
+        return 48
+    }
+
+    /// Dòng nhỏ phía trên tên mục (NavigationTitle.label của Android): "Thử điều gì đó mới" hoặc "Dành cho bạn"; mục lịch sử không có.
+    private func androidKicker(_ section: Int) -> String? {
+        guard UIStyle.android, section < shelves.count, !isLikedCard(section), !isHistoryList(section) else { return nil }
+        let shelf = shelves[section]
+        if shelf.title == ChristmasFeed.title { return nil }
+        return shelf.tag == "personal" ? L("Dành cho bạn") : L("Thử điều gì đó mới")
     }
 
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return UIStyle.android ? 22 : 0.01 }
@@ -853,9 +862,19 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
         if UIStyle.android {
             // Tiêu đề mục kiểu Android: 16 đậm, trắng 69%, giãn chữ -0,06em, lùi vào 36.
-            let shown = isHistoryList(section) ? L("Lịch sử") + "  ›" : shelves[section].title
-            label.attributedText = Theme.tracked(shown, font: Theme.bold(16), em: -0.06, color: Theme.primaryText.withAlphaComponent(0.69))
-            label.frame = CGRect(x: 36, y: 14, width: tableView.bounds.width - 72, height: 22)
+            if let kicker = androidKicker(section) {
+                // Hai dòng như Android: nhãn nhỏ xám phía trên, tên mục đậm 22 kèm mũi tên.
+                let small = UILabel(frame: CGRect(x: 36, y: 12, width: tableView.bounds.width - 72, height: 18))
+                small.attributedText = Theme.tracked(kicker, font: Theme.bold(14), em: -0.04, color: Theme.primaryText.withAlphaComponent(0.62))
+                small.autoresizingMask = [.flexibleWidth]
+                container.addSubview(small)
+                label.attributedText = Theme.tracked(shelves[section].title + "  ›", font: Theme.heavy(22), em: -0.05, color: Theme.primaryText)
+                label.frame = CGRect(x: 36, y: 30, width: tableView.bounds.width - 72, height: 28)
+            } else {
+                let shown = isHistoryList(section) ? L("Lịch sử") + "  ›" : shelves[section].title
+                label.attributedText = Theme.tracked(shown, font: Theme.bold(16), em: -0.06, color: Theme.primaryText.withAlphaComponent(0.69))
+                label.frame = CGRect(x: 36, y: 14, width: tableView.bounds.width - 72, height: 22)
+            }
         }
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)

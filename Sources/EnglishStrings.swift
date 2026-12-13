@@ -817,6 +817,7 @@ enum EnglishStrings {
  "Dự phòng cuối, dạng HLS": "Last fallback, HLS",
  "Về bản chính thức": "Back to the official version",
  "Xem": "View",
+ "Thử điều gì đó mới": "Try something new",
  "Font chữ lời": "Lyrics font",
  "Theo font của app": "Same as app font",
  "Cỡ chữ lời": "Lyrics size",
