@@ -56,7 +56,7 @@ enum UIStyle {
     static var skin: Skin {
         get {
             if let raw = UserDefaults.standard.object(forKey: "ui.skin") as? Int, let s = Skin(rawValue: raw) { return s }
-            return UserDefaults.standard.bool(forKey: "ui.material") ? .material : .original
+            return UserDefaults.standard.bool(forKey: "ui.material") ? .material : .android
         }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: "ui.skin")

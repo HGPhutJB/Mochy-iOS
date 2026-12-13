@@ -83,7 +83,8 @@ final class PosterOverlayView: UIView {
         let px = PosterLyricsView.padX, pt = PosterLyricsView.padTop, pb = PosterLyricsView.padBottom
         lyrics.frame = CGRect(x: side - px, y: lyricTop - pt, width: lyricWidth + px, height: lyricRoom + pt + pb)
         // Cỡ chữ gốc của Android: 0,12 × bề ngang, kẹp 34…56 (tự thu nhỏ nếu không vừa chỗ).
-        lyrics.baseSize = min(37, max(27, w * 0.088))
+        lyrics.baseSize = min(37, max(27, w * 0.088)) * AppSettings.lyricScale
+        lyrics.dustEnabled = AppSettings.posterDust
         artistLabel.frame = CGRect(x: side, y: artistY, width: lyricWidth, height: 18)
         titleLabel.frame = CGRect(x: side, y: h * 0.945 - 10, width: lyricWidth, height: 20)
     }
@@ -114,6 +115,13 @@ final class PosterOverlayView: UIView {
     }
 
     /// Nạp lời của bài đang phát (đã có mốc thời gian); bản vẽ tự chạy theo PlayerEngine.livePosition.
+    /// Áp dụng lại font/cỡ/bụi sau khi người dùng đổi trong menu.
+    func reloadLyricStyle() {
+        lyrics.dustEnabled = AppSettings.posterDust
+        lyrics.reloadFont()
+        setNeedsLayout()
+    }
+
     func setLines(_ lines: [LyricLine]) {
         lyrics.setLines(lines)
     }

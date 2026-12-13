@@ -163,6 +163,8 @@ private final class LineCells {
 final class PosterLyricsView: UIView {
     var onTap: (() -> Void)?
     /// Cỡ chữ gốc (pt) — Android: 0,12 × bề ngang, kẹp 34…56.
+    var dustEnabled = true { didSet { setNeedsDisplay() } }
+    func reloadFont() { cache.removeAll(); setNeedsDisplay() }
     var baseSize: CGFloat = 40 { didSet { if abs(oldValue - baseSize) > 0.5 { cache.removeAll(); setNeedsDisplay() } } }
 
     private var lines: [LyricLine] = []
@@ -274,7 +276,7 @@ final class PosterLyricsView: UIView {
             let space = base * 0.26
             var sizes: [CGSize] = [], fonts: [UIFont] = []
             for (i, w) in words.enumerated() {
-                let f = AppFont.font(base * scales[i], .bold)
+                let f = AppSettings.lyricFont(base * scales[i])
                 fonts.append(f)
                 let sz = (w.text as NSString).size(withAttributes: [.font: f])
                 sizes.append(CGSize(width: ceil(sz.width), height: f.lineHeight))
@@ -403,7 +405,7 @@ final class PosterLyricsView: UIView {
             ctx.scaleBy(x: zoom, y: zoom)
             ctx.translateBy(x: -pivot.x, y: -pivot.y)
             // Như Android: từ nâng lên, nhoè rồi rõ dần khi vào/ra; kèm hạt bụi mịn (bản bụi cũ).
-            drawDust(ctx, cell: cell, w: w, index: index, x: px, y: py, scale: s, e: e, out: out)
+            if dustEnabled { drawDust(ctx, cell: cell, w: w, index: index, x: px, y: py, scale: s, e: e, out: out) }
             let blur = max(1 - e, out)
             if textAlpha > 0.01 { drawWord(ctx, cell: cell, x: px, y: py, scale: s, head: head, t: t, alpha: textAlpha, blur: blur) }
             ctx.restoreGState()

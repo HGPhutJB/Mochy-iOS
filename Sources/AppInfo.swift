@@ -146,6 +146,34 @@ enum AppSettings {
         set { defaults.set(min(max(newValue, 0), 6), forKey: "lyrics.weight") }
     }
 
+    /// Font riêng cho lời kiểu Poster: "" = theo font của app, "rounded" = SF Rounded, hoặc id trong AppFont.families.
+    static var lyricFontId: String {
+        get { return defaults.string(forKey: "lyrics.fontId") ?? "" }
+        set { defaults.set(newValue, forKey: "lyrics.fontId") }
+    }
+    static var lyricFontOptions: [(id: String, title: String)] {
+        var list: [(id: String, title: String)] = [(id: "", title: L("Theo font của app")), (id: "rounded", title: "SF Rounded")]
+        for f in AppFont.families { list.append((id: f.id, title: f.title)) }
+        return list
+    }
+    static func lyricFont(_ size: CGFloat) -> UIFont {
+        let id = lyricFontId
+        if id == "rounded" { return RoundedFont.font(size, index: 6) }
+        if !id.isEmpty, let f = AppFont.families.first(where: { $0.id == id }), let font = UIFont(name: f.heavy ?? f.bold, size: size) { return font }
+        return AppFont.font(size, .bold)
+    }
+    /// Cỡ chữ lời: 0 nhỏ, 1 vừa, 2 lớn.
+    static var lyricScaleIndex: Int {
+        get { return defaults.object(forKey: "lyrics.scale") == nil ? 1 : min(max(defaults.integer(forKey: "lyrics.scale"), 0), 2) }
+        set { defaults.set(newValue, forKey: "lyrics.scale") }
+    }
+    static var lyricScale: CGFloat { return [0.86, 1, 1.14][lyricScaleIndex] }
+    /// Hạt bụi quanh chữ lời kiểu Poster.
+    static var posterDust: Bool {
+        get { return defaults.object(forKey: "player.poster.dust") == nil ? true : defaults.bool(forKey: "player.poster.dust") }
+        set { defaults.set(newValue, forKey: "player.poster.dust") }
+    }
+
     /// Ẩn các dòng lời đã hát: 0 = tự động (chỉ khi xoay ngang), 1 = luôn ẩn, 2 = luôn hiện.
     static var hidePastLyrics: Int {
         get { return min(max(defaults.integer(forKey: "lyrics.hidePast"), 0), 2) }

@@ -1338,67 +1338,150 @@ final class NowPlayingViewController: UIViewController {
     }
 
     @objc private func moreTapped() {
-        guard let song = PlayerEngine.shared.currentSong else { return }
-        let engine = PlayerEngine.shared
-        var message: String? = nil
-        if let stream = engine.streamInfo { message = stream.badge }
-        let sheet = UIAlertController(title: song.title, message: message, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: engine.sleepEnd != nil ? L("Hẹn giờ tắt (đang bật)…") : L("Hẹn giờ tắt nhạc…"), style: .default) { [weak self] _ in
-            self?.sleepTapped()
-        })
-        sheet.addAction(UIAlertAction(title: ReverbSettings.enabled ? L("Reverb (đang bật)…") : "Reverb…", style: .default) { [weak self] _ in
-            guard let self = self else { return }
-            ReverbPanelViewController.present(from: self)
-        })
-        sheet.addAction(UIAlertAction(title: "Audio Lab…", style: .default) { [weak self] _ in
-            guard let self = self else { return }
-            let nav = UINavigationController(rootViewController: AudioLabViewController())
-            nav.modalPresentationStyle = .pageSheet
-            self.present(nav, animated: true)
-        })
-        sheet.addAction(UIAlertAction(title: L("Thiết bị phát (AirPlay)…"), style: .default) { [weak self] _ in
-            self?.showRoutePicker()
-        })
-        let manager = DownloadManager.shared
-        if manager.isActive(song.videoId) {
-            sheet.addAction(UIAlertAction(title: L("Huỷ tải xuống"), style: .default) { _ in manager.cancel(song.videoId) })
-        } else if !Library.shared.isDownloaded(song) {
-            sheet.addAction(UIAlertAction(title: L("Tải xuống"), style: .default) { _ in
-                manager.start(song)
-                Toast.show(L("Đang tải xuống…"))
-            })
+        guard let song = PlayerEngine.shared.currentSong, presentedViewController == nil else { return }
+        let menu = PlayerMenuSheet(song: song) { [weak self] sheet in
+            return self?.menuRoot(sheet, song: song) ?? PlayerMenuSheet.Page(title: "", items: [])
         }
-        sheet.addAction(UIAlertAction(title: L("Thêm vào playlist, chia sẻ…"), style: .default) { [weak self] _ in
-            guard let self = self else { return }
-            SongActions.present(for: song, from: self, sourceView: self.moreGlass)
-        })
-        sheet.addAction(UIAlertAction(title: L("Thông tin bài hát"), style: .default) { [weak self] _ in
-            let nav = GlassNavigationController(rootViewController: SongInfoViewController(song: song))
-            self?.present(nav, animated: true, completion: nil)
-        })
-        if let artistId = song.artistId, !artistId.isEmpty {
-            sheet.addAction(UIAlertAction(title: L("Xem nghệ sĩ"), style: .default) { [weak self] _ in
-                guard let self = self else { return }
-                self.dismiss(animated: true) {
-                    MusicPageViewController.present(artist: song.artist, id: artistId, from: UIApplication.shared.keyWindow?.rootViewController ?? self)
-                }
-            })
-        }
-        sheet.addAction(UIAlertAction(title: Lf("Độ đậm lời: %@…", RoundedFont.titles[AppSettings.lyricWeight]), style: .default) { [weak self] _ in
-            self?.showWeightPanel()
-        })
-        sheet.addAction(UIAlertAction(title: Lf("Làm mờ nền: %@…", AppSettings.playerBlur.title), style: .default) { [weak self] _ in
-            self?.blurTapped()
-        })
-        sheet.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
-        if let popover = sheet.popoverPresentationController {
-            popover.sourceView = moreGlass
-            popover.sourceRect = moreGlass.bounds
-        }
-        present(sheet, animated: true, completion: nil)
+        present(menu, animated: false)
     }
 
-    /// Hiện bảng chỉnh độ đậm của lời (tự mở lời nếu đang ở màn hình bìa).
+    /// Trang gốc của popup ⋯ (menu riêng, không dùng action sheet của iOS).
+    private func menuRoot(_ sheet: PlayerMenuSheet, song: Song) -> PlayerMenuSheet.Page {
+        let engine = PlayerEngine.shared
+        var items: [PlayerMenuSheet.Item] = []
+        typealias I = PlayerMenuSheet.Item
+        let fontTitle = AppSettings.lyricFontOptions.first { $0.id == AppSettings.lyricFontId }?.title ?? L("Theo font của app")
+        items.append(.section(L("Lời bài hát")))
+        items.append(.row(icon: Icons.lyrics(22), title: L("Font chữ lời"), detail: fontTitle, action: { [weak sheet, weak self] in
+            sheet?.push { self?.fontPage(sheet) ?? PlayerMenuSheet.Page(title: "", items: []) }
+        }))
+        items.append(.row(icon: Icons.sliders(22), title: L("Độ đậm lời"), detail: RoundedFont.titles[AppSettings.lyricWeight], action: { [weak sheet, weak self] in
+            sheet?.push { self?.weightPage(sheet) ?? PlayerMenuSheet.Page(title: "", items: []) }
+        }))
+        items.append(.segmented(title: L("Cỡ chữ lời"), options: [L("Nhỏ"), L("Vừa"), L("Lớn")], selected: AppSettings.lyricScaleIndex, set: { [weak self] i in
+            AppSettings.lyricScaleIndex = i
+            self?.posterOverlay.reloadLyricStyle()
+            self?.lyricsView.reloadStyle()
+        }))
+        if posterOn {
+            items.append(.toggle(icon: Icons.wave(22, phase: 0), title: L("Hạt bụi quanh chữ"), get: { AppSettings.posterDust }, set: { [weak self] on in
+                AppSettings.posterDust = on
+                self?.posterOverlay.reloadLyricStyle()
+            }))
+            items.append(.toggle(icon: Icons.music(22), title: L("Sóng âm quanh bìa"), get: { AppSettings.posterVisualizer }, set: { [weak self] on in
+                AppSettings.posterVisualizer = on
+                self?.syncPoster()
+            }))
+        }
+        items.append(.section(L("Bài hát")))
+        items.append(.row(icon: Icons.plus(22), title: L("Thêm vào playlist, chia sẻ"), detail: nil, action: { [weak sheet, weak self] in
+            sheet?.close {
+                guard let self = self else { return }
+                SongActions.present(for: song, from: self, sourceView: self.moreGlass)
+            }
+        }))
+        let manager = DownloadManager.shared
+        if manager.isActive(song.videoId) {
+            items.append(.row(icon: Icons.download(22), title: L("Huỷ tải xuống"), detail: nil, action: { [weak sheet] in manager.cancel(song.videoId); sheet?.close() }))
+        } else if !Library.shared.isDownloaded(song) {
+            items.append(.row(icon: Icons.download(22), title: L("Tải xuống"), detail: nil, action: { [weak sheet] in
+                manager.start(song); Toast.show(L("Đang tải xuống…")); sheet?.close()
+            }))
+        }
+        items.append(.row(icon: Icons.timer(22), title: engine.sleepEnd != nil ? L("Hẹn giờ tắt (đang bật)") : L("Hẹn giờ tắt nhạc"), detail: nil, action: { [weak sheet, weak self] in
+            sheet?.close { self?.sleepTapped() }
+        }))
+        items.append(.row(icon: Icons.device(22), title: L("Thiết bị phát (AirPlay)"), detail: nil, action: { [weak sheet, weak self] in
+            sheet?.close { self?.showRoutePicker() }
+        }))
+        items.append(.row(icon: Icons.reverb(22), title: ReverbSettings.enabled ? L("Reverb (đang bật)") : "Reverb", detail: nil, action: { [weak sheet, weak self] in
+            sheet?.close { guard let self = self else { return }; ReverbPanelViewController.present(from: self) }
+        }))
+        items.append(.row(icon: Icons.sliders(22), title: "Audio Lab", detail: nil, action: { [weak sheet, weak self] in
+            sheet?.close {
+                let nav = UINavigationController(rootViewController: AudioLabViewController())
+                nav.modalPresentationStyle = .pageSheet
+                self?.present(nav, animated: true)
+            }
+        }))
+        items.append(.row(icon: Icons.music(22), title: L("Thông tin bài hát"), detail: nil, action: { [weak sheet, weak self] in
+            sheet?.close {
+                let nav = GlassNavigationController(rootViewController: SongInfoViewController(song: song))
+                self?.present(nav, animated: true, completion: nil)
+            }
+        }))
+        if let artistId = song.artistId, !artistId.isEmpty {
+            items.append(.row(icon: Icons.account(22), title: L("Xem nghệ sĩ"), detail: song.artist, action: { [weak sheet, weak self] in
+                sheet?.close {
+                    guard let self = self else { return }
+                    self.dismiss(animated: true) {
+                        MusicPageViewController.present(artist: song.artist, id: artistId, from: UIApplication.shared.keyWindow?.rootViewController ?? self)
+                    }
+                }
+            }))
+        }
+        items.append(.section(L("Giao diện")))
+        if UIStyle.android {
+            items.append(.row(icon: Icons.sliders(22), title: L("Kiểu trình phát"), detail: AppSettings.playerStyle.title, action: { [weak sheet, weak self] in
+                sheet?.close {
+                    guard let self = self else { return }
+                    let vc = PlayerStylePickerViewController()
+                    vc.modalPresentationStyle = .overFullScreen
+                    vc.modalTransitionStyle = .crossDissolve
+                    self.present(vc, animated: true)
+                }
+            }))
+        }
+        items.append(.row(icon: Icons.wave(22, phase: 0), title: L("Làm mờ nền"), detail: AppSettings.playerBlur.title, action: { [weak sheet, weak self] in
+            sheet?.push { self?.blurPage(sheet) ?? PlayerMenuSheet.Page(title: "", items: []) }
+        }))
+        if let stream = engine.streamInfo { items.append(.note(stream.badge)) }
+        return PlayerMenuSheet.Page(title: song.title, items: items)
+    }
+
+    private func fontPage(_ sheet: PlayerMenuSheet?) -> PlayerMenuSheet.Page {
+        var items: [PlayerMenuSheet.Item] = [.note(L("Mỗi font hiện đúng kiểu chữ của nó. Chọn là áp dụng ngay cho lời bài hát."))]
+        for o in AppSettings.lyricFontOptions {
+            let preview: UIFont = o.id.isEmpty ? AppFont.font(18, .bold) : { () -> UIFont in
+                let saved = AppSettings.lyricFontId
+                AppSettings.lyricFontId = o.id
+                defer { AppSettings.lyricFontId = saved }
+                return AppSettings.lyricFont(18)
+            }()
+            items.append(.choice(title: o.title, font: preview, selected: AppSettings.lyricFontId == o.id, action: { [weak self, weak sheet] in
+                AppSettings.lyricFontId = o.id
+                self?.posterOverlay.reloadLyricStyle()
+                self?.lyricsView.reloadStyle()
+                sheet?.reload()
+            }))
+        }
+        return PlayerMenuSheet.Page(title: L("Font chữ lời"), items: items)
+    }
+
+    private func weightPage(_ sheet: PlayerMenuSheet?) -> PlayerMenuSheet.Page {
+        var items: [PlayerMenuSheet.Item] = []
+        for (i, name) in RoundedFont.titles.enumerated() {
+            items.append(.choice(title: name, font: RoundedFont.font(18, index: i), selected: AppSettings.lyricWeight == i, action: { [weak self, weak sheet] in
+                AppSettings.lyricWeight = i
+                self?.lyricsView.reloadStyle()
+                sheet?.reload()
+            }))
+        }
+        return PlayerMenuSheet.Page(title: L("Độ đậm lời"), items: items)
+    }
+
+    private func blurPage(_ sheet: PlayerMenuSheet?) -> PlayerMenuSheet.Page {
+        var items: [PlayerMenuSheet.Item] = [.note(L("Áp dụng cho phần dưới màn hình đang phát khi chưa bật lời."))]
+        for option in [PlayerBlur.auto, .light, .dark] {
+            items.append(.choice(title: option.title, font: AppFont.font(15, .semibold), selected: AppSettings.playerBlur == option, action: { [weak self, weak sheet] in
+                AppSettings.playerBlur = option
+                self?.refreshBackdrop(animated: true)
+                sheet?.reload()
+            }))
+        }
+        return PlayerMenuSheet.Page(title: L("Làm mờ nền"), items: items)
+    }
+
     private func showWeightPanel() {
         guard weightPanel == nil else { return }
         if mode == .cover {
