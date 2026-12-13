@@ -293,7 +293,7 @@ final class PosterLyricsView: UIView {
             return (rows, total, widest, sizes, fonts, space)
         }
         // Chọn cỡ chữ lớn nhất vừa chỗ: dòng ngắn được phóng to (tới 1,3 cỡ gốc), dòng dài thu dần (tới 0,62 cỡ gốc) rồi xuống hàng.
-        let hi = baseSize * 1.3, lo = baseSize * 0.62
+        let hi = baseSize * 1.15, lo = baseSize * 0.6
         var base = hi
         var chosen = fit(base, width)
         var tries = 0
@@ -402,7 +402,8 @@ final class PosterLyricsView: UIView {
             ctx.translateBy(x: pivot.x, y: pivot.y)
             ctx.scaleBy(x: zoom, y: zoom)
             ctx.translateBy(x: -pivot.x, y: -pivot.y)
-            // Như Android: từ nâng lên, nhoè rồi rõ dần khi vào; nâng lên, nhoè và mờ dần khi ra (không còn hạt bụi).
+            // Như Android: từ nâng lên, nhoè rồi rõ dần khi vào/ra; kèm hạt bụi mịn (bản bụi cũ).
+            drawDust(ctx, cell: cell, w: w, index: index, x: px, y: py, scale: s, e: e, out: out)
             let blur = max(1 - e, out)
             if textAlpha > 0.01 { drawWord(ctx, cell: cell, x: px, y: py, scale: s, head: head, t: t, alpha: textAlpha, blur: blur) }
             ctx.restoreGState()
@@ -461,6 +462,39 @@ final class PosterLyricsView: UIView {
                 attrs[.foregroundColor] = UIColor(white: 1, alpha: tone * alpha * (1 - min(1, blur * 1.25)))
             }
             (letter.text as NSString).draw(at: at, withAttributes: attrs)
+        }
+    }
+
+    /// Hạt bụi của một từ: lúc vào, các hạt từ bên phải/trên bay tới và ghép thành chữ; lúc đi, chữ tan thành hạt bay sang phải rồi mờ.
+    private func drawDust(_ ctx: CGContext, cell: WordCell, w: Int, index: Int, x: CGFloat, y: CGFloat, scale: CGFloat, e: CGFloat, out: CGFloat) {
+        guard e < 0.999 || out > 0.001 else { return }
+        let ww = cell.width * scale, hh = cell.height * scale
+        let n = Int(min(120, max(26, ww * 1.1)))
+        for p in 0..<n {
+            let r1 = noise(index, w, p * 7 + 1), r2 = noise(index, w, p * 7 + 2), r3 = noise(index, w, p * 7 + 3)
+            let r4 = noise(index, w, p * 7 + 4), r5 = noise(index, w, p * 7 + 5)
+            // Đích: một điểm trong thân chữ (phần giữa chiều cao, nơi nét chữ dày hơn).
+            let target = CGPoint(x: x + r1 * ww, y: y + hh * (0.28 + 0.6 * r2))
+            var pos = target
+            var a: CGFloat = 0
+            if e < 0.999 {
+                let k = 1 - e
+                let dist = 30 + r3 * 110
+                let ang = (r4 - 0.5) * 1.6                           // đa số đến từ bên phải, hơi chéo
+                let swirl = sin(k * 5 + r5 * 6.28) * 6 * k
+                pos = CGPoint(x: target.x + cos(ang) * dist * k * k + swirl, y: target.y + sin(ang) * dist * k * k - 14 * k * r5)
+                a = smoothstep(e / 0.3) * (1 - smoothstep((e - 0.72) / 0.28))
+            }
+            if out > 0.001 {
+                let drift = CGPoint(x: 40 + r3 * 120, y: (r4 - 0.62) * 80)
+                let m = smootherstep(out)
+                pos = CGPoint(x: target.x + drift.x * m, y: target.y + drift.y * m - 10 * m * r5)
+                a = max(a, smoothstep(out / 0.15) * (1 - smoothstep((out - 0.45) / 0.55)))
+            }
+            if a < 0.02 { continue }
+            let size = 0.55 + r5 * 1.0
+            ctx.setFillColor(UIColor(white: 1, alpha: 0.7 * a).cgColor)
+            ctx.fillEllipse(in: CGRect(x: pos.x - size / 2, y: pos.y - size / 2, width: size, height: size))
         }
     }
 }

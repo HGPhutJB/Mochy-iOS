@@ -218,12 +218,24 @@ final class GlassView: UIView {
 
     private var liquid: LiquidGlassView?
 
+    /// Độ đậm của kính (1 = mặc định). Poster dùng ~0,5 cho nhẹ hơn: giảm khúc xạ thấu kính, độ mờ, lớp phủ và viền.
+    var softness: CGFloat = 1 {
+        didSet {
+            blur.alpha = 0.35 + 0.65 * softness
+            tintLayer.alpha = softness
+            rim.opacity = Float(softness)
+            edge.opacity = Float(softness)
+            liquid?.strength = Float(1.5 * softness)
+        }
+    }
+
     /// Bật Liquid Glass (Metal) thay cho blur + viền khi được phép.
     @objc private func refreshLiquid() {
         let on = LiquidGlass.isEnabled
         if on {
             if liquid == nil {
                 let l = LiquidGlassView(frame: bounds)
+                l.strength = Float(1.5 * softness)
                 l.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 insertSubview(l, aboveSubview: tintLayer)
                 liquid = l

@@ -83,7 +83,7 @@ final class PosterOverlayView: UIView {
         let px = PosterLyricsView.padX, pt = PosterLyricsView.padTop, pb = PosterLyricsView.padBottom
         lyrics.frame = CGRect(x: side - px, y: lyricTop - pt, width: lyricWidth + px, height: lyricRoom + pt + pb)
         // Cỡ chữ gốc của Android: 0,12 × bề ngang, kẹp 34…56 (tự thu nhỏ nếu không vừa chỗ).
-        lyrics.baseSize = min(44, max(32, w * 0.105))
+        lyrics.baseSize = min(37, max(27, w * 0.088))
         artistLabel.frame = CGRect(x: side, y: artistY, width: lyricWidth, height: 18)
         titleLabel.frame = CGRect(x: side, y: h * 0.945 - 10, width: lyricWidth, height: 20)
     }

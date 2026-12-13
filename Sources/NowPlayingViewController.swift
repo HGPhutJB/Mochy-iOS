@@ -430,6 +430,7 @@ final class NowPlayingViewController: UIViewController {
         ipodView.isHidden = !ipodActive
         let active = posterOn && !isLandscape && mode == .cover
         posterOverlay.isHidden = !active
+        for g in [chevron, contextPill, moreGlass] { g.softness = active ? 0.5 : 1 }
         posterRing.isHidden = !active
         let spectrumOn = active && AppSettings.posterVisualizer
         posterRing.visualizerOn = spectrumOn
