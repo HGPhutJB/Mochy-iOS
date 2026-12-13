@@ -530,7 +530,7 @@ final class LiquidGlassEngine {
             u.tintR = 0.03; u.tintG = 0.03; u.tintB = 0.04; u.tintA = 0.30   // kính tối của thanh dock mẫu
         }
         u.bezel = Float(v.effectiveBezel)
-        u.refraction = v.isLens ? 0.8 : v.strength
+        u.refraction = v.isLens ? 0.8 * v.strength / 1.5 : v.strength
         u.ior = 1.5
         u.dispersion = v.isLens ? 0.048828125 : 0.0390625   // thấu kính +25% so với các khối kính khác
         u.specular = 0

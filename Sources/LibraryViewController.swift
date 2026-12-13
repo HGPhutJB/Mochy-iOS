@@ -115,6 +115,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         tableView.rowHeight = 72
         tableView.separatorColor = Theme.separator
         tableView.separatorInset = UIEdgeInsets(top: 0, left: 82, bottom: 0, right: 0)
+        if UIStyle.android { tableView.separatorStyle = .none }   // kiểu Android không có các đường gạch ngang
         tableView.tableFooterView = UIView()
         tableView.estimatedSectionHeaderHeight = 0
         tableView.estimatedSectionFooterHeight = 0
@@ -130,6 +131,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        tableView.separatorStyle = UIStyle.android ? .none : .singleLine
         tableView.reloadData()
     }
 
