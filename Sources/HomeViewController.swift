@@ -200,6 +200,7 @@ final class AndroidHeroPill: UIControl {
         icon.image = (kind == .play ? Icons.play(15) : Icons.forward(16)).withRenderingMode(.alwaysTemplate)
         addSubview(icon)
         addSubview(label)
+        addGlassBorder(.smoothPill)
         _ = Press3D.attach(to: self, maxTilt: 0, pressedScale: 0.94)
     }
 
@@ -245,6 +246,7 @@ final class HeroView: UIView {
     private let aPlay = AndroidHeroPill(kind: .play, title: L("Phát"))
     private let aView = AndroidHeroPill(kind: .view, title: L("Xem"))
     private var kickerText = ""
+    private var heroBorder: GlassBorderView?
     private(set) var nowPlaying = false
     var onPlay: (() -> Void)?
     var onView: (() -> Void)?
@@ -291,6 +293,7 @@ final class HeroView: UIView {
         aView.addTarget(self, action: #selector(viewTapped), for: .touchUpInside)
         addSubview(aPlay)
         addSubview(aView)
+        heroBorder = addGlassBorder(.radius(26), light: false)   // chỉ hiện ở kiểu Gốc (thẻ bo 26); kiểu Android ảnh tràn khung và mờ dần nên không có viền
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -311,6 +314,7 @@ final class HeroView: UIView {
         super.layoutSubviews()
         art.frame = bounds
         shade.frame = bounds
+        heroBorder?.isHidden = UIStyle.android
         if UIStyle.android { layoutAndroid(); return }
         layer.cornerRadius = 26
         art.layer.mask = nil; shade.layer.mask = nil
@@ -631,6 +635,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             b.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
             b.layer.cornerRadius = 17
             b.clipsToBounds = true
+            b.addGlassBorder(.radius(17))
             b.addTarget(self, action: #selector(chipTapped(_:)), for: .touchUpInside)
             chipScroll.addSubview(b)
             chipButtons.append(b)

@@ -54,6 +54,7 @@ final class TopResultCard: UIView {
         playButton.tintColor = .black
         playButton.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
         addSubview(playButton)
+        addGlassBorder(.smooth(UIStyle.radius(16)), light: false)   // thẻ phủ lớp tối trên ảnh bìa: viền kiểu tối
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openTapped)))
         NotificationCenter.default.addObserver(self, selector: #selector(refreshIcon), name: .playerStateChanged, object: nil)
     }

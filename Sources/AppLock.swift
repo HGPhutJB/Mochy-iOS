@@ -101,6 +101,7 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         field.returnKeyType = .go; field.delegate = self
         field.backgroundColor = UIColor(white: 1, alpha: 0.12)
         field.layer.cornerRadius = 12
+        field.addGlassBorder(.radius(12), light: false)   // màn khóa luôn tối
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1)); field.leftViewMode = .always
         // Nút "Dán" riêng: menu Dán của hệ thống có thể bị cửa sổ khóa (mức rất cao) che mất nên không bấm được.
         let paste = UIButton(type: .system)

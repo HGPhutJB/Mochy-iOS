@@ -103,8 +103,6 @@ final class WeightPanel: UIView {
         super.init(frame: .zero)
         layer.cornerRadius = 22
         clipsToBounds = true
-        layer.borderWidth = 1
-        layer.borderColor = UIColor(white: 1, alpha: 0.2).cgColor
         blur.frame = bounds
         blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(blur)
@@ -132,6 +130,7 @@ final class WeightPanel: UIView {
         slider.addTarget(self, action: #selector(changed), for: .valueChanged)
         slider.addTarget(self, action: #selector(snap), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         [titleLabel, valueLabel, done, small, slider, big].forEach { addSubview($0) }
+        addGlassBorder(.radius(22), light: false)   // viền liquid glass thay cho viền phẳng 1pt cũ (bảng nằm trên trình phát tối)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }

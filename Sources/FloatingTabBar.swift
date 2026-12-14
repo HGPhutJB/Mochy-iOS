@@ -209,6 +209,7 @@ final class FloatingTabBar: UIView {
             ll.contentSource = self
             ll.excludeFromContent = lens
             ll.followView = lens
+            ll.lensItemCount = buttons.count
             ll.alpha = 0
             addSubview(ll)             // ngoài lớp kính nên không bị cắt khi phồng ra khỏi thanh
             liquidLens = ll
@@ -286,7 +287,7 @@ final class FloatingTabBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if let l = liquidLens { bringSubviewToFront(l) }
+        if let l = liquidLens { bringSubviewToFront(l); l.lensItemCount = buttons.count }
         glass.frame = bounds
         liquid?.frame = bounds
         liquid?.cornerRadius = bounds.height / 2
@@ -322,6 +323,16 @@ final class FloatingTabBar: UIView {
         // Viên chọn lớn, đồng tâm với thanh: lề 4pt đều bốn phía như thanh tab iOS thật (biểu tượng + chữ nằm gọn bên trong).
         return CGSize(width: item.width - 8, height: bounds.height - 8)
     }
+
+    /// Kích thước (pt màn hình) của thấu kính khi phồng hết cỡ lúc giữ/kéo. Đo từ thấu kính iOS 26: viên thuốc DẸT (rộng ≈ 1,5 lần cao),
+    /// cao hơn thanh một chút (thò ra mỗi phía ~3pt) để lộ phần nền ngoài thanh ở mép; hai đầu bán nguyệt.
+    private func lensPressedSize() -> CGSize {
+        let h = bounds.height + 6
+        return CGSize(width: max(h * 1.5, itemFrame(0).width + 24), height: h)
+    }
+
+    /// 0 = viên chọn nằm yên, 1 = phồng hết cỡ (ps = 1,55 lúc chạm; 1,6 lúc kéo thì hơi quá cỡ một chút cho có độ nảy).
+    private var lensGrow: CGFloat { return (ps - 1) / 0.55 }
 
     private func layoutItems() {
         for (i, button) in buttons.enumerated() {
@@ -561,7 +572,15 @@ final class FloatingTabBar: UIView {
             ps += pvs * h
         }
         // Đầu thanh chặn lại: lố quá thì biến thành bóp méo chứ không đẩy thấu kính ra khỏi thanh.
-        let minX = itemFrame(0).midX - 10, maxX = itemFrame(buttons.count - 1).midX + 10
+        var minX = itemFrame(0).midX - 10, maxX = itemFrame(buttons.count - 1).midX + 10
+        if liquidActive {
+            // Viên thuốc dẹt đang phồng rất rộng: không cho thò quá đầu thanh hơn ~6pt (dồn vào trong), thả ra thì tự về giữa ô.
+            let rest = lensSize(), full = lensPressedSize()
+            let halfW = (rest.width + (full.width - rest.width) * min(max(lensGrow, 0), 1.2)) / 2
+            minX = max(minX, halfW - 6)
+            maxX = min(maxX, bounds.width - halfW + 6)
+            if minX > maxX { minX = bounds.midX; maxX = bounds.midX }
+        }
         if px < minX { px = minX; if pv < 0 { pv = 0 } }
         if px > maxX { px = maxX; if pv > 0 { pv = 0 } }
         let settled = abs(tx - px) < 0.12 && abs(pv) < 3 && abs(ts - ps) < 0.002 && abs(pvs) < 0.05
@@ -577,9 +596,13 @@ final class FloatingTabBar: UIView {
             return
         }
         let speed = abs(pv)
-        let sx = 1 + min(0.30, speed / 2600)      // nhanh thì dãn ngang
-        let sy = 1 - min(0.13, speed / 5600)      // và dẹt xuống một chút (giữ thể tích)
-        let baseX = ps, baseY = 1 + (ps - 1) * 0.83
+        let sx = 1 + min(0.20, speed / 3200)      // nhanh thì dãn ngang (viên đã rộng sẵn nên dãn nhẹ hơn trước)
+        let sy = 1 - min(0.10, speed / 6000)      // và dẹt xuống một chút (giữ thể tích)
+        // Phồng từ viên chọn nằm yên tới viên thuốc dẹt hết cỡ (xem lensPressedSize): ngang ~2,2 lần, dọc ~1,25 lần.
+        let rest = lensSize(), full = lensPressedSize()
+        let g = min(max(lensGrow, -0.15), 1.3)
+        let baseX = 1 + (full.width / max(rest.width, 1) - 1) * g
+        let baseY = 1 + (full.height / max(rest.height, 1) - 1) * g
         lens.transform = CGAffineTransform(scaleX: baseX * sx, y: baseY * sy)
         lens.center = CGPoint(x: px, y: bounds.midY)
     }

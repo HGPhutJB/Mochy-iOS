@@ -40,8 +40,7 @@ final class PosterOverlayView: UIView {
         for b in [heartButton, prevButton, playButton, nextButton] {
             b.backgroundColor = UIColor(white: 1, alpha: 0.10)
             b.layer.cornerRadius = 21
-            b.layer.borderWidth = 1
-            b.layer.borderColor = UIColor(white: 1, alpha: 0.18).cgColor
+            b.addGlassBorder(.pill, light: false)   // viền liquid glass thay cho viền phẳng 1pt cũ (trình phát luôn tối)
         }
         prevButton.setImage(Icons.previous(24).withRenderingMode(.alwaysTemplate), for: .normal)
         nextButton.setImage(Icons.next(24).withRenderingMode(.alwaysTemplate), for: .normal)

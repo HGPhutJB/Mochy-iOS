@@ -40,6 +40,7 @@ final class AccountButton: UIControl {
         super.init(frame: .zero)
         backgroundColor = bg
         layer.cornerRadius = 12
+        addGlassBorder(.radius(12))
         icon.image = Icons.music(20)
         icon.tintColor = fg
         icon.contentMode = .scaleAspectFit
@@ -270,6 +271,7 @@ final class AccountsSheetViewController: UIViewController {
         noteLabel.numberOfLines = 0
         card.addSubview(noteLabel)
         card.addSubview(stack)
+        card.addGlassBorder(.radius(28))
 
         for (i, s) in services.enumerated() {
             let b = AccountButton(service: s)

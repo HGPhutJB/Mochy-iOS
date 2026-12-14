@@ -316,6 +316,7 @@ final class PremiumProfileCard: UIView {
         sub.font = Theme.regular(13)
         sub.textColor = UIColor(white: 1, alpha: 0.6)
         addSubview(sub)
+        addGlassBorder(.radius(20), light: false)   // thẻ luôn tối nên viền luôn theo kiểu tối
         refresh()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
@@ -389,6 +390,7 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate, UIImag
         field.textColor = Theme.primaryText
         field.backgroundColor = Theme.chip
         field.layer.cornerRadius = 14
+        field.addGlassBorder(.radius(14))
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1)); field.leftViewMode = .always
         content.addSubview(field)
         activate.setTitle(L("Kích hoạt"), for: .normal)
@@ -396,6 +398,7 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate, UIImag
         activate.backgroundColor = Theme.accent
         activate.setTitleColor(.white, for: .normal)
         activate.layer.cornerRadius = 14
+        activate.addGlassBorder(.radius(14))
         activate.addTarget(self, action: #selector(activateTapped), for: .touchUpInside)
         content.addSubview(activate)
         status.font = Theme.regular(13); status.textColor = Theme.secondaryText; status.numberOfLines = 0; status.textAlignment = .center
@@ -425,6 +428,7 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate, UIImag
             b.titleLabel?.font = Theme.bold(15)
             b.backgroundColor = Theme.chip
             b.layer.cornerRadius = 12
+            b.addGlassBorder(.radius(12))
             content.addSubview(b)
         }
         removePhoto.setTitleColor(.systemRed, for: .normal)

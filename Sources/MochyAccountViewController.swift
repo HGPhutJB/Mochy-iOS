@@ -91,6 +91,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         field.font = Theme.regular(17)
         field.backgroundColor = Theme.card
         field.layer.cornerRadius = 18
+        field.addGlassBorder(.radius(18))
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 16, height: 1))
         field.leftViewMode = .always
         field.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: Theme.secondaryText])

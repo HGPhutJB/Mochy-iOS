@@ -149,6 +149,7 @@ final class MoodGridCell: UITableViewCell {
         label.autoresizingMask = [.flexibleWidth, .flexibleTopMargin]
         label.frame = CGRect(x: 16, y: MoodGridCell.tileHeight - 54, width: 1000, height: 44)
         tile.addSubview(label)
+        tile.addGlassBorder(.smooth(16))
         tile.accessibilityLabel = item.title
         tile.accessibilityTraits = .button
         tile.addAction(for: item.title) { [weak self] in Haptics.tap(); self?.onSelect?(item.title) }

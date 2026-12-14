@@ -151,6 +151,7 @@ final class LikedCardCell: UITableViewCell {
         icon.contentMode = .center
         icon.isUserInteractionEnabled = false
         card.addSubview(icon)
+        card.addGlassBorder(.smooth(25), light: false)   // thẻ chuyển sắc luôn đậm màu: viền kiểu tối
         card.addTarget(self, action: #selector(tapped), for: .touchUpInside)
         contentView.addSubview(card)
         title.isUserInteractionEnabled = false

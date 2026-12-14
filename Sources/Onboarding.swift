@@ -167,7 +167,6 @@ final class OnboardingViewController: UIViewController {
         }
         view.addSubview(card)
         card.layer.cornerRadius = 34
-        card.layer.borderWidth = 0.6
         card.clipsToBounds = true
         card.contentView.addSubview(cardTint)
         card.contentView.addSubview(holder)
@@ -196,7 +195,7 @@ final class OnboardingViewController: UIViewController {
         blobB.colors = [UIColor(red: 0.25, green: 0.45, blue: 1, alpha: Theme.isDark ? 0.45 : 0.3).cgColor, UIColor(red: 0.25, green: 0.45, blue: 1, alpha: 0).cgColor]
         card.effect = UIBlurEffect(style: Theme.isDark ? .dark : .extraLight)
         cardTint.backgroundColor = UIColor(white: 1, alpha: Theme.isDark ? 0.06 : 0.35)
-        card.layer.borderColor = UIColor(white: Theme.isDark ? 1 : 0, alpha: Theme.isDark ? 0.22 : 0.1).cgColor
+        card.addGlassBorder(.radius(34))   // viền liquid glass thay cho viền phẳng 0,6pt (gọi lại khi đổi sáng/tối thì chỉ làm mới)
         dots.currentPageIndicatorTintColor = a
         dots.pageIndicatorTintColor = Theme.separator
         nextButton.accentTint = a

@@ -274,6 +274,7 @@ final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDele
         card.layer.cornerRadius = 28
         card.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(card)
+        card.addGlassBorder(.radius(28))
 
         let title = UILabel()
         title.text = "Reverb"

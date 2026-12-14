@@ -254,6 +254,7 @@ final class FeaturedCardCell: UICollectionViewCell {
             panel.addSubview(c)
             covers.append(c)
         }
+        panel.addGlassBorder(.radius(Mat.active ? 24 : 16))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }

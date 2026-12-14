@@ -28,6 +28,7 @@ final class IconScopeControl: UIControl {
             addSubview(b)
             buttons.append(b)
         }
+        addGlassBorder(.pill)
         refresh(animated: false)
     }
 

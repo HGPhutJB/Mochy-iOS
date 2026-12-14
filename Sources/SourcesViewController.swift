@@ -25,6 +25,7 @@ final class SourcesViewController: UIViewController {
             f.textColor = Theme.primaryText
             f.backgroundColor = Theme.card
             f.layer.cornerRadius = 10
+            f.addGlassBorder(.radius(10))
             f.autocapitalizationType = .none
             f.autocorrectionType = .no
             f.clearButtonMode = .whileEditing
@@ -44,6 +45,7 @@ final class SourcesViewController: UIViewController {
         save.setTitleColor(.white, for: .normal)
         save.backgroundColor = Theme.accent
         save.layer.cornerRadius = 12
+        save.addGlassBorder(.radius(12))
         save.heightAnchor.constraint(equalToConstant: 48).isActive = true
         save.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
         let stack = UIStackView(arrangedSubviews: [spdc, spicy, save, note])

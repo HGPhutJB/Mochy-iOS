@@ -26,6 +26,7 @@ final class LastFMViewController: UIViewController {
             f.textColor = Theme.primaryText
             f.backgroundColor = Theme.card
             f.layer.cornerRadius = 10
+            f.addGlassBorder(.radius(10))
             f.autocapitalizationType = .none
             f.autocorrectionType = .no
             f.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 10))
@@ -40,6 +41,7 @@ final class LastFMViewController: UIViewController {
         action.setTitleColor(.white, for: .normal)
         action.backgroundColor = Theme.accent
         action.layer.cornerRadius = 12
+        action.addGlassBorder(.radius(12))
         action.heightAnchor.constraint(equalToConstant: 48).isActive = true
         action.addTarget(self, action: #selector(tapAction), for: .touchUpInside)
         toggle.onTintColor = Theme.accent

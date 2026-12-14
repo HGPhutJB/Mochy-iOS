@@ -81,6 +81,7 @@ private struct LGUniforms {
     var lens: Float = 0
     var mag: Float = 1
     var barX: Float = 0, barY: Float = 0, barW: Float = 1, barH: Float = 1
+    var itemN: Float = 1, itemMag: Float = 1   // thấu kính: số ô của thanh tab và độ phóng icon/chữ quanh tâm từng ô (giữ cuối struct, khớp LiquidGlass.metal)
 }
 
 /// Khối kính lỏng: một CAMetalLayer do `LiquidGlassEngine` vẽ.
@@ -98,6 +99,8 @@ final class LiquidGlassView: UIView {
     weak var excludeFromContent: UIView?
     /// Thấu kính nằm ngoài viên chọn (để không bị cắt) nhưng bám theo vị trí/kích thước/biến dạng của nó.
     weak var followView: UIView?
+    /// Số ô của thanh tab (chia đều bề rộng): icon/chữ trong thấu kính được phóng quanh tâm từng ô.
+    var lensItemCount = 1 { didSet { markDirty() } }
 
     /// Bo góc (pt); mặc định viên thuốc (nửa chiều cao).
     var cornerRadius: CGFloat? { didSet { markDirty() } }
@@ -149,7 +152,8 @@ final class LiquidGlassView: UIView {
     /// Chỉ đổi theo bậc 0,25 để không cấp lại drawable mỗi khung hình khi đang co giãn.
     fileprivate func fitScale(_ k: CGFloat) {
         // Thấu kính luôn vẽ ở độ phân giải cố định đủ cho mức phồng lớn nhất: không cấp lại drawable giữa chừng (nguyên nhân rớt khung hình khi giữ/thả).
-        if isLens { if drawScale != 1.75 { drawScale = 1.75; applyDrawable() }; return }
+        // Viên thuốc dẹt phồng ngang ~2,2 lần và dọc ~1,3 lần, nên cần nhiều điểm ảnh hơn kiểu cũ để cạnh và icon vẫn nét (màn 3x cần nhiều hơn).
+        if isLens { let fixed: CGFloat = UIScreen.main.scale >= 3 ? 3.4 : 2.5; if drawScale != fixed { drawScale = fixed; applyDrawable() }; return }
         let q = min(max((k * 4).rounded(.up) / 4, 1), 2)
         if q != drawScale { drawScale = q; applyDrawable() }
     }
@@ -218,7 +222,7 @@ final class LiquidGlassEngine {
     private var contentBitmap: UnsafeMutableRawPointer?
     private var contentCtx: CGContext?
     private var contentSize = (w: 0, h: 0)
-    private let contentScale: CGFloat = 2
+    private let contentScale: CGFloat = 3   // ảnh icon/thân thanh cho thấu kính: icon phóng 1,14× nên cần mịn hơn 2x (chỉ ~0,6MB)
 
     private init() {
         let dev = MTLCreateSystemDefaultDevice()
@@ -521,7 +525,7 @@ final class LiquidGlassEngine {
         u.dark = v.light ? 0 : 1
         var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 0
         if v.isLens {
-            u.tintR = 1; u.tintG = 1; u.tintB = 1; u.tintA = 0.05
+            u.tintR = 1; u.tintG = 1; u.tintB = 1; u.tintA = 0.01   // thấu kính iOS 26 gần như không đổi màu thân (đo: +1% trắng)
         } else if let col = v.tintColor2, col.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) {
             u.tintR = Float(tr); u.tintG = Float(tg); u.tintB = Float(tb); u.tintA = Float(min(ta, 0.7))
         } else if v.light {
@@ -541,8 +545,10 @@ final class LiquidGlassEngine {
         u.press = min(max(grow / 0.12, 0), 1)
         if let bar = barRect, v.isLens {
             u.lens = 1
-            u.mag = 1.3   // như thấu kính Đồng hồ của iOS 26: chữ/biểu tượng bên trong phóng to rõ
+            u.mag = 1
             u.mip = 0
+            u.itemN = Float(max(v.lensItemCount, 1))
+            u.itemMag = 1.14   // đo từ thấu kính Đồng hồ iOS 26: chữ/icon bên trong phóng ~1,14 lần quanh tâm từng ô, không phóng quanh tâm thấu kính
             u.barX = Float(bar.minX); u.barY = Float(bar.minY)
             u.barW = Float(max(bar.width, 1)); u.barH = Float(max(bar.height, 1))
         }

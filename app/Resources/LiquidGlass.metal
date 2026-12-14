@@ -39,6 +39,7 @@ struct LGUniforms {
     float lens;               // 1 = thấu kính nhấc lên: khúc xạ cả icon của thanh tab
     float mag;                // độ phóng đại bên trong thấu kính
     float barX, barY, barW, barH;  // khung thanh tab trong cửa sổ (pt) để ánh xạ ảnh icon
+    float itemN, itemMag;          // thấu kính: số ô của thanh tab (chia đều bề rộng thanh) và độ phóng icon/chữ quanh tâm từng ô
 };
 
 vertex LGOut lg_vertex(uint vid [[vertex_id]]) {
@@ -80,12 +81,96 @@ static float3 lg_scene(texture2d<float> bg, texture2d<float> content, texture2d<
     return c;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Thấu kính của thanh tab, làm theo thấu kính của thanh tab iOS 26 (đo trực tiếp trên ảnh app Đồng hồ):
+//  - Hình viên thuốc, hai đầu bán nguyệt đúng tròn: SDF tính ở toạ độ MÀN HÌNH (pt) nên không méo dù lớp bị phóng lệch trục.
+//  - Nền + thân thanh phía sau bị KÉO nội dung bên ngoài vào ở mép: dải trên/dưới lộ phần nền ngoài thanh, đường mép thanh
+//    bị đẩy vào trong ~8pt, kèm tán sắc (xanh dương dẫn đầu, đỏ trễ nhất).
+//  - Icon/chữ bên trong phóng ~1,14 lần quanh tâm TỪNG ô (không phải quanh tâm thấu kính nên không lệch/trùng bóng),
+//    và bị kéo giãn ra sát mép kính; tán sắc mạnh hơn ở hai đầu.
+//  - Thân bên trong gần như không đổi màu (chỉ phủ trắng ~1%), viền sáng mảnh ở mép trên/dưới, viền tối mảnh ở hai đầu.
+// ---------------------------------------------------------------------------------------------------------------
+static float lg_ss(float a, float b, float x) {
+    float t = clamp((x - a) / (b - a), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// Một mẫu của "cảnh" cho thấu kính: `wb` = điểm lấy nền + thân thanh, `wc` = điểm lấy lớp icon/chữ (sẽ được phóng quanh tâm ô chứa nó).
+static float3 lg_lens_scene(texture2d<float> bg, texture2d<float> content, texture2d<float> barTex, sampler s, constant LGUniforms &u, float2 wb, float2 wc) {
+    float2 atlas = (wb - float2(u.regionX, u.regionY)) * u.ppp + float2(u.atlasX, u.atlasY);
+    float2 size = float2(bg.get_width(), bg.get_height());
+    float3 c = bg.sample(s, atlas / size, level(0.0)).rgb;
+    float2 bar0 = float2(u.barX, u.barY);
+    float2 barS = float2(u.barW, u.barH);
+    float cells = max(u.itemN, 1.0);
+    float pitch = barS.x / cells;
+    float idx = clamp(floor((wc.x - bar0.x) / pitch), 0.0, cells - 1.0);
+    float2 ctr = float2(bar0.x + (idx + 0.5) * pitch, bar0.y + barS.y * 0.5);
+    float2 wi = ctr + (wc - ctr) / max(u.itemMag, 1.0);
+    constexpr sampler cs(coord::normalized, address::clamp_to_zero, filter::linear);
+    float4 bt = barTex.sample(cs, (wb - bar0) / barS);     // premultiplied
+    float4 ic = content.sample(cs, (wi - bar0) / barS);    // premultiplied
+    float3 under = bt.rgb + c * (1.0 - bt.a);
+    return ic.rgb + under * (1.0 - ic.a);
+}
+
+static float4 lg_lens(LGOut in, constant LGUniforms &u, texture2d<float> bg, texture2d<float> content, texture2d<float> barTex, sampler s) {
+    float2 size = float2(u.sizeX, u.sizeY);
+    float2 sc = float2(u.scaleX, u.scaleY);
+    float2 org = float2(u.originX, u.originY);
+    float2 p = in.uv * size;                         // toạ độ cục bộ (pt, trước khi phóng)
+    float2 hs = size * 0.5 * sc;                     // nửa kích thước trên màn hình (pt)
+    float2 q = (p - size * 0.5) * sc;                // toạ độ so với tâm, đơn vị pt màn hình (đẳng hướng)
+    float r = min(hs.x, hs.y);                       // viên thuốc: bán kính = nửa cạnh ngắn
+    float2 d2 = abs(q) - (hs - r);
+    float sd = length(max(d2, 0.0)) + min(max(d2.x, d2.y), 0.0) - r;   // < 0 bên trong
+    float aa = clamp(fwidth(sd) * 0.8, 0.05, 0.6);
+    float cover = 1.0 - smoothstep(-aa, aa, sd);
+    if (cover <= 0.0) return float4(0.0);
+
+    float2 sg = float2(q.x < 0.0 ? -1.0 : 1.0, q.y < 0.0 ? -1.0 : 1.0);
+    float2 m = max(d2, 0.0);
+    float ml = length(m);
+    float2 n = ml > 0.0001 ? (m / ml) * sg : float2(0.0, sg.y);   // pháp tuyến hướng ra ngoài
+    float depth = max(-sd, 0.0);                     // pt tính từ mép vào trong
+
+    // Độ lệch (pt): Dm kéo nội dung bên ngoài vào (nền + thân thanh), Em kéo giãn lớp icon/chữ ra sát mép.
+    float Dm = 4.3 * (1.0 - exp(-depth / 4.3)) * (1.0 - lg_ss(11.7, 23.3, depth));
+    float Em = 6.5 * exp(-depth / 8.0);
+    float dsp = 0.07 + 0.25 * lg_ss(0.15, 0.85, abs(n.x));        // tán sắc: nhẹ ở cạnh thẳng, mạnh ở hai đầu cong
+    float2 P = org + p * sc;                         // điểm này trên màn hình (pt, toạ độ cửa sổ)
+
+    float3 cr = lg_lens_scene(bg, content, barTex, s, u, P + n * (Dm * (1.0 + dsp)), P - n * (Em * (1.0 + dsp)));
+    float3 cg = lg_lens_scene(bg, content, barTex, s, u, P + n * Dm, P - n * Em);
+    float3 cb = lg_lens_scene(bg, content, barTex, s, u, P + n * (Dm * (1.0 - dsp)), P - n * (Em * (1.0 - dsp)));
+    float3 col = float3(cr.r, cg.g, cb.b);
+
+    col = mix(col, float3(u.tintR, u.tintG, u.tintB), u.tintA);   // phủ trắng rất nhẹ
+
+    // Viền: một nét sáng mảnh ở mép trên/dưới (nền tối: hoà screen; nền sáng: thành nét xám rất nhẹ), viền tối mảnh ở hai đầu.
+    float vtb = smoothstep(0.35, 0.95, abs(n.y));
+    float dd = depth - 0.55;
+    float line = exp(-(dd * dd) / 0.32) * vtb;
+    line *= mix(0.7, 1.3, 1.0 - smoothstep(-0.3, 0.3, n.y));   // (= smoothstep(0.3, -0.3, n.y), nhưng không dùng hai cạnh đảo ngược)
+    float rimLum = dot(col, float3(0.299, 0.587, 0.114));
+    float bright = smoothstep(0.55, 0.92, rimLum);
+    float hl = min(line * mix(0.22, 0.40, 1.0 - u.dark) * (1.0 - bright), 0.6);
+    col = 1.0 - (1.0 - col) * (1.0 - hl);
+    col *= 1.0 - line * 0.10 * bright;
+    float endd = (1.0 - smoothstep(0.0, 0.6, depth)) * (1.0 - vtb);
+    col *= 1.0 - 0.35 * endd;
+
+    col = clamp(col, 0.0, 1.0);
+    return float4(col * cover, cover);
+}
+
 fragment float4 lg_fragment(LGOut in [[stage_in]],
                             constant LGUniforms &u [[buffer(0)]],
                             texture2d<float> bg [[texture(0)]],
                             texture2d<float> content [[texture(1)]],
                             texture2d<float> barTex [[texture(2)]],
                             sampler s [[sampler(0)]]) {
+    if (u.lens > 0.5) { return lg_lens(in, u, bg, content, barTex, s); }   // thấu kính tab bar: đường vẽ riêng (xem lg_lens)
     float2 size = float2(u.sizeX, u.sizeY);
     float2 p = in.uv * size;
     float2 hs = size * 0.5;

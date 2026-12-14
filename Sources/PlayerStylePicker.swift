@@ -51,8 +51,7 @@ private final class PlayerStylePreview: UIView {
         backgroundColor = UIColor(white: 0.09, alpha: 1)
         layer.cornerRadius = 44
         clipsToBounds = true
-        layer.borderWidth = 1
-        layer.borderColor = UIColor(white: 1, alpha: 0.08).cgColor
+        addGlassBorder(.radius(44), light: false)   // viền liquid glass thay cho viền phẳng 1pt cũ
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
@@ -170,6 +169,7 @@ final class PlayerStylePickerViewController: UIViewController, UIScrollViewDeleg
             b.titleLabel?.font = AppFont.system(16, .bold)
             b.layer.cornerRadius = 25
             b.clipsToBounds = true
+            b.addGlassBorder(.radius(25), light: false)
         }
         editButton.setTitle(L("Sửa"), for: .normal)
         editButton.setTitleColor(.white, for: .normal)

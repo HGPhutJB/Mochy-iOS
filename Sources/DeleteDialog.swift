@@ -181,6 +181,7 @@ final class DialogButton: UIControl {
             layer.borderWidth = 1
             layer.borderColor = Theme.separator.cgColor
         }
+        addGlassBorder(.radius(12))
         addTarget(self, action: #selector(down), for: [.touchDown, .touchDragEnter])
         addTarget(self, action: #selector(up), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
     }
@@ -268,8 +269,6 @@ final class DeleteDialogViewController: UIViewController {
 
         dialog.backgroundColor = M3.surfaceHigh
         dialog.layer.cornerRadius = 20
-        dialog.layer.borderWidth = 1
-        dialog.layer.borderColor = Theme.separator.cgColor
         dialog.layer.shadowColor = UIColor.black.cgColor
         dialog.layer.shadowOpacity = 0.35
         dialog.layer.shadowRadius = 28
@@ -291,6 +290,7 @@ final class DeleteDialogViewController: UIViewController {
         deleteButton.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
         dialog.addSubview(cancelButton)
         dialog.addSubview(deleteButton)
+        dialog.addGlassBorder(.radius(20))   // viền liquid glass thay cho viền phẳng 1pt cũ
 
         dialog.alpha = 0
         dialog.transform = CGAffineTransform(translationX: 0, y: 14).scaledBy(x: 0.9, y: 0.9)

@@ -138,6 +138,7 @@ enum Toast {
             label.frame = blur.contentView.bounds.insetBy(dx: 18, dy: 12)
             label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             blur.contentView.addSubview(label)
+            blur.addGlassBorder(.radius(20))
             blur.alpha = 0
             blur.transform = CGAffineTransform(translationX: 0, y: -20).scaledBy(x: 0.9, y: 0.9)
             window.addSubview(blur)

@@ -202,6 +202,7 @@ final class RecapViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
             stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20)
         ])
+        card.addGlassBorder(.radius(20), light: false)   // thẻ chuyển sắc luôn đậm màu nên dùng viền kiểu tối
         return card
     }
 
@@ -223,6 +224,7 @@ final class RecapViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16)
         ])
+        card.addGlassBorder(.radius(16))
         return card
     }
 

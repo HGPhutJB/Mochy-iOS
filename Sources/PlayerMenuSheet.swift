@@ -42,6 +42,7 @@ final class PlayerMenuSheet: UIViewController {
     private let titleLabel = UILabel()
     private let subLabel = UILabel()
     private var closing = false
+    private var sheetBorder: GlassBorderView?
 
     init(song: Song, root: @escaping (PlayerMenuSheet) -> Page) {
         self.song = song
@@ -84,6 +85,10 @@ final class PlayerMenuSheet: UIViewController {
         scroll.alwaysBounceVertical = true
         scroll.showsVerticalScrollIndicator = false
         sheet.addSubview(scroll)
+        // Viền liquid glass: sheet chỉ bo hai góc trên, nên viền được kéo dài xuống quá đáy (bị cắt bởi clipsToBounds) để không hiện cung bo ở đáy.
+        let border = sheet.addGlassBorder(.radius(30), light: false)
+        border.autoresizingMask = []
+        sheetBorder = border
         sheet.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(panned(_:))))
         stack = [{ [unowned self] in self.root(self) }]
         rebuild()
@@ -196,6 +201,7 @@ final class PlayerMenuSheet: UIViewController {
                 seg.addTarget(target, action: #selector(SegmentTarget.changed(_:)), for: .valueChanged)
                 objc_setAssociatedObject(seg, &PlayerMenuSheet.assocKey, target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
                 box.addSubview(seg)
+                box.addGlassBorder(.radius(16), light: false)
                 scroll.addSubview(box); y += 92
             }
         }
@@ -221,6 +227,7 @@ final class PlayerMenuSheet: UIViewController {
         sheet.transform = .identity
         sheet.frame = CGRect(x: 0, y: H - total, width: W, height: total)
         sheet.transform = saved
+        sheetBorder?.frame = CGRect(x: 0, y: 0, width: W, height: total + 80)
         grabber.frame = CGRect(x: W / 2 - 32, y: 12, width: 64, height: 4)
         cover.frame = CGRect(x: 20, y: 30, width: 52, height: 52)
         titleLabel.frame = CGRect(x: 86, y: 34, width: W - 106, height: 22)
@@ -283,6 +290,7 @@ final class MenuRowControl: UIControl {
         t.text = title; t.font = titleFont ?? AppFont.font(14, .semibold); t.textColor = .white
         t.adjustsFontSizeToFitWidth = true; t.minimumScaleFactor = 0.7
         addSubview(t)
+        addGlassBorder(.radius(16), light: false)
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }

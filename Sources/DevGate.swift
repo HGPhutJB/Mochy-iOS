@@ -176,6 +176,7 @@ final class PasswordPromptViewController: UIViewController, UITextFieldDelegate 
         card.layer.cornerRadius = 16
         card.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(card)
+        card.addGlassBorder(.radius(16), light: false)
 
         let title = UILabel()
         title.text = titleText; title.textColor = .white; title.textAlignment = .center
@@ -187,6 +188,7 @@ final class PasswordPromptViewController: UIViewController, UITextFieldDelegate 
         field.returnKeyType = .go; field.delegate = self
         field.textColor = .white; field.tintColor = .white
         field.backgroundColor = UIColor(white: 1, alpha: 0.12); field.layer.cornerRadius = 10
+        field.addGlassBorder(.radius(10), light: false)
         field.attributedPlaceholder = NSAttributedString(string: L("Mật khẩu"), attributes: [.foregroundColor: UIColor(white: 1, alpha: 0.4)])
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 1)); field.leftViewMode = .always
         let paste = UIButton(type: .system)

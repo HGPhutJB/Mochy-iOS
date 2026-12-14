@@ -299,6 +299,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         releaseSub.font = Theme.regular(13)
         releaseSub.textColor = Theme.secondaryText
         for v in [releaseArt, releaseKicker, releaseTitle, releaseSub] as [UIView] { v.isUserInteractionEnabled = false; releaseCard.addSubview(v) }
+        releaseCard.addGlassBorder(.radius(16))
         releaseCard.addTarget(self, action: #selector(openRelease), for: .touchUpInside)
         header.addSubview(releaseCard)
         tableView.tableHeaderView = header

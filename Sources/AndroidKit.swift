@@ -215,6 +215,7 @@ final class LibraryCategoryCardView: UIControl {
         addSubview(glyph)
         addSubview(titleLabel)
         addSubview(countLabel)
+        addGlassBorder(.smooth(UIStyle.radius(16)))
         urls = covers
         for (i, url) in covers.prefix(2).enumerated() {
             ImageLoader.shared.load(url) { [weak self] image in

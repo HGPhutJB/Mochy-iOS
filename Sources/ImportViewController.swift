@@ -34,6 +34,7 @@ final class ImportViewController: UIViewController {
         field.textColor = Theme.primaryText
         field.backgroundColor = Theme.card
         field.layer.cornerRadius = 12
+        field.addGlassBorder(.radius(12))
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.keyboardType = .URL
@@ -53,6 +54,7 @@ final class ImportViewController: UIViewController {
         go.setTitleColor(.white, for: .normal)
         go.backgroundColor = Theme.accent
         go.layer.cornerRadius = 12
+        go.addGlassBorder(.radius(12))
         go.heightAnchor.constraint(equalToConstant: 48).isActive = true
         go.addTarget(self, action: #selector(start), for: .touchUpInside)
 

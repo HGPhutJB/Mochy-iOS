@@ -131,6 +131,7 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
         label.tag = 7
         label.isUserInteractionEnabled = false
         b.addSubview(label)
+        b.addGlassBorder(.smooth(22))
         b.accessibilityLabel = e.title
         b.accessibilityTraits = .button
         b.addTarget(self, action: #selector(bubbleTapped(_:)), for: .touchUpInside)

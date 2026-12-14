@@ -59,6 +59,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
         repeatButton.titleLabel?.font = AppFont.system(15, .semibold)
         repeatButton.layer.cornerRadius = 20
         repeatButton.layer.masksToBounds = true
+        repeatButton.addGlassBorder(.radius(20))
         repeatButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 18, bottom: 0, right: 18)
         repeatButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
         repeatButton.addTarget(self, action: #selector(repeatTapped), for: .touchUpInside)
