@@ -456,11 +456,16 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         dismiss(animated: true)
     }
 
+    /// Nút Cài đặt ở góc trên phải (thay cho nút tài khoản): mở màn Cài đặt, nơi có thẻ tài khoản kiểu Cài đặt iOS.
+    @objc private func openSettings() {
+        RootViewController.shared?.openSettings()
+    }
+
     @objc private func accentRefresh() { applyChipStyle() }
 
-    // MARK: Giao diện Android: không có thanh tiêu đề, logo + tài khoản nổi trên thẻ nổi bật tràn lên đỉnh màn
+    // MARK: Giao diện Android: không có thanh tiêu đề, logo + nút Cài đặt nổi trên thẻ nổi bật tràn lên đỉnh màn
     private let aLogo = UIImageView()
-    private let aAvatar = AccountAvatarButton()
+    private let aSettings = HomeSettingsButton()
     private var androidBarHidden = false
 
     private func applyAndroidChrome() {
@@ -471,10 +476,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
                 aLogo.contentMode = .scaleAspectFit
                 aLogo.tintColor = .white
                 aLogo.alpha = SplashView.landing ? 0 : 1
-                aAvatar.translatesAutoresizingMaskIntoConstraints = true
-                aAvatar.addTarget(self, action: #selector(openAccount), for: .touchUpInside)
+                aSettings.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
                 view.addSubview(aLogo)
-                view.addSubview(aAvatar)
+                view.addSubview(aSettings)
             }
             SplashView.targetView = aLogo
             tableView.contentInsetAdjustmentBehavior = .never
@@ -482,7 +486,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             tableView.contentInsetAdjustmentBehavior = .automatic
         }
         aLogo.isHidden = !on
-        aAvatar.isHidden = !on
+        aSettings.isHidden = !on
         if navigationController?.isNavigationBarHidden != on {
             navigationController?.setNavigationBarHidden(on, animated: false)
         }
@@ -494,9 +498,11 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         guard UIStyle.android else { return }
         let top = view.safeAreaInsets.top
         aLogo.frame = CGRect(x: 20, y: top + 8, width: 30, height: 30)
-        aAvatar.frame = CGRect(x: view.bounds.width - 20 - 34, y: top + 6, width: 34, height: 34)
+        // Vùng chạm 44 với đĩa tròn 36 sát mép phải (cách mép màn 20pt), cùng tâm dọc với logo.
+        aSettings.frame = CGRect(x: view.bounds.width - 20 - HomeSettingsButton.boxSize.width, y: top + 1,
+                                 width: HomeSettingsButton.boxSize.width, height: HomeSettingsButton.boxSize.height)
         view.bringSubviewToFront(aLogo)
-        view.bringSubviewToFront(aAvatar)
+        view.bringSubviewToFront(aSettings)
     }
 
     @objc private func playerStateForHero() {
@@ -540,9 +546,20 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         NotificationCenter.default.addObserver(self, selector: #selector(recentChanged), name: .libraryChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(playerStateForHero), name: .playerStateChanged, object: nil)
         title = greetingText()
-        let avatar = AccountAvatarButton()
-        avatar.addTarget(self, action: #selector(openAccount), for: .touchUpInside)
-        navigationItem.rightBarButtonItem = UIBarButtonItem(customView: avatar)
+        if Mat.active {
+            // Material: Cài đặt vẫn là mục của thanh điều hướng, nên giữ nút tài khoản như trước.
+            let avatar = AccountAvatarButton()
+            avatar.addTarget(self, action: #selector(openAccount), for: .touchUpInside)
+            navigationItem.rightBarButtonItem = UIBarButtonItem(customView: avatar)
+        } else if !UIStyle.android {
+            // Kiểu Gốc: nút Cài đặt kính thay cho nút tài khoản (thanh tab nổi không còn mục Cài đặt). Kiểu Android có nút riêng (aSettings).
+            let item = GlassBar.circle(icon: Icons.sliders(18), target: self, action: #selector(openSettings))
+            if let box = item.customView as? GlassBar.Box {
+                box.subviews.first?.accessibilityLabel = L("Cài đặt")
+                UpdateDotView.attach(to: box)
+            }
+            setGlassBar(right: [item])
+        }
         // Logo app ở góc trái: màn khởi động sẽ bay xuống đây.
         let logo = UIImageView(image: SplashView.logoImage()?.withRenderingMode(.alwaysTemplate))
         logo.contentMode = .scaleAspectFit

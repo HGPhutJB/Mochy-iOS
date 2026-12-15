@@ -147,16 +147,24 @@ static float4 lg_lens(LGOut in, constant LGUniforms &u, texture2d<float> bg, tex
 
     col = mix(col, float3(u.tintR, u.tintG, u.tintB), u.tintA);   // phủ trắng rất nhẹ
 
-    // Viền: một nét sáng mảnh ở mép trên/dưới (nền tối: hoà screen; nền sáng: thành nét xám rất nhẹ), viền tối mảnh ở hai đầu.
+    // Viền kính GRADIENT, cùng kiểu viền dùng khắp app (GlassBorder: sáng ở mép trên và mép dưới, tắt dần về hai bên) nhưng đậm hơn hẳn để
+    // nhìn rõ trên cả nền sáng/vàng của thanh tab: mép trên sáng nhất, mép dưới nhẹ hơn, hai đầu cong chỉ còn một sợi mảnh.
+    // Gồm một nét sắc sát mép (rimCore) + quầng mềm hắt vào trong ~2,6pt (rimSoft), hoà kiểu screen nên không cháy trên nền tối.
+    // Tính theo toạ độ màn hình (depth là pt màn hình) nên phóng to đồng dạng khi giữ thì viền vẫn mảnh như cũ, không bị dày lên.
     float vtb = smoothstep(0.35, 0.95, abs(n.y));
-    float dd = depth - 0.55;
-    float line = exp(-(dd * dd) / 0.32) * vtb;
-    line *= mix(0.7, 1.3, 1.0 - smoothstep(-0.3, 0.3, n.y));   // (= smoothstep(0.3, -0.3, n.y), nhưng không dùng hai cạnh đảo ngược)
-    float rimLum = dot(col, float3(0.299, 0.587, 0.114));
-    float bright = smoothstep(0.55, 0.92, rimLum);
-    float hl = min(line * mix(0.22, 0.40, 1.0 - u.dark) * (1.0 - bright), 0.6);
-    col = 1.0 - (1.0 - col) * (1.0 - hl);
-    col *= 1.0 - line * 0.10 * bright;
+    float rimUp = 1.0 - lg_ss(-0.45, 0.45, n.y);                  // 1 ở mép trên (n.y < 0), 0 ở mép dưới
+    float rimFlat = lg_ss(0.25, 0.85, abs(n.y));                  // 1 ở cạnh thẳng trên/dưới, 0 ở hai đầu cong
+    float rimW = (0.55 + 0.45 * rimUp) * (0.40 + 0.60 * rimFlat);
+    float rdd = depth - 0.55;
+    float rimCore = exp(-(rdd * rdd) / 0.24);
+    float rimSoft = exp(-depth / 2.6);
+    float ra = clamp(rimW * (mix(0.50, 0.72, u.dark) * rimCore + mix(0.14, 0.16, u.dark) * rimSoft), 0.0, 0.85);
+    col = 1.0 - (1.0 - col) * (1.0 - ra);
+    // Giao diện sáng: nét trắng chìm vào nền sáng, nên thêm một sợi xám mảnh sát mép (đậm hơn ở mép dưới và hai đầu) để viên vẫn tách khỏi nền.
+    float rimEd = depth - 0.25;
+    float rimHair = exp(-(rimEd * rimEd) / 0.10);
+    float rimHw = (0.65 + 0.35 * (1.0 - rimUp)) * (0.60 + 0.40 * (1.0 - rimFlat));
+    col *= 1.0 - (1.0 - u.dark) * 0.30 * rimHw * rimHair;
     float endd = (1.0 - smoothstep(0.0, 0.6, depth)) * (1.0 - vtb);
     col *= 1.0 - 0.35 * endd;
 

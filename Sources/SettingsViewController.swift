@@ -72,6 +72,29 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     @objc private func accentRefresh() { tableView.reloadData() }
 
+    /// Màn Cài đặt gốc của kiểu Gốc (không phải một nhóm của kiểu Android, cũng không phải bản mở từ màn khóa): là màn riêng mở từ nút Cài đặt
+    /// ở Trang chủ nên có nút quay lại, và thẻ tài khoản kiểu mục Apple ID của Cài đặt iOS nằm đầu trang (thay cho mục "Tài khoản" bên dưới).
+    private var showsAccountBanner: Bool { return !Mat.active && onlySectionTitles == nil && !updateOnly }
+
+    private func installAccountBanner() {
+        setGlassBar(left: [GlassBar.back(title: L("Quay lại"), target: self, action: #selector(closeSettingsScreen))])
+        let banner = AccountBannerControl(cornerRadius: M3.cardRadius, fill: Theme.cellBackground)
+        banner.autoresizingMask = [.flexibleWidth]
+        banner.addTarget(self, action: #selector(openAccountPage), for: .touchUpInside)
+        let header = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: AccountBannerControl.height + 12))
+        header.autoresizingMask = [.flexibleWidth]
+        banner.frame = CGRect(x: M3.sideInset, y: 4, width: header.bounds.width - 2 * M3.sideInset, height: AccountBannerControl.height)
+        header.addSubview(banner)
+        tableView.tableHeaderView = header
+    }
+
+    @objc private func closeSettingsScreen() { RootViewController.shared?.closeSettings() }
+
+    @objc private func openAccountPage() {
+        Haptics.tap()
+        navigationController?.pushViewController(MochyAccountViewController(), animated: true)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
@@ -96,6 +119,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
+        if showsAccountBanner { installAccountBanner() }
 
         NotificationCenter.default.addObserver(self, selector: #selector(updateStateChanged),
                                                name: .updateStateChanged, object: nil)
@@ -134,7 +158,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
         var accountSections: [Section] = [Section(title: "Mochy Premium", footer: L("Nhập key để mở trang tuỳ chỉnh hồ sơ: màu tên, biểu ngữ, huy hiệu."), rows: [.premium])]
-        if MochyCloud.shared.isConfigured {
+        if MochyCloud.shared.isConfigured && !showsAccountBanner {   // có thẻ tài khoản ở đầu trang thì không lặp lại mục này
             accountSections += [Section(title: L("Tài khoản"), footer: L("Đăng nhập để đồng bộ yêu thích, playlist, lịch sử nghe, cài đặt và danh sách bài đã tải giữa các máy."), rows: [.mochyAccount])]
         }
         sections = accountSections + [

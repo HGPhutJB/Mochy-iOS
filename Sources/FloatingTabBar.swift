@@ -42,7 +42,6 @@ final class FloatingTabBar: UIView {
     private var labelViews: [UILabel] = []
     /// Báo khi giao diện đổi sáng/tối để nút tròn bên cạnh (Tìm kiếm) đổi theo.
     var onLookChanged: ((Bool) -> Void)?
-    private let badge = UIView()
     private var lightBackdrop: Bool?
     private var dragging = false
     private var dragCenterX: CGFloat = 0
@@ -127,11 +126,6 @@ final class FloatingTabBar: UIView {
             glass.contentView.addSubview(button)
             buttons.append(button)
         }
-        badge.backgroundColor = Theme.accent
-        badge.layer.cornerRadius = 4.5
-        badge.isHidden = true
-        glass.contentView.addSubview(badge)
-
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         pan.cancelsTouchesInView = true
         addGestureRecognizer(pan)
@@ -272,7 +266,6 @@ final class FloatingTabBar: UIView {
 
     @objc private func accentChanged() {
         UIView.animate(withDuration: Theme.accentFade) {
-            self.badge.backgroundColor = Theme.accent
             self.tint.backgroundColor = self.glassTint(light: self.lightBackdrop ?? !Theme.isDark)
             self.liquid?.tintColor2 = self.glassTint(light: self.lightBackdrop ?? !Theme.isDark)
             self.updateTints()
@@ -317,21 +310,26 @@ final class FloatingTabBar: UIView {
         return CGRect(x: width * CGFloat(index), y: 0, width: width, height: bounds.height)
     }
 
+    /// Tỉ lệ rộng/cao của thấu kính: viên thuốc DẸT kiểu iOS 26 (≈ 1,5:1). Lúc nằm yên (đã chọn) và lúc giữ/kéo là CÙNG một hình.
+    static let lensAspect: CGFloat = 1.5
+    /// Giữ/kéo chỉ phóng to đồng dạng thêm chừng này lần (không đổi hình): 84×56 → 105×70 trên thanh 64pt, thò ra khỏi thanh ~3pt mỗi phía.
+    static let lensHeldScale: CGFloat = 1.25
+
     private func lensSize() -> CGSize {
         if collapsed { return CGSize(width: bounds.height - 10, height: bounds.height - 10) }
-        let item = itemFrame(0)
-        // Viên chọn lớn, đồng tâm với thanh: lề 4pt đều bốn phía như thanh tab iOS thật (biểu tượng + chữ nằm gọn bên trong).
-        return CGSize(width: item.width - 8, height: bounds.height - 8)
+        // Cao = thanh trừ lề 4pt mỗi phía (đồng tâm với thanh như iOS thật), rộng = 1,5 lần cao nhưng không rộng hơn ô tab (còn chừa lề hai bên).
+        let h = max(bounds.height - 8, 1)
+        let w = min(h * FloatingTabBar.lensAspect, itemFrame(0).width - 4)
+        return CGSize(width: max(w, h), height: h)
     }
 
-    /// Kích thước (pt màn hình) của thấu kính khi phồng hết cỡ lúc giữ/kéo. Đo từ thấu kính iOS 26: viên thuốc DẸT (rộng ≈ 1,5 lần cao),
-    /// cao hơn thanh một chút (thò ra mỗi phía ~3pt) để lộ phần nền ngoài thanh ở mép; hai đầu bán nguyệt.
+    /// Kích thước (pt màn hình) của thấu kính khi phóng hết cỡ lúc giữ/kéo = viên nằm yên × `lensHeldScale` (cùng tỉ lệ, chỉ to ra).
     private func lensPressedSize() -> CGSize {
-        let h = bounds.height + 6
-        return CGSize(width: max(h * 1.5, itemFrame(0).width + 24), height: h)
+        let s = lensSize()
+        return CGSize(width: s.width * FloatingTabBar.lensHeldScale, height: s.height * FloatingTabBar.lensHeldScale)
     }
 
-    /// 0 = viên chọn nằm yên, 1 = phồng hết cỡ (ps = 1,55 lúc chạm; 1,6 lúc kéo thì hơi quá cỡ một chút cho có độ nảy).
+    /// 0 = viên chọn nằm yên, 1 = phóng hết cỡ (ps = 1,55 lúc chạm; 1,6 lúc kéo thì hơi quá cỡ một chút cho có độ nảy).
     private var lensGrow: CGFloat { return (ps - 1) / 0.55 }
 
     private func layoutItems() {
@@ -360,10 +358,6 @@ final class FloatingTabBar: UIView {
             }
             lens.alpha = (collapsed || selectedIndex < 0) ? 0 : 1
             layoutLensLayers()
-        }
-        if let last = buttons.last {
-            badge.frame = CGRect(x: last.frame.midX + 6, y: last.frame.minY + 12, width: 9, height: 9)
-            badge.alpha = collapsed ? 0 : 1
         }
     }
 
@@ -453,15 +447,9 @@ final class FloatingTabBar: UIView {
         if wantLight != lightBackdrop { applyLook(light: wantLight, animated: true) }
     }
 
-    func setBadge(visible: Bool) {
-        if badge.isHidden == !visible { return }
-        if visible {
-            badge.isHidden = false
-            badge.pop()
-        } else {
-            badge.isHidden = true
-        }
-    }
+    /// Thanh tab nổi không còn mục Cài đặt nên không có chấm báo cập nhật ở đây: chấm đó nằm trên nút Cài đặt ở Trang chủ
+    /// (`HomeSettingsButton`). Giữ hàm để vẫn khớp `TabBarControl` (thanh Material dùng).
+    func setBadge(visible: Bool) {}
 
     // MARK: - Thu gọn khi cuộn
 
@@ -574,7 +562,7 @@ final class FloatingTabBar: UIView {
         // Đầu thanh chặn lại: lố quá thì biến thành bóp méo chứ không đẩy thấu kính ra khỏi thanh.
         var minX = itemFrame(0).midX - 10, maxX = itemFrame(buttons.count - 1).midX + 10
         if liquidActive {
-            // Viên thuốc dẹt đang phồng rất rộng: không cho thò quá đầu thanh hơn ~6pt (dồn vào trong), thả ra thì tự về giữa ô.
+            // Viên thuốc dẹt đang phóng to: không cho thò quá đầu thanh hơn ~6pt (dồn vào trong), thả ra thì tự về giữa ô.
             let rest = lensSize(), full = lensPressedSize()
             let halfW = (rest.width + (full.width - rest.width) * min(max(lensGrow, 0), 1.2)) / 2
             minX = max(minX, halfW - 6)
@@ -595,15 +583,11 @@ final class FloatingTabBar: UIView {
             lens.center = CGPoint(x: px, y: bounds.midY)
             return
         }
-        let speed = abs(pv)
-        let sx = 1 + min(0.20, speed / 3200)      // nhanh thì dãn ngang (viên đã rộng sẵn nên dãn nhẹ hơn trước)
-        let sy = 1 - min(0.10, speed / 6000)      // và dẹt xuống một chút (giữ thể tích)
-        // Phồng từ viên chọn nằm yên tới viên thuốc dẹt hết cỡ (xem lensPressedSize): ngang ~2,2 lần, dọc ~1,25 lần.
-        let rest = lensSize(), full = lensPressedSize()
+        // Giữ/kéo: CHỈ phóng to đồng dạng (cùng một hệ số cho ngang và dọc, không dãn theo tốc độ, không đổi hình).
+        // Hệ số 1 → lensHeldScale theo lò xo `ps` nên vẫn có độ nảy khi chạm/thả, nhưng hình viên thuốc luôn giữ tỉ lệ 1,5:1.
         let g = min(max(lensGrow, -0.15), 1.3)
-        let baseX = 1 + (full.width / max(rest.width, 1) - 1) * g
-        let baseY = 1 + (full.height / max(rest.height, 1) - 1) * g
-        lens.transform = CGAffineTransform(scaleX: baseX * sx, y: baseY * sy)
+        let k = 1 + (FloatingTabBar.lensHeldScale - 1) * g
+        lens.transform = CGAffineTransform(scaleX: k, y: k)
         lens.center = CGPoint(x: px, y: bounds.midY)
     }
 

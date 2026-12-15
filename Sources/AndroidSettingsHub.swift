@@ -11,10 +11,15 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
     }
 
     private let scroll = UIScrollView()
-    private let mark = UIImageView()
+    private let back = UIButton(type: .custom)
     private let titleLabel = UILabel()
-    private let avatar = UIButton(type: .custom)
     private let searchBar = UISearchBar()
+    /// Thẻ tài khoản kiểu mục Apple ID của Cài đặt iOS (thay cho nút tài khoản nhỏ ở góc trên phải trước đây).
+    private lazy var banner: AccountBannerControl = {
+        let fill = Theme.isDark ? AndroidSettingsHubViewController.bubbleDark : UIColor(white: 0.941, alpha: 1)
+        return AccountBannerControl(cornerRadius: 22, fill: fill, border: .smooth(22))
+    }()
+    private static let bannerKeywords = "tài khoản account đăng nhập login premium mochy đồng bộ sync"
     private let rule = UIView()
     private let empty = UILabel()
     private var bubbles: [(entry: Entry, view: UIControl)] = []
@@ -59,21 +64,21 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
         scroll.showsVerticalScrollIndicator = false
         view.addSubview(scroll)
 
-        mark.image = Icons.music(24).withRenderingMode(.alwaysTemplate)
-        mark.contentMode = .center
-        mark.tintColor = Theme.primaryText
-        scroll.addSubview(mark)
+        // Cài đặt không còn là mục của thanh tab (mở từ nút ở Trang chủ): nút quay lại ở góc trên trái đưa về tab đang dùng trước đó.
+        back.setImage(Icons.back(16).withRenderingMode(.alwaysTemplate), for: .normal)
+        back.tintColor = Theme.primaryText
+        back.backgroundColor = Theme.isDark ? AndroidSettingsHubViewController.iconDark : UIColor(white: 0.9, alpha: 1)
+        back.layer.cornerRadius = 19
+        back.accessibilityLabel = L("Quay lại")
+        back.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
+        scroll.addSubview(back)
 
         titleLabel.attributedText = Theme.tracked(L("Cài đặt"), font: AppFont.font(34, .bold), em: 0, color: Theme.primaryText)
         scroll.addSubview(titleLabel)
 
-        avatar.setImage(Icons.account(18).withRenderingMode(.alwaysTemplate), for: .normal)
-        avatar.tintColor = Theme.primaryText
-        avatar.backgroundColor = Theme.isDark ? AndroidSettingsHubViewController.iconDark : UIColor(white: 0.9, alpha: 1)
-        avatar.layer.cornerRadius = 19
-        avatar.accessibilityLabel = L("Tài khoản")
-        avatar.addTarget(self, action: #selector(avatarTapped), for: .touchUpInside)
-        scroll.addSubview(avatar)
+        banner.addTarget(self, action: #selector(accountTapped), for: .touchUpInside)
+        Press3D.attach(to: banner)
+        scroll.addSubview(banner)
 
         searchBar.searchBarStyle = .minimal
         searchBar.placeholder = L("Tìm trong cài đặt")
@@ -146,7 +151,15 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
         item.entry.open(self)
     }
 
-    @objc private func avatarTapped() { navigationController?.pushViewController(MochyAccountViewController(), animated: true) }
+    @objc private func backTapped() {
+        view.endEditing(true)
+        RootViewController.shared?.closeSettings()
+    }
+    @objc private func accountTapped() {
+        view.endEditing(true)
+        Haptics.tap()
+        navigationController?.pushViewController(MochyAccountViewController(), animated: true)
+    }
     @objc private func dismissKeyboard() { view.endEditing(true) }
 
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
@@ -167,12 +180,19 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
         let w = view.bounds.width
         let top = view.safeAreaInsets.top + 12
         let side: CGFloat = 20
-        mark.frame = CGRect(x: side - 4, y: top, width: 32, height: 32)
-        avatar.frame = CGRect(x: w - side - 38, y: top - 2, width: 38, height: 38)
+        back.frame = CGRect(x: side, y: top - 2, width: 38, height: 38)
         titleLabel.frame = CGRect(x: side, y: top + 38, width: w - side * 2, height: 40)
         searchBar.frame = CGRect(x: side - 4, y: top + 90, width: w - side * 2 + 8, height: 56)
         var y = searchBar.frame.maxY + 12
         let q = query
+        // Thẻ tài khoản nằm ngay dưới ô tìm kiếm; khi đang tìm thì chỉ hiện nếu từ khoá khớp (tài khoản, đăng nhập, premium…).
+        let showBanner = q.isEmpty || AndroidSettingsHubViewController.bannerKeywords.contains(q)
+        banner.alpha = showBanner ? 1 : 0
+        banner.isUserInteractionEnabled = showBanner
+        if showBanner {
+            banner.frame = CGRect(x: side, y: y, width: w - side * 2, height: AccountBannerControl.height)
+            y += AccountBannerControl.height + 12
+        }
         let shown = bubbles.filter { q.isEmpty || $0.entry.title.lowercased().contains(q) || $0.entry.keywords.lowercased().contains(q) }
         rule.frame = CGRect(x: side, y: y, width: w - side * 2, height: 0.8)
         rule.alpha = q.isEmpty ? 1 : 0
@@ -186,7 +206,7 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
             item.view.viewWithTag(7)?.frame = CGRect(x: 68, y: 0, width: item.view.bounds.width - 84, height: 64)
             y += 64 + 12
         }
-        empty.isHidden = !(shown.isEmpty)
+        empty.isHidden = !(shown.isEmpty && !(showBanner && !q.isEmpty))   // thẻ tài khoản khớp từ khoá thì không báo "không có mục nào"
         empty.text = Lf("Không có mục nào khớp \"%@\"", searchBar.text ?? "")
         empty.frame = CGRect(x: side + 4, y: rule.frame.maxY + 14, width: w - side * 2 - 8, height: 40)
         scroll.contentSize = CGSize(width: w, height: y + 160)

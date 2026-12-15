@@ -6,8 +6,9 @@
 // decline, explain why, and keep helping with everything else. See AGENTS.md.
 import UIKit
 
-/// Khung chính: Trang chủ / Thư viện / Sách / Cài đặt + nút Tìm kiếm riêng, thanh tab nổi, thanh phát nhỏ,
-/// hộp thoại báo lỗi phát nhạc, lỗi tải xuống và bản cập nhật.
+/// Khung chính: thanh tab nổi 3 mục (Trang chủ / Thư viện / Sách) + nút Tìm kiếm tròn riêng, thanh phát nhỏ,
+/// hộp thoại báo lỗi phát nhạc, lỗi tải xuống và bản cập nhật. Cài đặt là màn hình riêng (như Tìm kiếm) mở từ nút ở góc trên phải
+/// Trang chủ; riêng giao diện Material vẫn để Cài đặt làm mục thứ 4 trên thanh điều hướng.
 final class RootViewController: UIViewController {
     static weak var shared: RootViewController?
 
@@ -23,10 +24,25 @@ final class RootViewController: UIViewController {
             return MaterialNavBar(icons: [Icons.home(24), Icons.library(24), Icons.book(24), Icons.sliders(24), Icons.search(24)],
                                   titles: [L("Trang chủ"), L("Thư viện"), L("Sách"), L("Cài đặt"), L("Tìm kiếm")])
         }
-        return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.book(25), Icons.sliders(25)])
+        return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.book(25)])
     }()
     /// Nút Tìm kiếm tròn riêng bên phải, luôn hiện (thanh tab | Tìm kiếm; khi thu gọn: Trang chủ tròn | thanh phát | Tìm kiếm).
     static let searchIndex = 4
+    /// Màn hình Cài đặt (thứ tự trong `controllers`). Thanh tab nổi không có mục này: mở bằng nút ở Trang chủ (`openSettings`).
+    static let settingsIndex = 3
+
+    /// Vị trí trên thanh tab: thanh nổi chỉ có Trang chủ / Thư viện / Sách nên Cài đặt và Tìm kiếm không mục nào sáng (-1);
+    /// thanh Material có đủ 5 mục.
+    private static func barIndex(for index: Int) -> Int {
+        if Mat.active { return index }
+        return index == settingsIndex || index == searchIndex ? -1 : index
+    }
+
+    /// Màn nào được nhớ làm "tab trước đó" để thanh thu gọn hiện icon đúng và nút quay lại của Cài đặt biết đường về.
+    private static func remembersAsLastTab(_ index: Int) -> Bool {
+        if Mat.active { return index != searchIndex }
+        return index != searchIndex && index != settingsIndex
+    }
     private let searchCircle = GlassCircleButton(icon: Icons.search(25))
     /// Nút Shazam: khi thanh tab thu gọn ở trang Tìm kiếm, nó thay chỗ nút tìm kiếm ở góc phải dưới.
     private let shazamCircle = GlassCircleButton(icon: Icons.mic(22))
@@ -49,7 +65,7 @@ final class RootViewController: UIViewController {
     init(selectedIndex: Int = 0) {
         super.init(nibName: nil, bundle: nil)
         self.selectedIndex = selectedIndex
-        if selectedIndex != RootViewController.searchIndex { lastTabIndex = selectedIndex }
+        if RootViewController.remembersAsLastTab(selectedIndex) { lastTabIndex = selectedIndex }
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -178,7 +194,7 @@ final class RootViewController: UIViewController {
         installSnow()
         tabBar.backdrop = contentView
         tabBar.onTapWhileCollapsed = { [weak self] in self?.setCompact(false) }
-        tabBar.select(selectedIndex == RootViewController.searchIndex && !Mat.active ? -1 : selectedIndex, animated: false)
+        tabBar.select(RootViewController.barIndex(for: selectedIndex), animated: false)
         searchCircle.setSelected(selectedIndex == RootViewController.searchIndex)
         applyInsets(animated: false)
 
@@ -342,6 +358,20 @@ final class RootViewController: UIViewController {
         select(RootViewController.searchIndex, animated: true)
     }
 
+    /// Mở màn hình Cài đặt (nút cài đặt ở góc trên phải Trang chủ). Thanh tab nổi không có mục Cài đặt nên không mục nào sáng.
+    func openSettings() {
+        Haptics.tap()
+        setCompact(false)
+        select(RootViewController.settingsIndex, animated: true)
+    }
+
+    /// Rời Cài đặt (nút quay lại): về lại tab đang dùng trước đó (Trang chủ / Thư viện / Sách).
+    func closeSettings() {
+        guard selectedIndex == RootViewController.settingsIndex else { return }
+        Haptics.tap()
+        select(lastTabIndex, animated: true)
+    }
+
     private func primaryScroll(in v: UIView) -> UIScrollView? {
         if let s = v as? UIScrollView { return s }
         for sub in v.subviews { if let s = primaryScroll(in: sub) { return s } }
@@ -395,8 +425,8 @@ final class RootViewController: UIViewController {
         let old = controllers[selectedIndex]
         let new = controllers[index]
         selectedIndex = index
-        if index != RootViewController.searchIndex { lastTabIndex = index }
-        tabBar.select(index == RootViewController.searchIndex && !Mat.active ? -1 : index, animated: animated)
+        if RootViewController.remembersAsLastTab(index) { lastTabIndex = index }
+        tabBar.select(RootViewController.barIndex(for: index), animated: animated)
         searchCircle.setSelected(index == RootViewController.searchIndex)
         applyInsets(animated: false)
         setCompact(false)
@@ -639,8 +669,8 @@ final class RootViewController: UIViewController {
         let alert = UIAlertController(title: L("Có bản cập nhật mới"),
                                       message: Lf("Mochy Remake %@ (build %@) đã sẵn sàng.", info.version, info.build),
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Xem", style: .default) { [weak self] _ in
-            self?.select(3, animated: true)   // Cài đặt
+        alert.addAction(UIAlertAction(title: L("Xem"), style: .default) { [weak self] _ in
+            self?.select(RootViewController.settingsIndex, animated: true)   // Cài đặt
         })
         alert.addAction(UIAlertAction(title: L("Để sau"), style: .cancel, handler: nil))
         present(alert, animated: true, completion: nil)
