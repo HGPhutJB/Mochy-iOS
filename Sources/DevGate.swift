@@ -13,7 +13,7 @@ import CommonCrypto
 /// Cổng mật khẩu cho kênh Nhà phát triển (bản thử nghiệm).
 ///
 /// Các lớp bảo vệ (tất cả đều có tác dụng thật, không có lớp "cho đủ số"):
-///  1. Hỏi mật khẩu MỖI lần kiểm tra bản dev, không lưu ở đâu cả.
+///  1. Hỏi mật khẩu một lần duy nhất; sau khi giải mã được gói thì lưu trong Keychain để các lần sau không phải nhập lại (sai/đổi mật khẩu thì xóa và hỏi lại).
 ///  2. Kiểm tra mật khẩu cục bộ bằng PBKDF2-SHA256 (200.000 vòng) với salt riêng, so sánh thời gian hằng số, trước khi gọi mạng.
 ///  3. Khóa tạm thời tăng dần khi nhập sai (3 lần: 30 giây, 6 lần: 5 phút, 10 lần: 1 giờ).
 ///  4. Gói cập nhật dev được mã hóa AES-256-CBC, khóa suy ra từ chính mật khẩu: không có mật khẩu thì không đọc được liên kết tải.
@@ -52,6 +52,16 @@ enum DevGate {
         d.removeObject(forKey: failKey)
         d.removeObject(forKey: lockKey)
     }
+
+    // MARK: - Mật khẩu đã lưu (Keychain)
+
+    private static let savedKey = "devgate.password"
+    static var savedPassword: String? {
+        guard let p = Keychain.get(savedKey), !p.isEmpty else { return nil }
+        return p
+    }
+    static func save(_ password: String) { Keychain.set(password, for: savedKey) }
+    static func forgetSaved() { Keychain.set(nil, for: savedKey) }
 
     // MARK: - Mật mã
 

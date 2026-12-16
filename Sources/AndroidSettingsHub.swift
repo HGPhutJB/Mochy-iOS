@@ -40,6 +40,8 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
         return [
             Entry(title: L("Phòng âm thanh"), icon: Icons.sliders(20), keywords: "audio lab equalizer eq reverb âm thanh",
                   open: { $0.navigationController?.pushViewController(AudioLabViewController(), animated: true) }),
+            Entry(title: "Mochy Premium", icon: Icons.sparkle(20), keywords: "premium key nitro huy hiệu badge banner biểu ngữ hồ sơ profile",
+                  open: section("Mochy Premium", ["Mochy Premium"])),
             Entry(title: L("Phát nhạc"), icon: Icons.play(20), keywords: "playback quality crossfade chất lượng",
                   open: section(L("Phát nhạc"), [L("Âm thanh")])),
             Entry(title: L("Giao diện"), icon: Icons.reverb(20), keywords: "customisation theme skin font accent màu kiểu",

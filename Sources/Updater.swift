@@ -189,16 +189,24 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
             finish(.failed(Lf("Nhập sai nhiều lần, đã khóa tạm thời. Thử lại sau %@ giây", Int(wait.rounded(.up)))), completion)
             return
         }
-        DevGate.prompt { [weak self] password in
-            guard let self = self else { return }
-            guard let password = password else {
-                self.finish(.failed(L("Cần mật khẩu để kiểm tra bản Nhà phát triển")), completion)
-                return
+        // Nhập mật khẩu đúng một lần: lưu vào Keychain, các lần sau dùng lại; chỉ hỏi lại khi mật khẩu đã lưu không còn đúng.
+        func attempt(_ password: String, saved: Bool) {
+            func retryWithPrompt() {
+                DevGate.forgetSaved()
+                DevGate.prompt { [weak self] typed in
+                    guard let self = self else { return }
+                    guard let typed = typed else {
+                        self.finish(.failed(L("Cần mật khẩu để kiểm tra bản Nhà phát triển")), completion)
+                        return
+                    }
+                    attempt(typed, saved: false)
+                }
             }
             DispatchQueue.global(qos: .userInitiated).async {
                 let ok = DevGate.verifyLocally(password)
                 DispatchQueue.main.async {
                     guard ok else {
+                        if saved { retryWithPrompt(); return }
                         DevGate.registerFailure()
                         self.finish(.failed(L("Sai mật khẩu")), completion)
                         return
@@ -216,6 +224,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
                                 let opened = DevGate.open(container: container, password: password)
                                 DispatchQueue.main.async {
                                     guard let opened = opened else {
+                                        if saved { retryWithPrompt(); return }
                                         self.finish(.failed(L("Không giải mã được gói cập nhật (sai mật khẩu hoặc gói bị sửa)")), completion)
                                         return
                                     }
@@ -226,6 +235,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
                                         return
                                     }
                                     DevGate.registerSuccess()
+                                    if !saved { DevGate.save(password) }
                                     self.finish(self.evaluate(opened.manifest, signed: hasSig), completion)
                                 }
                             }
@@ -233,6 +243,19 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
                     }
                 }
             }
+        }
+
+        if let saved = DevGate.savedPassword {
+            attempt(saved, saved: true)
+            return
+        }
+        DevGate.prompt { [weak self] password in
+            guard let self = self else { return }
+            guard let password = password else {
+                self.finish(.failed(L("Cần mật khẩu để kiểm tra bản Nhà phát triển")), completion)
+                return
+            }
+            attempt(password, saved: false)
         }
     }
 

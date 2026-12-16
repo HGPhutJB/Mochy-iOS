@@ -246,6 +246,8 @@ enum EnglishStrings {
  "Không tải được gợi ý. Kéo xuống để thử lại.": "Couldn't load suggestions. Pull down to retry.",
  "Trang chủ": "Home",
  "Gốc": "Classic",
+ "Giao diện iOS kính mờ của Mochy Remake.": "Mochy Remake's frosted-glass iOS look.",
+ "Giao diện chuẩn của Mochy: nền đen/trắng thuần, thẻ xám phẳng.": "Mochy's standard look: pure black/white background, flat grey cards.",
  "Màu nhấn theo bài hát": "Accent follows the song",
  "Kiểu giao diện": "Interface style",
  "Đang tìm nhạc mới cho bạn…": "Finding new music for you…",

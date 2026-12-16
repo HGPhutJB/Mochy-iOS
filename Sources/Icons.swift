@@ -237,6 +237,21 @@ enum Icons {
         }
     }
 
+    /// Ngôi sao bốn cánh (✦) của huy hiệu Premium.
+    static func sparkle(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            let c = s / 2
+            let p = UIBezierPath()
+            p.move(to: CGPoint(x: c, y: s * 0.10))
+            p.addQuadCurve(to: CGPoint(x: s * 0.90, y: c), controlPoint: CGPoint(x: c + s * 0.04, y: c - s * 0.04))
+            p.addQuadCurve(to: CGPoint(x: c, y: s * 0.90), controlPoint: CGPoint(x: c + s * 0.04, y: c + s * 0.04))
+            p.addQuadCurve(to: CGPoint(x: s * 0.10, y: c), controlPoint: CGPoint(x: c - s * 0.04, y: c + s * 0.04))
+            p.addQuadCurve(to: CGPoint(x: c, y: s * 0.10), controlPoint: CGPoint(x: c - s * 0.04, y: c - s * 0.04))
+            p.close()
+            p.fill()
+        }
+    }
+
     static func check(_ size: CGFloat) -> UIImage {
         return make(size) { s in
             let p = UIBezierPath()

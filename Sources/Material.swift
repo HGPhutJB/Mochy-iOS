@@ -18,9 +18,9 @@ enum Skin: Int {
 
     var title: String {
         switch self {
-        case .original: return L("Gốc")
+        case .original: return "Mochy Remake"
         case .material: return "Material 3"
-        case .android: return "Mochy Android"
+        case .android: return L("Gốc")
         }
     }
 
@@ -28,7 +28,7 @@ enum Skin: Int {
         switch self {
         case .original: return L("Giao diện iOS kính mờ của Mochy Remake.")
         case .material: return L("Material 3 Expressive: thẻ bo tròn, chuyển động lò xo.")
-        case .android: return L("Sao chép Mochy Music Android: nền đen/trắng thuần, thẻ xám phẳng.")
+        case .android: return L("Giao diện chuẩn của Mochy: nền đen/trắng thuần, thẻ xám phẳng.")
         }
     }
 }
@@ -53,8 +53,21 @@ enum UIStyle {
     static let changed = Notification.Name("MochyUIStyleChanged")
 
     /// Kiểu chung của cả app (đọc được cả khoá cũ "ui.material" từ các bản trước).
+    /// Một lần duy nhất: kiểu "Gốc" cũ (iOS kính mờ) đã đổi tên thành Mochy Remake, còn "Gốc" nay là giao diện Mochy Android.
+    /// Máy đang ở kiểu cũ được chuyển sang kiểu Gốc mới; vẫn chọn lại Mochy Remake được trong Kiểu giao diện.
+    private static func migrateSkinNaming() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: "ui.skin.renamed1") else { return }
+        d.set(true, forKey: "ui.skin.renamed1")
+        if let raw = d.object(forKey: "ui.skin") as? Int, raw == Skin.original.rawValue {
+            d.set(Skin.android.rawValue, forKey: "ui.skin")
+            d.set(false, forKey: "ui.material")
+        }
+    }
+
     static var skin: Skin {
         get {
+            migrateSkinNaming()
             if let raw = UserDefaults.standard.object(forKey: "ui.skin") as? Int, let s = Skin(rawValue: raw) { return s }
             return UserDefaults.standard.bool(forKey: "ui.material") ? .material : .android
         }

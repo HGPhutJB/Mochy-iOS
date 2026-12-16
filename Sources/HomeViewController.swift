@@ -250,6 +250,10 @@ final class HeroView: UIView {
     private let aView = AndroidHeroPill(kind: .view, title: L("Xem"))
     private var kickerText = ""
     private var heroBorder: GlassBorderView?
+    /// Hai dải mờ của poster (kiểu Android): trên cao 46% mờ 22, dưới cao 50% mờ 30 — mờ nhất sát mép, nhạt dần vào giữa.
+    private let blurTop = UIImageView()
+    private let blurBottom = UIImageView()
+    private var blurSource: UIImage?
     private(set) var nowPlaying = false
     var onPlay: (() -> Void)?
     var onView: (() -> Void)?
@@ -263,6 +267,12 @@ final class HeroView: UIView {
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
         addSubview(art)
+        for v in [blurTop, blurBottom] {
+            v.contentMode = .scaleAspectFill
+            v.clipsToBounds = true
+            v.isHidden = true
+            art.addSubview(v)
+        }
         shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.0).cgColor, UIColor(white: 0, alpha: 0.78).cgColor]
         shade.gradientLayer.locations = [0.35, 1.0]
         addSubview(shade)
@@ -321,6 +331,7 @@ final class HeroView: UIView {
         if UIStyle.android { layoutAndroid(); return }
         layer.cornerRadius = 26
         art.layer.mask = nil; shade.layer.mask = nil
+        blurTop.isHidden = true; blurBottom.isHidden = true
         shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.0).cgColor, UIColor(white: 0, alpha: 0.78).cgColor]
         shade.gradientLayer.locations = [0.35, 1.0]
         if titleLabel.attributedText != nil {   // vừa đổi từ Android về Gốc: trả lại chữ thường
@@ -356,12 +367,26 @@ final class HeroView: UIView {
             m.locations = [0, 0.045, 0.14, 0.7, 0.88, 1]
             target.mask = m
         }
+        // Hai dải mờ của poster (HeroBlurBand): dải trên cao 46%, đậm nhất ở đỉnh; dải dưới cao 50%, đậm nhất ở đáy (sau chữ và nút).
+        func band(_ v: UIImageView, alphas: [CGFloat], at locations: [Double]) {
+            v.isHidden = false
+            v.frame = art.bounds
+            let m = (v.layer.mask as? CAGradientLayer) ?? CAGradientLayer()
+            m.frame = v.bounds
+            m.startPoint = CGPoint(x: 0.5, y: 0); m.endPoint = CGPoint(x: 0.5, y: 1)
+            m.colors = alphas.map { UIColor(white: 0, alpha: $0).cgColor }
+            m.locations = locations.map { NSNumber(value: $0) }
+            v.layer.mask = m
+        }
+        band(blurTop, alphas: [1, 0.85, 0, 0], at: [0, 0.35 * 0.46, 0.46, 1])
+        band(blurBottom, alphas: [0, 0, 0.85, 1], at: [0, 0.5, 0.5 + 0.55 * 0.5, 1])
+        ensureBlur()
         // Lớp phủ đo từ HeroScrims (Android): tối 36% khắp ảnh, đậm dần ở đỉnh (0,86) và đáy (tới đen 0,989).
         let stops: [(CGFloat, CGFloat)] = [(0, 0.86), (0.2199, 0.59), (0.463, 0), (0.533, 0), (0.7414, 0.59), (0.989, 1), (1, 1)]
         shade.gradientLayer.colors = stops.map { UIColor(white: 0, alpha: 1 - 0.64 * (1 - $0.1)).cgColor }
         shade.gradientLayer.locations = stops.map { NSNumber(value: Double($0.0)) }
         aPlay.isHidden = false
-        aView.isHidden = nowPlaying
+        aView.isHidden = true   // app gốc chỉ có một nút trên thẻ bài hát; nút "Xem →" chỉ có ở thẻ album/nghệ sĩ/playlist
         for v in [playButton, viewButton] { v.isHidden = true }
         let inset: CGFloat = 36
         let w = bounds.width - inset * 2
@@ -381,6 +406,20 @@ final class HeroView: UIView {
         kickerLabel.frame = CGRect(x: inset, y: titleLabel.frame.minY - 4 - 19, width: w, height: 19)
     }
 
+    /// Làm bản mờ cho hai dải khi ảnh poster đổi (chỉ kiểu Android).
+    private func ensureBlur() {
+        guard UIStyle.android, let image = art.image, blurSource !== image else { return }
+        blurSource = image
+        HeroBlur.make(image, radius: 7) { [weak self] blurred in
+            guard let self = self, self.blurSource === image else { return }
+            self.blurTop.image = blurred
+        }
+        HeroBlur.make(image, radius: 10) { [weak self] blurred in
+            guard let self = self, self.blurSource === image else { return }
+            self.blurBottom.image = blurred
+        }
+    }
+
     func configure(song: Song, kicker: String, nowPlaying: Bool = false, playing: Bool = false) {
         self.nowPlaying = nowPlaying && UIStyle.android
         if self.nowPlaying {
@@ -398,12 +437,14 @@ final class HeroView: UIView {
         if representedURL == url && art.image != nil { return }
         representedURL = url
         art.image = nil
+        blurSource = nil; blurTop.image = nil; blurBottom.image = nil
         if let url = url {
             ImageLoader.shared.load(url) { [weak self] image in
                 guard let self = self, self.representedURL == url else { return }
                 UIView.transition(with: self.art, duration: 0.4, options: .transitionCrossDissolve, animations: {
                     self.art.image = image
                 }, completion: nil)
+                self.ensureBlur()
             }
         }
     }
