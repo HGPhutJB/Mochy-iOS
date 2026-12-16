@@ -166,6 +166,12 @@ final class DiscordRow: UIControl {
 
     @objc private func fire() { onTap?() }
 
+    /// Đổi chữ phụ bên phải (ví dụ "Đang đồng bộ…").
+    func setValue(_ text: String?) {
+        valueLabel.text = text
+        setNeedsLayout()
+    }
+
     override var isHighlighted: Bool {
         didSet { backgroundColor = isHighlighted ? Theme.primaryText.withAlphaComponent(0.08) : .clear }
     }

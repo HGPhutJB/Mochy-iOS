@@ -22,6 +22,8 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate {
     private var busy = false
 
     private var premiumObserver: NSObjectProtocol?
+    /// Hàng "Đồng bộ ngay": đổi chữ phụ thành "Đang đồng bộ…" trong lúc chạy, vì vòng xoay chung nằm ở cuối trang (có thể ngoài màn hình).
+    private weak var syncRow: DiscordRow?
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -185,13 +187,15 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate {
             r.onTap = { Haptics.tap(); action() }
             return r
         }
+        let syncItem = row(DiscordIcon.sync(20), L("Đồng bộ ngay"), value: syncValue) { [weak self] in self?.syncTapped() }
+        syncRow = syncItem
         let account = DiscordUI.section(title: L("Cài đặt tài khoản"), rows: [
             row(Icons.sparkle(20), "Mochy Premium", value: PremiumGate.isActive ? L("Đang bật") : L("Nhập key"), tint: gold) { [weak self] in self?.openPremium() },
             row(DiscordIcon.lock(20), L("Quyền riêng tư")) { [weak self] in
                 self?.navigationController?.pushViewController(PrivacySettingsViewController(), animated: true)
             },
             row(DiscordIcon.key(20), L("Đổi mật khẩu")) { [weak self] in self?.changePasswordTapped() },
-            row(DiscordIcon.sync(20), L("Đồng bộ ngay"), value: syncValue) { [weak self] in self?.syncTapped() }
+            syncItem
         ])
         stack.addArrangedSubview(account)
         if let e = cloud.lastError {
@@ -278,6 +282,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate {
 
     @objc private func syncTapped() {
         guard !busy else { return }
+        syncRow?.setValue(L("Đang đồng bộ…"))
         setBusy(true)
         MochyCloud.shared.syncNow { [weak self] _ in
             self?.setBusy(false)
@@ -285,9 +290,18 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate {
         }
     }
 
+    /// Hỏi lại trước khi đăng xuất (một chạm vào hàng đỏ rất dễ bấm nhầm).
     @objc private func logoutTapped() {
-        MochyCloud.shared.logout()
-        rebuild()
+        let cloud = MochyCloud.shared
+        let alert = UIAlertController(title: L("Đăng xuất khỏi tài khoản Mochy?"),
+                                      message: Lf("Bạn đang đăng nhập là @%@. Dữ liệu đã đồng bộ vẫn nằm trên máy chủ, đăng nhập lại là có lại; máy này sẽ trở về bộ yêu thích/playlist của khách.", cloud.username ?? ""),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L("Đăng xuất"), style: .destructive) { [weak self] _ in
+            MochyCloud.shared.logout()
+            self?.rebuild()
+        })
+        present(alert, animated: true)
     }
 
     @objc private func changePasswordTapped() {

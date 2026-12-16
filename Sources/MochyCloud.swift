@@ -18,6 +18,37 @@ enum CloudConfig {
     static let baseURL = "https://mochy-cloud.pucpucput.workers.dev"
 }
 
+/// Lỗi mạng của tài khoản Mochy: đổi câu tiếng Anh của hệ thống ("The Internet connection appears to be offline.") thành câu tiếng Việt có gợi ý xử lý.
+enum CloudNetwork {
+    static func message(for error: Error) -> String {
+        guard let code = (error as? URLError)?.code else { return error.localizedDescription }
+        switch code {
+        case .notConnectedToInternet:
+            return L("Máy đang không có mạng. Hãy bật Wi-Fi hoặc dữ liệu di động (và cho phép Mochy dùng mạng trong Cài đặt) rồi thử lại.")
+        case .dataNotAllowed, .internationalRoamingOff:
+            return L("Dữ liệu di động đang bị tắt cho Mochy. Bật trong Cài đặt hoặc dùng Wi-Fi.")
+        case .timedOut:
+            return L("Máy chủ Mochy phản hồi quá chậm. Kiểm tra mạng rồi thử lại.")
+        case .cannotFindHost, .dnsLookupFailed:
+            return L("Không tìm thấy máy chủ Mochy (lỗi DNS). Thử đổi sang mạng khác hoặc đổi DNS (ví dụ 1.1.1.1).")
+        case .cannotConnectToHost:
+            return L("Không kết nối được tới máy chủ Mochy. Mạng hiện tại có thể đang chặn tên miền workers.dev, thử đổi mạng hoặc dùng VPN.")
+        case .networkConnectionLost:
+            return L("Mất kết nối giữa chừng. Hãy thử lại.")
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot:
+            return L("Không thiết lập được kết nối bảo mật. Kiểm tra ngày giờ của máy (phải đúng) rồi thử lại.")
+        default:
+            return error.localizedDescription
+        }
+    }
+
+    /// Lỗi xảy ra trước khi yêu cầu rời khỏi máy, nên gửi lại không sợ trùng.
+    static func isRetryable(_ error: Error) -> Bool {
+        guard let code = (error as? URLError)?.code else { return false }
+        return code == .notConnectedToInternet || code == .cannotConnectToHost || code == .cannotFindHost || code == .dnsLookupFailed
+    }
+}
+
 /// Dữ liệu đồng bộ của một tài khoản Mochy.
 struct CloudBlob: Codable {
     var library: Library.Store
@@ -72,11 +103,23 @@ final class MochyCloud {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         if auth, let token = token { req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
-        URLSession.shared.dataTask(with: req) { data, response, error in
+        send(req, attempt: 0, completion: completion)
+    }
+
+    /// Gửi yêu cầu. Lỗi mạng xảy ra trước khi yêu cầu rời máy (đang mất mạng, chưa phân giải được tên miền) thì thử lại đúng một lần sau 1,5 giây:
+    /// Wi-Fi vừa nối lại hay sóng vừa thức dậy hay làm yêu cầu đầu tiên báo "offline" oan. Thử lại như vậy an toàn cả với đăng ký/đăng nhập.
+    private func send(_ req: URLRequest, attempt: Int, completion: @escaping (Int, [String: Any]?) -> Void) {
+        URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
+            if let error = error, attempt < 1, CloudNetwork.isRetryable(error) {
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 1.5) {
+                    self?.send(req, attempt: attempt + 1, completion: completion)
+                }
+                return
+            }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             var json: [String: Any]?
             if let data = data { json = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] }
-            if status == 0 && json == nil { json = ["error": error?.localizedDescription ?? L("Không kết nối được máy chủ.")] }
+            if status == 0 && json == nil { json = ["error": error.map { CloudNetwork.message(for: $0) } ?? L("Không kết nối được máy chủ.")] }
             if status != 0 && status != 200 && json == nil { json = ["error": Lf("Máy chủ báo lỗi (mã %@).", status)] }
             DispatchQueue.main.async { completion(status, json) }
         }.resume()

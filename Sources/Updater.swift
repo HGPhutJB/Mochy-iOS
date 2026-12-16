@@ -224,7 +224,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
                                 let opened = DevGate.open(container: container, password: password)
                                 DispatchQueue.main.async {
                                     guard let opened = opened else {
-                                        if saved { retryWithPrompt(); return }
+                                        // Mật khẩu đã qua kiểm tra băm trên máy, nên lỗi giải mã là do gói (tải hỏng/bị sửa), không phải mật khẩu: giữ mật khẩu đã lưu.
                                         self.finish(.failed(L("Không giải mã được gói cập nhật (sai mật khẩu hoặc gói bị sửa)")), completion)
                                         return
                                     }

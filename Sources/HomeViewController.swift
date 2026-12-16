@@ -358,6 +358,10 @@ final class HeroView: UIView {
     /// Bản Android: tràn khung, chữ lề 36, đáy 64, nhãn 16 bold trắng 69%, tên 24 bold tối đa 2 dòng, cách nút 11.
     private func layoutAndroid() {
         layer.cornerRadius = 0
+        // Các lớp mặt nạ không thuộc view nên mặc định tự chạy hoạt ảnh khi đổi khung/màu (xoay màn hình, đổi ảnh): tắt để không bị trượt.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         // Mép trên và mép dưới của ảnh nổi bật mờ dần vào nền trang (không còn đường cắt cứng); chữ và nút không bị mờ theo.
         for target in [art.layer, shade.layer] {
             let m = (target.mask as? CAGradientLayer) ?? CAGradientLayer()
