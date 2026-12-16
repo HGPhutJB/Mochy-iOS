@@ -89,6 +89,14 @@ final class HomeSettingsButton: UIControl {
 
     override var intrinsicContentSize: CGSize { return HomeSettingsButton.boxSize }
 
+    /// Đã cuộn khỏi poster: nút nằm trên nền trang chứ không còn trên ảnh tối. Giao diện tối giữ nguyên (nét trắng);
+    /// giao diện sáng đổi sang nét tối để còn nhìn thấy.
+    func setOverPage(_ over: Bool) {
+        guard !Theme.isDark else { return }
+        iconView.tintColor = over ? UIColor(white: 0, alpha: 0.85) : UIColor(white: 1, alpha: 0.94)
+        disc.backgroundColor = over ? UIColor(white: 0, alpha: 0.08) : UIColor(white: 1, alpha: 0.14)
+    }
+
     override var isHighlighted: Bool {
         didSet {
             guard isHighlighted != oldValue else { return }

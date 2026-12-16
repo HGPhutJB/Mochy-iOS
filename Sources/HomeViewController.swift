@@ -11,8 +11,8 @@ import UIKit
 /// Thẻ vuông trong một hàng ngang: ảnh bìa + tên + nghệ sĩ.
 final class SongCardCell: UICollectionViewCell {
     static let reuseId = "SongCardCell"
-    /// Bản Android: ảnh vuông 137, dưới là hai dòng chữ (8 + 17 + 15).
-    static var size: CGSize { return UIStyle.android ? CGSize(width: 137, height: 137 + 8 + 17 + 15 + 4) : CGSize(width: 142, height: 200) }
+    /// Bản Android: ảnh vuông 137, dưới là hai dòng chữ (8 + 17 + 15) ⇒ cao 177 như HomeCardRow của bản gốc.
+    static var size: CGSize { return UIStyle.android ? CGSize(width: 137, height: 137 + 8 + 17 + 15) : CGSize(width: 142, height: 200) }
 
     private let art = UIImageView()
     private let titleLabel = UILabel()
@@ -130,6 +130,9 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.backgroundColor = .clear
         collectionView.showsHorizontalScrollIndicator = false
+        // Android: hàng thẻ không còn đệm trên/dưới, nên phần nền sáng khi bấm (rộng hơn thẻ 7pt mỗi phía) phải được phép tràn ra ngoài
+        // (LazyRow của bản gốc cũng chỉ cắt hai bên, không cắt trên/dưới). Bảng đã cắt ở hai mép màn hình nên không lộ thẻ ngoài khung.
+        if UIStyle.android { collectionView.clipsToBounds = false }
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(SongCardCell.self, forCellWithReuseIdentifier: SongCardCell.reuseId)
@@ -465,8 +468,12 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     // MARK: Giao diện Android: không có thanh tiêu đề, logo + nút Cài đặt nổi trên thẻ nổi bật tràn lên đỉnh màn
     private let aLogo = UIImageView()
+    private let aTitle = UILabel()          // "Trang chủ" đậm 32, thay logo khi đã cuộn qua nửa poster
+    private let aScrim = HomeTopScrimView() // dải mờ + tối dần ở đỉnh, hiện theo tiến độ cuộn
     private let aSettings = HomeSettingsButton()
     private var androidBarHidden = false
+    private var barSwapped = false          // đã cuộn qua nửa poster: thanh trên cùng đang ở trạng thái chữ "Trang chủ"
+    private var barAnimator: UIViewPropertyAnimator?
 
     private func applyAndroidChrome() {
         let on = UIStyle.android
@@ -476,16 +483,28 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
                 aLogo.contentMode = .scaleAspectFit
                 aLogo.tintColor = .white
                 aLogo.alpha = SplashView.landing ? 0 : 1
+                aTitle.alpha = 0
+                aTitle.isUserInteractionEnabled = false
+                aScrim.progress = 0
+                aScrim.isHidden = true
                 aSettings.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
+                // Thứ tự lớp: dải mờ nằm trên bảng, còn logo / chữ / nút Cài đặt nằm trên dải mờ.
+                view.addSubview(aScrim)
+                view.addSubview(aTitle)
                 view.addSubview(aLogo)
                 view.addSubview(aSettings)
             }
             SplashView.targetView = aLogo
+            // Chữ "Trang chủ" và dải mờ đặt lại mỗi lần màn hiện (đổi ngôn ngữ / giao diện sáng-tối ở Cài đặt rồi quay lại).
+            aTitle.attributedText = Theme.tracked(L("Trang chủ"), font: AppFont.font(32, .bold), em: -0.06, color: Theme.primaryText)
+            aScrim.refreshTheme()
             tableView.contentInsetAdjustmentBehavior = .never
         } else {
             tableView.contentInsetAdjustmentBehavior = .automatic
         }
         aLogo.isHidden = !on
+        aTitle.isHidden = !on
+        aScrim.isHidden = !on || aScrim.progress < 0.01
         aSettings.isHidden = !on
         if navigationController?.isNavigationBarHidden != on {
             navigationController?.setNavigationBarHidden(on, animated: false)
@@ -494,15 +513,77 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         view.setNeedsLayout()
     }
 
+    /// Thanh trên cùng đặt theo HomeScreen.kt: đệm trên 14 dưới thanh trạng thái, hàng cao 44 ⇒ tâm cách đáy thanh trạng thái 36.
+    /// Logo ở lề trái 36 (hộp 31×34), nút Cài đặt (đĩa 36) cách mép phải 30.
     private func layoutAndroidChrome() {
         guard UIStyle.android else { return }
         let top = view.safeAreaInsets.top
-        aLogo.frame = CGRect(x: 20, y: top + 8, width: 30, height: 30)
-        // Vùng chạm 44 với đĩa tròn 36 sát mép phải (cách mép màn 20pt), cùng tâm dọc với logo.
-        aSettings.frame = CGRect(x: view.bounds.width - 20 - HomeSettingsButton.boxSize.width, y: top + 1,
-                                 width: HomeSettingsButton.boxSize.width, height: HomeSettingsButton.boxSize.height)
+        let w = view.bounds.width
+        let cy = top + 14 + 22
+        // Ảnh logo có viền trống quanh nét vẽ (nét chiếm ~80% × 85% khung), nên vẽ trong khung 36×36 cùng tâm với hộp 31×34
+        // để nét logo to ~29×31 và nằm đúng chỗ như bản gốc. (Đặt bounds/center vì khung còn bị biến đổi khi cuộn.)
+        aLogo.bounds = CGRect(x: 0, y: 0, width: 36, height: 36)
+        aLogo.center = CGPoint(x: AndroidSectionHeader.inset + 15.5, y: cy)
+        aSettings.bounds = CGRect(origin: .zero, size: HomeSettingsButton.boxSize)
+        aSettings.center = CGPoint(x: w - 30 - HomeSettingsButton.boxSize.width / 2, y: cy)
+        aTitle.sizeToFit()
+        aTitle.bounds = CGRect(x: 0, y: 0, width: min(aTitle.bounds.width + 2, max(0, w - AndroidSectionHeader.inset - 30 - 44)), height: aTitle.bounds.height)
+        aTitle.center = CGPoint(x: AndroidSectionHeader.inset + aTitle.bounds.width / 2, y: cy)
+        aScrim.frame = CGRect(x: 0, y: 0, width: w, height: top + HomeTopScrimView.barExtent)
+        view.bringSubviewToFront(aScrim)
+        view.bringSubviewToFront(aTitle)
         view.bringSubviewToFront(aLogo)
         view.bringSubviewToFront(aSettings)
+    }
+
+    // MARK: Cuộn: logo ⇄ chữ "Trang chủ" và dải mờ ở đỉnh (HomeScreen.kt: heroScrollProgress, topBarProgress)
+
+    /// Tiến độ cuộn qua poster, 0…1 (offset / chiều cao poster).
+    private func heroScrollProgress() -> CGFloat {
+        let collapse = max(1, (hero.isHidden || hero.bounds.height < 1) ? 160 : hero.bounds.height)
+        let offset = max(0, tableView.contentOffset.y + tableView.contentInset.top)
+        return min(1, offset / collapse)
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === tableView, UIStyle.android, aScrim.superview != nil else { return }
+        let p = heroScrollProgress()
+        aScrim.progress = p
+        aScrim.isHidden = p < 0.01
+        let swapped = p > 0.5
+        if swapped != barSwapped {
+            barSwapped = swapped
+            animateBarSwap(to: swapped ? 1 : 0)
+        }
+    }
+
+    /// 600 ms, đường cong FastOutSlowIn (0,4 / 0 / 0,2 / 1) như tween của bản gốc; đổi chiều giữa chừng thì chạy tiếp từ trạng thái hiện tại.
+    private func animateBarSwap(to target: CGFloat) {
+        if let running = barAnimator, running.state == .active {
+            running.stopAnimation(false)
+            running.finishAnimation(at: .current)
+        }
+        if UIAccessibility.isReduceMotionEnabled || view.window == nil {
+            applyBarSwap(target)
+            return
+        }
+        let animator = UIViewPropertyAnimator(duration: 0.6, controlPoint1: CGPoint(x: 0.4, y: 0), controlPoint2: CGPoint(x: 0.2, y: 1)) { [weak self] in
+            self?.applyBarSwap(target)
+        }
+        barAnimator = animator
+        animator.startAnimation()
+    }
+
+    /// Logo mờ đi và thu về 75% (neo ở giữa mép trái hộp logo 31 rộng), chữ "Trang chủ" hiện ra,
+    /// nút Cài đặt thu về 90% (neo ở giữa mép phải, tức mép đĩa). Chữ "Trang chủ" không thu phóng.
+    private func applyBarSwap(_ t: CGFloat) {
+        if !SplashView.landing { aLogo.alpha = 1 - t }
+        let logoScale = 1 - 0.25 * t
+        aLogo.transform = CGAffineTransform(translationX: -(1 - logoScale) * 31 / 2, y: 0).scaledBy(x: logoScale, y: logoScale)
+        aTitle.alpha = t
+        let setScale = 1 - 0.1 * t
+        aSettings.transform = CGAffineTransform(translationX: (1 - setScale) * HomeSettingsButton.boxSize.width / 2, y: 0).scaledBy(x: setScale, y: setScale)
+        aSettings.setOverPage(t > 0.5)
     }
 
     @objc private func playerStateForHero() {
@@ -720,9 +801,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         chipScroll.contentSize = CGSize(width: cx + pad - 8, height: 34)
         if showChips { y += 34 + 14 }
 
+        let android = UIStyle.android
         let showXmas = xmasCard.refresh()
         xmasCard.isHidden = !showXmas
-        if showXmas {
+        if showXmas && !android {
             xmasCard.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: XmasCountdownCard.height)
             y += XmasCountdownCard.height + 14
         }
@@ -735,12 +817,24 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             // Ngang: banner tràn cả khung nhìn (chiều cao = phần màn hình nhìn thấy), cuộn xuống mới tới các hàng nhạc.
             let visible = view.bounds.height - view.safeAreaInsets.top - (FloatingTabBar.height + 30) - y
             let h = landscape ? max(210, visible) : (UIStyle.android ? view.bounds.height * 0.55 : width * 0.95)   // Android: HeroHeightFraction 0,6 (+ phần dưới thanh trạng thái)
-            if UIStyle.android {
+            if android {
                 hero.frame = CGRect(x: 0, y: y, width: width, height: h)
+                y += h
             } else {
                 hero.frame = CGRect(x: pad, y: y, width: width - pad * 2, height: h)
+                y += h + 8
             }
-            y += h + 8
+        } else if android {
+            y = view.safeAreaInsets.top + HomeTopScrimView.barExtent   // chưa có poster: chừa chỗ cho thanh logo + Cài đặt ở đỉnh
+        }
+        if android {
+            if showXmas {
+                // Thẻ đếm ngược Giáng sinh (phần riêng của bản iOS) nằm dưới poster, thẳng lề 36 như các thẻ khác, rồi tới khoảng cách 34 của một mục.
+                xmasCard.frame = CGRect(x: AndroidSectionHeader.inset, y: y + 4, width: width - AndroidSectionHeader.inset * 2, height: XmasCountdownCard.height)
+                y += 4 + XmasCountdownCard.height + 34
+            } else if showHero {
+                y -= 7   // HeroSectionTuck: mục đầu tiên bắt đầu cao hơn đáy poster 7pt (cách nút Phát đúng 61pt như bản gốc)
+            }
         }
         if headerContainer.frame.size.width != width || headerContainer.frame.size.height != y {
             headerContainer.frame = CGRect(x: 0, y: 0, width: width, height: y)
@@ -843,7 +937,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         if isHistoryList(indexPath.section) { return HistoryListCell.totalHeight }
         if isLikedCard(indexPath.section) { return LikedCardCell.totalHeight }
-        return SongCardCell.size.height + 8
+        return UIStyle.android ? SongCardCell.size.height : SongCardCell.size.height + 8   // Android: hàng thẻ cao đúng 177, không đệm dọc
     }
 
     /// Kiểu Android: mục "Nghe gần đây" là danh sách 3 hàng (như "Lịch sử" của bản gốc) thay vì hàng thẻ ngang.
@@ -857,7 +951,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
         if isLikedCard(section) { return 0.01 }
-        if UIStyle.android { return androidKicker(section) == nil ? 48 : 66 }
+        if UIStyle.android { return AndroidSectionHeader.height(hasLabel: androidKicker(section) != nil) }   // 33 (chỉ tên) hoặc 48 (có nhãn)
         return 48
     }
 
@@ -869,12 +963,20 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         return shelf.tag == "personal" ? L("Dành cho bạn") : L("Thử điều gì đó mới")
     }
 
-    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return UIStyle.android ? 22 : 0.01 }
+    /// Android: sau mỗi mục có Spacer(34) của bản gốc.
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return UIStyle.android ? 34 : 0.01 }
 
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
 
+    /// Tiêu đề mục hiện dần lần đầu xuất hiện (revealOnAppear của bản gốc), cùng nhịp với các thẻ bên dưới.
+    func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+        guard UIStyle.android, section < shelves.count, let header = view as? AndroidSectionHeader else { return }
+        header.reveal(key: "title/" + shelves[section].title)
+    }
+
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         if isLikedCard(section) { return UIView() }
+        if UIStyle.android { return androidHeader(for: section) }
         let container = UIView()
         container.backgroundColor = .clear
         let label = UILabel()
@@ -882,22 +984,6 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         label.textColor = Theme.primaryText
         label.text = shelves[section].title
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
-        if UIStyle.android {
-            // Tiêu đề mục kiểu Android: 16 đậm, trắng 69%, giãn chữ -0,06em, lùi vào 36.
-            if let kicker = androidKicker(section) {
-                // Hai dòng như Android: nhãn nhỏ xám phía trên, tên mục đậm 22 kèm mũi tên.
-                let small = UILabel(frame: CGRect(x: 36, y: 12, width: tableView.bounds.width - 72, height: 18))
-                small.attributedText = Theme.tracked(kicker, font: Theme.bold(14), em: -0.04, color: Theme.primaryText.withAlphaComponent(0.62))
-                small.autoresizingMask = [.flexibleWidth]
-                container.addSubview(small)
-                label.attributedText = Theme.tracked(shelves[section].title + "  ›", font: Theme.heavy(22), em: -0.05, color: Theme.primaryText)
-                label.frame = CGRect(x: 36, y: 30, width: tableView.bounds.width - 72, height: 28)
-            } else {
-                let shown = isHistoryList(section) ? L("Lịch sử") + "  ›" : shelves[section].title
-                label.attributedText = Theme.tracked(shown, font: Theme.bold(16), em: -0.06, color: Theme.primaryText.withAlphaComponent(0.69))
-                label.frame = CGRect(x: 36, y: 14, width: tableView.bounds.width - 72, height: 22)
-            }
-        }
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
         if shelves[section].title == ChristmasFeed.title {
@@ -935,6 +1021,27 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             container.addSubview(save)
         }
         return container
+    }
+
+    /// Tiêu đề mục kiểu Android (HomeSectionTitle): nhãn nhỏ + tên 16 đậm; "Lịch sử" có mũi tên và bấm vào mở cả danh sách.
+    private func androidHeader(for section: Int) -> UIView {
+        let shelf = shelves[section]
+        let history = isHistoryList(section)
+        let header = AndroidSectionHeader(title: history ? L("Lịch sử") : shelf.title, label: androidKicker(section), tappable: history)
+        if history {
+            header.onTap = { [weak self] in
+                self?.navigationController?.pushViewController(SongListViewController(source: .history), animated: true)
+            }
+        }
+        if shelf.title == ChristmasFeed.title {
+            // Phát cả playlist Giáng Sinh An Lành! hoặc phát ngẫu nhiên.
+            header.addAction(title: L("Phát"), target: self, action: #selector(playXmas))
+            header.addAction(title: L("Ngẫu nhiên"), target: self, action: #selector(shuffleXmas))
+        }
+        if shelf.title == TasteProfile.forYouTitle {
+            header.addAction(title: L("Lưu thành playlist"), target: self, action: #selector(saveForYou))
+        }
+        return header
     }
 
     @objc private func saveForYou() {
