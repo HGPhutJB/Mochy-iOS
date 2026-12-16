@@ -278,79 +278,288 @@ enum PremiumGate {
     }
 }
 
-/// Thẻ hồ sơ: biểu ngữ (ảnh hoặc chuyển sắc), ảnh đại diện tròn, tên theo font/màu đã chọn và huy hiệu PREMIUM.
-final class PremiumProfileCard: UIView {
+/// Thẻ hồ sơ kiểu Discord: biểu ngữ (ảnh hoặc chuyển sắc), ảnh đại diện tròn đè lên biểu ngữ kèm chấm trạng thái, tên theo font/màu đã chọn cùng tick,
+/// @tên người dùng, khay huy hiệu (PREMIUM, OWNER), nút bút chì sửa hồ sơ và (tuỳ chọn) hàng số liệu ở chân thẻ. Thẻ luôn tối, như thẻ hồ sơ của Discord.
+final class PremiumProfileCard: UIView, UIGestureRecognizerDelegate {
+    static let bannerHeight: CGFloat = 108
+    private static let avatarSide: CGFloat = 80
+    private static let ringWidth: CGFloat = 6
+    private static let statsHeight: CGFloat = 56
+    private static let cardColor = UIColor(white: 0.12, alpha: 1)
+    private static let onlineColor = UIColor(red: 0.137, green: 0.647, blue: 0.353, alpha: 1)   // #23A55A
+    private static let idleColor = UIColor(red: 0.941, green: 0.698, blue: 0.196, alpha: 1)     // #F0B232
+
+    /// Chiều cao thẻ: phần biểu ngữ + phần tên; thêm hàng số liệu khi `showsStats`.
+    static func height(showsStats: Bool) -> CGFloat { return bannerHeight + 114 + (showsStats ? statsHeight : 0) }
+
     private let bannerGradient = CAGradientLayer()
     private let bannerImage = UIImageView()
+    private let ring = UIView()
     private let avatar = UIImageView()
+    private let statusRing = UIView()
+    private let statusDot = UIView()
     private let nameView = PremiumNameView()
-    private let badge = UILabel()
+    private let tickView = UIImageView()
     private let sub = UILabel()
+    private let premiumChip = UILabel()
+    private let ownerChip = UILabel()
+    private let editButton = ProfileEditButton()
+    private let statsLine = UIView()
+    private let statsSeparator = UIView()
+    private let likedLabel = UILabel()
+    private let listsLabel = UILabel()
+
     /// Dữ liệu hiển thị; nil nghĩa là dùng của chính mình.
     var custom: (name: String, avatar: UIImage?, style: PremiumStyle, banner: UIImage?)?
+    /// Chỉ dùng khi `custom` khác nil: người đó có Premium không, và các huy hiệu máy chủ gắn cho họ ("verified", "blue", "owner").
+    var customPremium = false
+    var customBadges: [String] = []
+    /// Số liệu (yêu thích, playlist) ở chân thẻ; nil thì không có hàng này.
+    var stats: (liked: Int, playlists: Int)? { didSet { updateStats(); setNeedsLayout() } }
+    /// Có thì hiện nút bút chì trên biểu ngữ.
+    var onEdit: (() -> Void)? { didSet { editButton.isHidden = onEdit == nil } }
+    /// Chạm vào bất kỳ đâu trên thẻ (trừ nút bút chì).
+    var onTap: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        let side = PremiumProfileCard.avatarSide
         layer.cornerRadius = 20
         clipsToBounds = true
-        backgroundColor = UIColor(white: 0.12, alpha: 1)
+        backgroundColor = PremiumProfileCard.cardColor
         bannerGradient.startPoint = CGPoint(x: 0, y: 0); bannerGradient.endPoint = CGPoint(x: 1, y: 1)
         layer.addSublayer(bannerGradient)
         bannerImage.contentMode = .scaleAspectFill
         bannerImage.clipsToBounds = true
         addSubview(bannerImage)
+        // Vòng cùng màu thẻ quanh ảnh đại diện: cắt khuyết biểu ngữ như Discord.
+        ring.backgroundColor = PremiumProfileCard.cardColor
+        ring.layer.cornerRadius = (side + PremiumProfileCard.ringWidth * 2) / 2
+        addSubview(ring)
         avatar.contentMode = .scaleAspectFill
-        avatar.layer.cornerRadius = 40
-        avatar.layer.borderWidth = 5
-        avatar.layer.borderColor = UIColor(white: 0.12, alpha: 1).cgColor
+        avatar.layer.cornerRadius = side / 2
         avatar.clipsToBounds = true
         addSubview(avatar)
+        statusRing.backgroundColor = PremiumProfileCard.cardColor
+        statusRing.layer.cornerRadius = 13
+        statusDot.layer.cornerRadius = 8
+        statusRing.addSubview(statusDot)
+        addSubview(statusRing)
         addSubview(nameView)
-        badge.font = Theme.bold(11)
-        badge.text = "  ✦ PREMIUM  "
-        badge.textColor = .black
-        badge.backgroundColor = UIColor(red: 1, green: 0.82, blue: 0.3, alpha: 1)
-        badge.layer.cornerRadius = 9
-        badge.clipsToBounds = true
-        addSubview(badge)
-        sub.font = Theme.regular(13)
+        tickView.contentMode = .scaleAspectFit
+        addSubview(tickView)
+        sub.font = Theme.regular(14)
         sub.textColor = UIColor(white: 1, alpha: 0.6)
         addSubview(sub)
+        premiumChip.text = "  ✦ PREMIUM  "
+        premiumChip.backgroundColor = UIColor(red: 1, green: 0.82, blue: 0.3, alpha: 1)
+        ownerChip.text = "  👑 OWNER  "
+        ownerChip.backgroundColor = .white
+        for chip in [premiumChip, ownerChip] {
+            chip.font = Theme.bold(11)
+            chip.textColor = .black
+            chip.textAlignment = .center
+            chip.layer.cornerRadius = 11
+            chip.clipsToBounds = true
+            addSubview(chip)
+        }
+        editButton.isHidden = true
+        editButton.accessibilityLabel = L("Sửa hồ sơ")
+        editButton.addTarget(self, action: #selector(editTapped), for: .touchUpInside)
+        addSubview(editButton)
+        statsLine.backgroundColor = UIColor(white: 1, alpha: 0.1)
+        statsSeparator.backgroundColor = UIColor(white: 1, alpha: 0.1)
+        for l in [likedLabel, listsLabel] { l.numberOfLines = 2; l.textAlignment = .center }
+        for v in [statsLine, statsSeparator, likedLabel, listsLabel] { v.isHidden = true; addSubview(v) }
+        let tap = UITapGestureRecognizer(target: self, action: #selector(cardTapped))
+        tap.delegate = self
+        addGestureRecognizer(tap)
         addGlassBorder(.radius(20), light: false)   // thẻ luôn tối nên viền luôn theo kiểu tối
         refresh()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
+    @objc private func editTapped() { Haptics.tap(); onEdit?() }
+    @objc private func cardTapped() { onTap?() }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        return onTap != nil && !(touch.view?.isDescendant(of: editButton) ?? false)
+    }
+
     func refresh() {
         let cloud = MochyCloud.shared
+        let own = custom == nil
         let name = custom?.name ?? ((cloud.isLoggedIn ? cloud.username : nil) ?? L("Bạn"))
-        let style = custom?.style ?? PremiumGate.style
-        let photo = custom != nil ? custom?.avatar : cloud.avatarImage
+        let premium = own ? PremiumGate.isActive : customPremium
+        // Chưa có Premium thì dùng kiểu mặc định (tên trắng, không ảnh bìa), kể cả khi máy còn nhớ kiểu cũ.
+        let style = own ? (premium ? PremiumGate.style : PremiumStyle()) : (custom?.style ?? PremiumStyle())
+        let photo = own ? cloud.avatarImage : custom?.avatar
+        let badges = own ? (cloud.isLoggedIn ? cloud.badges : []) : customBadges
         nameView.text = name
         nameView.style = style
         nameView.size = 22
-        avatar.image = AccountAvatarButton.render(letter: photo == nil ? String(name.prefix(1)).uppercased() : nil, photo: photo, side: 80)
-        sub.text = (custom != nil || cloud.isLoggedIn) ? "@" + name : L("Chưa đăng nhập tài khoản Mochy")
-        let b = style.bannerColors
-        bannerGradient.colors = [b.0.cgColor, b.1.cgColor]
-        let img = custom != nil ? custom?.banner : PremiumGate.bannerImage
-        bannerImage.image = img
-        bannerImage.isHidden = img == nil
-        badge.isHidden = !style.badge
+        avatar.image = AccountAvatarButton.render(letter: photo == nil ? String(name.prefix(1)).uppercased() : nil, photo: photo, side: PremiumProfileCard.avatarSide)
+        sub.text = (!own || cloud.isLoggedIn) ? "@" + name : L("Chưa đăng nhập tài khoản Mochy")
+        tickView.image = PremiumProfileCard.tickImage(username: name, badges: badges)
+
+        // Biểu ngữ: ảnh bìa Premium nếu có; không thì chuyển sắc (Premium chọn mẫu, còn lại lấy màu trung bình của ảnh đại diện như Discord).
+        let cover = own ? (premium ? PremiumGate.bannerImage : nil) : custom?.banner
+        bannerImage.image = cover
+        bannerImage.isHidden = cover == nil
+        let colors: (UIColor, UIColor)
+        if premium {
+            colors = style.bannerColors
+        } else {
+            let base = photo.flatMap { PremiumProfileCard.averageColor(of: $0) } ?? Theme.accent
+            colors = (base, base.mixed(with: .black, amount: 0.45))
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        bannerGradient.colors = [colors.0.cgColor, colors.1.cgColor]
+        CATransaction.commit()
+
+        // Chấm trạng thái chỉ có trên thẻ của chính mình (không có dữ liệu "đang online" của người khác): xanh khi đồng bộ ổn, vàng khi đang lỗi.
+        statusRing.isHidden = !(own && cloud.isLoggedIn)
+        statusDot.backgroundColor = cloud.lastError == nil ? PremiumProfileCard.onlineColor : PremiumProfileCard.idleColor
+        premiumChip.isHidden = !(premium && style.badge)
+        ownerChip.isHidden = !badges.contains("owner")
         setNeedsLayout()
+    }
+
+    private func updateStats() {
+        let on = stats != nil
+        for v in [statsLine, statsSeparator, likedLabel, listsLabel] { v.isHidden = !on }
+        guard let s = stats else { return }
+        likedLabel.attributedText = PremiumProfileCard.statText(s.liked, L("Yêu thích"))
+        listsLabel.attributedText = PremiumProfileCard.statText(s.playlists, "Playlist")
+    }
+
+    private static func statText(_ number: Int, _ caption: String) -> NSAttributedString {
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        let text = NSMutableAttributedString(string: "\(number)\n", attributes: [.font: Theme.heavy(17), .foregroundColor: UIColor.white, .paragraphStyle: para])
+        text.append(NSAttributedString(string: caption, attributes: [.font: Theme.regular(12), .foregroundColor: UIColor(white: 1, alpha: 0.6), .paragraphStyle: para]))
+        return text
+    }
+
+    /// Tick cạnh tên, cùng quy tắc với trang cá nhân: taojb tick vàng, zepew.music 10 tick xanh, thanhmehack tick xanh, còn lại theo huy hiệu máy chủ.
+    /// Vẽ thành một ảnh duy nhất; luôn có viền sáng vì nền thẻ tối.
+    private static func tickImage(username: String, badges: [String]) -> UIImage? {
+        let n = username.lowercased()
+        let count: Int
+        let color: UIColor
+        if n == "zepew.music" { count = 10; color = AccountAvatarButton.blueTick }
+        else if n == "taojb" { count = 1; color = AccountAvatarButton.goldTick }
+        else if n == "thanhmehack" { count = 1; color = AccountAvatarButton.blueTick }
+        else if badges.contains("verified") { count = 1; color = .black }
+        else if badges.contains("blue") { count = 1; color = AccountAvatarButton.blueTick }
+        else { return nil }
+        let side: CGFloat = count > 3 ? 14 : 20
+        let gap: CGFloat = count > 3 ? 2 : 0
+        let one = AccountAvatarButton.verifiedTick(size: side, color: color, ring: true)
+        let size = CGSize(width: CGFloat(count) * side + CGFloat(count - 1) * gap, height: side)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            for i in 0..<count { one.draw(in: CGRect(x: CGFloat(i) * (side + gap), y: 0, width: side, height: side)) }
+        }
+    }
+
+    /// Màu trung bình của ảnh (thu về 16x16 rồi lấy trung bình có trọng số độ trong suốt); nil nếu ảnh trống.
+    private static func averageColor(of image: UIImage) -> UIColor? {
+        guard let cg = image.cgImage else { return nil }
+        let n = 16
+        var pixels = [UInt8](repeating: 0, count: n * n * 4)
+        let drew: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let ctx = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .high
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+            return true
+        }
+        guard drew else { return nil }
+        var r = 0, g = 0, b = 0, a = 0
+        for i in 0..<(n * n) {
+            r += Int(pixels[i * 4]); g += Int(pixels[i * 4 + 1]); b += Int(pixels[i * 4 + 2]); a += Int(pixels[i * 4 + 3])
+        }
+        guard a > 0 else { return nil }
+        let d = CGFloat(a)
+        return UIColor(red: min(1, CGFloat(r) / d), green: min(1, CGFloat(g) / d), blue: min(1, CGFloat(b) / d), alpha: 1)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let w = bounds.width
-        bannerGradient.frame = CGRect(x: 0, y: 0, width: w, height: 96)
-        bannerImage.frame = CGRect(x: 0, y: 0, width: w, height: 96)
-        avatar.frame = CGRect(x: 18, y: 56, width: 80, height: 80)
-        let nw = min(nameView.fittingWidth(), w - 36 - (badge.isHidden ? 0 : 100))
-        nameView.frame = CGRect(x: 18, y: 144, width: max(40, nw), height: 30)
-        badge.sizeToFit()
-        badge.frame = CGRect(x: nameView.frame.maxX + 8, y: nameView.frame.midY - 9, width: badge.bounds.width, height: 18)
-        sub.frame = CGRect(x: 18, y: 176, width: w - 36, height: 18)
+        let w = bounds.width, bh = PremiumProfileCard.bannerHeight
+        let side = PremiumProfileCard.avatarSide, rw = PremiumProfileCard.ringWidth
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        bannerGradient.frame = CGRect(x: 0, y: 0, width: w, height: bh)
+        CATransaction.commit()
+        bannerImage.frame = CGRect(x: 0, y: 0, width: w, height: bh)
+        avatar.frame = CGRect(x: 16, y: bh - side / 2, width: side, height: side)
+        ring.frame = avatar.frame.insetBy(dx: -rw, dy: -rw)
+        // Chấm trạng thái ở góc dưới bên phải ảnh đại diện (hướng 45°).
+        let corner = CGPoint(x: avatar.frame.midX + side / 2 * 0.7071, y: avatar.frame.midY + side / 2 * 0.7071)
+        statusRing.frame = CGRect(x: corner.x - 13, y: corner.y - 13, width: 26, height: 26)
+        statusDot.frame = CGRect(x: 5, y: 5, width: 16, height: 16)
+        editButton.frame = CGRect(x: w - 8 - 44, y: 4, width: 44, height: 44)
+
+        // Khay huy hiệu dựa phải ngay dưới biểu ngữ; chip nào không còn chỗ bên phải ảnh đại diện thì ẩn bớt.
+        var right = w - 16
+        let minX = ring.frame.maxX + 8
+        for chip in [premiumChip, ownerChip] where !chip.isHidden {
+            chip.sizeToFit()
+            let cw = chip.bounds.width
+            let fits = right - cw >= minX
+            chip.alpha = fits ? 1 : 0
+            if fits {
+                chip.frame = CGRect(x: right - cw, y: bh + 14, width: cw, height: 22)
+                right -= cw + 6
+            }
+        }
+
+        let tickSize = tickView.image?.size ?? CGSize.zero
+        let gap: CGFloat = tickSize.width > 0 ? 6 : 0
+        let nameW = min(nameView.fittingWidth(), w - 32 - tickSize.width - gap)
+        nameView.frame = CGRect(x: 16, y: bh + 52, width: max(40, nameW), height: 28)
+        tickView.frame = CGRect(x: nameView.frame.maxX + gap, y: nameView.frame.midY - tickSize.height / 2, width: tickSize.width, height: tickSize.height)
+        sub.frame = CGRect(x: 16, y: bh + 80, width: w - 32, height: 18)
+
+        if stats != nil {
+            let top = bh + 114
+            let col = (w - 32) / 2
+            statsLine.frame = CGRect(x: 16, y: top, width: w - 32, height: 0.5)
+            likedLabel.frame = CGRect(x: 16, y: top + 8, width: col, height: 40)
+            listsLabel.frame = CGRect(x: 16 + col, y: top + 8, width: col, height: 40)
+            statsSeparator.frame = CGRect(x: w / 2 - 0.25, y: top + 16, width: 0.5, height: 24)
+        }
+    }
+}
+
+/// Nút bút chì tròn đặt trên biểu ngữ (vùng chạm 44pt, đĩa nhìn thấy 34pt).
+private final class ProfileEditButton: UIButton {
+    private let disc = UIView()
+    private let icon = UIImageView(image: DiscordIcon.pencil(18))
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        disc.backgroundColor = UIColor(white: 0, alpha: 0.5)
+        disc.isUserInteractionEnabled = false
+        addSubview(disc)
+        icon.tintColor = .white
+        icon.contentMode = .center
+        icon.isUserInteractionEnabled = false
+        disc.addSubview(icon)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    override var isHighlighted: Bool { didSet { alpha = isHighlighted ? 0.6 : 1 } }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let d: CGFloat = 34
+        disc.frame = CGRect(x: (bounds.width - d) / 2, y: (bounds.height - d) / 2, width: d, height: d)
+        disc.layer.cornerRadius = d / 2
+        icon.frame = disc.bounds
     }
 }
 
@@ -558,8 +767,9 @@ final class PremiumViewController: UIViewController, UITextFieldDelegate, UIImag
         let w = view.bounds.width, pad: CGFloat = 18, cw = w - pad * 2
         let on = PremiumGate.isActive
         var y: CGFloat = 12
-        card.frame = CGRect(x: pad, y: y, width: cw, height: 206)
-        y += 206 + 20
+        let cardHeight = PremiumProfileCard.height(showsStats: false)
+        card.frame = CGRect(x: pad, y: y, width: cw, height: cardHeight)
+        y += cardHeight + 20
         if on {
             bannerTitle.frame = CGRect(x: pad, y: y, width: cw, height: 22); y += 30
             let half = (cw - 10) / 2

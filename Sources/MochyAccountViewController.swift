@@ -9,7 +9,7 @@
 import UIKit
 
 /// Màn hình tài khoản Mochy: đăng nhập / đăng ký, và khi đã đăng nhập thì xem trạng thái đồng bộ, đổi mật khẩu, đăng xuất, xoá tài khoản.
-final class MochyAccountViewController: UIViewController, UITextFieldDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+final class MochyAccountViewController: UIViewController, UITextFieldDelegate {
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private let mode = M3Segmented(items: [L("Đăng nhập"), L("Đăng ký")], selected: 0)
@@ -121,6 +121,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
     }
 
     private func buildLoggedOut() {
+        stack.spacing = 14
         stack.addArrangedSubview(label(L("Tài khoản Mochy"), font: Theme.heavy(30), color: Theme.primaryText))
         stack.addArrangedSubview(label(L("Đăng nhập để lưu yêu thích, playlist, lịch sử nghe, cài đặt và danh sách bài đã tải, rồi dùng trên mọi máy."),
                                        font: Theme.regular(15), color: Theme.secondaryText))
@@ -146,43 +147,18 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         applyMode()
     }
 
-    /// Trang cá nhân kiểu mạng xã hội: ảnh tròn bên trái, tên + huy hiệu, số liệu, hàng nút.
+    /// Trang tài khoản kiểu Discord: thẻ hồ sơ (biểu ngữ, ảnh đại diện, tên, huy hiệu, số liệu), nút Sửa hồ sơ, rồi các nhóm mục có biểu tượng.
     private func buildLoggedIn(_ cloud: MochyCloud) {
-        let big: CGFloat = 92
-        let avatar = UIButton(type: .custom)
-        avatar.setImage(AccountAvatarButton.render(letter: String((cloud.username ?? "?").prefix(1)).uppercased(), photo: cloud.avatarImage, side: big), for: .normal)
-        avatar.widthAnchor.constraint(equalToConstant: big).isActive = true
-        avatar.heightAnchor.constraint(equalToConstant: big).isActive = true
-        avatar.addTarget(self, action: #selector(pickAvatar), for: .touchUpInside)
+        stack.spacing = 18
+        let card = PremiumProfileCard()
+        card.stats = (Library.shared.liked.count, Library.shared.playlists.count)
+        card.onEdit = { [weak self] in self?.openEditProfile() }
+        card.onTap = { [weak self] in self?.openEditProfile() }
+        card.refresh()
+        card.heightAnchor.constraint(equalToConstant: PremiumProfileCard.height(showsStats: true)).isActive = true
+        stack.addArrangedSubview(card)
+        stack.addArrangedSubview(makeButton(L("Sửa hồ sơ"), filled: true, action: #selector(openEditProfile)))
 
-        let stats = UIStackView(arrangedSubviews: [
-            statButton(number: Library.shared.liked.count, caption: L("Yêu thích"), action: nil),
-            statButton(number: Library.shared.playlists.count, caption: "Playlist", action: nil)
-        ])
-        stats.axis = .horizontal
-        stats.spacing = 16
-        stats.alignment = .leading
-
-        let info = UIStackView(arrangedSubviews: [nameRow(cloud), stats])
-        info.axis = .vertical
-        info.spacing = 8
-        info.alignment = .leading
-
-        let head = UIStackView(arrangedSubviews: [avatar, info])
-        head.axis = .horizontal
-        head.spacing = 16
-        head.alignment = .center
-        if PremiumGate.isActive {
-            // Premium: thẻ hồ sơ có ảnh bìa + tên theo font/màu đã chọn (chạm để chỉnh), kèm hàng thống kê.
-            let card = PremiumProfileCard()
-            card.heightAnchor.constraint(equalToConstant: 206).isActive = true
-            card.isUserInteractionEnabled = true
-            card.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openPremium)))
-            stack.addArrangedSubview(card)
-            stack.addArrangedSubview(stats)
-        } else {
-            stack.addArrangedSubview(head)
-        }
         if (cloud.username ?? "").lowercased() == "taojb" {
             // 200 tick xanh xếp kín nhiều dòng (vẽ thành một ảnh duy nhất cho nhẹ).
             let wall = AccountTickWall.view(count: 200, width: min(UIScreen.main.bounds.width - 40, 420))
@@ -197,24 +173,31 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
             stack.addArrangedSubview(holder)
         }
 
-        var status = L("Chưa đồng bộ")
+        var syncValue = L("Chưa đồng bộ")
         if let t = cloud.lastSync {
             let f = DateFormatter()
             f.dateFormat = "HH:mm dd/MM"
-            status = L("Đồng bộ lần cuối lúc ") + f.string(from: t)
+            syncValue = f.string(from: t)
         }
-        if let e = cloud.lastError { status += "\n" + e }
-        stack.addArrangedSubview(label(status, font: Theme.regular(13), color: cloud.lastError == nil ? Theme.secondaryText : M3.danger))
-
-        let actions = UIStackView(arrangedSubviews: [
-            pill(L("Đổi ảnh"), #selector(pickAvatar), prominent: true),
-            pill(L("Đồng bộ"), #selector(syncTapped), prominent: false),
-            pill("⋯", #selector(moreTapped), prominent: false, compact: true)
+        let gold = UIColor(red: 1, green: 0.82, blue: 0.3, alpha: 1)
+        func row(_ icon: UIImage, _ title: String, value: String? = nil, tint: UIColor? = nil, destructive: Bool = false, _ action: @escaping () -> Void) -> DiscordRow {
+            let r = DiscordRow(icon: icon, title: title, value: value, tint: tint, destructive: destructive)
+            r.onTap = { Haptics.tap(); action() }
+            return r
+        }
+        let account = DiscordUI.section(title: L("Cài đặt tài khoản"), rows: [
+            row(Icons.sparkle(20), "Mochy Premium", value: PremiumGate.isActive ? L("Đang bật") : L("Nhập key"), tint: gold) { [weak self] in self?.openPremium() },
+            row(DiscordIcon.lock(20), L("Quyền riêng tư")) { [weak self] in
+                self?.navigationController?.pushViewController(PrivacySettingsViewController(), animated: true)
+            },
+            row(DiscordIcon.key(20), L("Đổi mật khẩu")) { [weak self] in self?.changePasswordTapped() },
+            row(DiscordIcon.sync(20), L("Đồng bộ ngay"), value: syncValue) { [weak self] in self?.syncTapped() }
         ])
-        actions.axis = .horizontal
-        actions.spacing = 8
-        actions.distribution = .fill
-        stack.addArrangedSubview(actions)
+        stack.addArrangedSubview(account)
+        if let e = cloud.lastError {
+            stack.addArrangedSubview(label(e, font: Theme.regular(13), color: M3.danger))
+        }
+
         let lists = Library.shared.playlists
         if !lists.isEmpty {
             stack.addArrangedSubview(label("Playlist", font: Theme.heavy(20), color: Theme.primaryText))
@@ -226,103 +209,17 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
             }
             stack.addArrangedSubview(grid)
         }
+
+        stack.addArrangedSubview(DiscordUI.section(title: nil, rows: [
+            row(DiscordIcon.exit(20), L("Đăng xuất"), destructive: true) { [weak self] in self?.logoutTapped() },
+            row(DiscordIcon.trash(20), L("Xoá tài khoản"), destructive: true) { [weak self] in self?.deleteTapped() }
+        ]))
         stack.addArrangedSubview(spinner)
     }
 
     @objc private func openPremium() { navigationController?.pushViewController(PremiumViewController(), animated: true) }
 
-    private func statButton(number: Int, caption: String, action: Selector?) -> UIView {
-        let b = UIButton(type: .custom)
-        let text = NSMutableAttributedString(string: "\(number) ", attributes: [.font: Theme.heavy(16), .foregroundColor: Theme.primaryText])
-        text.append(NSAttributedString(string: caption, attributes: [.font: Theme.regular(14), .foregroundColor: Theme.secondaryText]))
-        b.setAttributedTitle(text, for: .normal)
-        if let action = action { b.addTarget(self, action: action, for: .touchUpInside) }
-        b.isUserInteractionEnabled = action != nil
-        b.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return b
-    }
-
-    private func pill(_ title: String, _ action: Selector, prominent: Bool, compact: Bool = false) -> UIButton {
-        let b = GlassPillButton(frame: .zero)
-        b.setTitle(title, for: .normal)
-        b.titleLabel?.font = Theme.bold(15)
-        b.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        if compact { b.widthAnchor.constraint(equalToConstant: 48).isActive = true }
-        else { b.setContentHuggingPriority(.defaultLow, for: .horizontal) }
-        b.accentTint = prominent ? Theme.accent : nil
-        b.setTitleColor(prominent ? .white : Theme.primaryText, for: .normal)
-        b.addTarget(self, action: action, for: .touchUpInside)
-        return b
-    }
-
-    /// Menu "⋯": các thao tác ít dùng.
-    @objc private func moreTapped() {
-        let cloud = MochyCloud.shared
-        let sheet = UIAlertController(title: "@" + (cloud.username ?? ""), message: nil, preferredStyle: .actionSheet)
-        if cloud.avatarImage != nil {
-            sheet.addAction(UIAlertAction(title: L("Xoá ảnh đại diện"), style: .default) { [weak self] _ in self?.removeAvatarTapped() })
-        }
-        sheet.addAction(UIAlertAction(title: "Mochy Premium", style: .default) { [weak self] _ in self?.openPremium() })
-        sheet.addAction(UIAlertAction(title: L("Quyền riêng tư"), style: .default) { [weak self] _ in
-            self?.navigationController?.pushViewController(PrivacySettingsViewController(), animated: true)
-        })
-        sheet.addAction(UIAlertAction(title: L("Đổi mật khẩu"), style: .default) { [weak self] _ in self?.changePasswordTapped() })
-        sheet.addAction(UIAlertAction(title: L("Đăng xuất"), style: .default) { [weak self] _ in self?.logoutTapped() })
-        sheet.addAction(UIAlertAction(title: L("Xoá tài khoản"), style: .destructive) { [weak self] _ in self?.deleteTapped() })
-        sheet.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
-        if let popover = sheet.popoverPresentationController {
-            popover.sourceView = view
-            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-        }
-        present(sheet, animated: true)
-    }
-
-    /// Tên tài khoản kèm huy hiệu: tick đen (đã xác minh), tick xanh và nhãn Owner.
-    private func nameRow(_ cloud: MochyCloud) -> UIView {
-        let name = label(cloud.username ?? "", font: Theme.heavy(24), color: Theme.primaryText)
-        name.numberOfLines = 1
-        name.adjustsFontSizeToFitWidth = true
-        name.minimumScaleFactor = 0.6
-        let row = UIStackView(arrangedSubviews: [name])
-        row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = 6
-        let uname = (cloud.username ?? "").lowercased()
-        let tickCount = uname == "zepew.music" ? 10 : ((uname == "taojb" || uname == "thanhmehack") ? 1 : 0)
-        if tickCount > 0 {
-            // Tài khoản đặc biệt: taojb tick vàng, zepew.music nhiều tick xanh sau tên (nhiều tick thì thu nhỏ cho vừa màn hình).
-            let side: CGFloat = tickCount > 3 ? 16 : 24
-            if tickCount > 3 { row.spacing = 3 }
-            for _ in 0..<tickCount {
-                let tick = UIImageView(image: AccountAvatarButton.verifiedTick(size: side, color: uname == "taojb" ? AccountAvatarButton.goldTick : AccountAvatarButton.blueTick))
-                tick.setContentHuggingPriority(.required, for: .horizontal)
-                tick.setContentCompressionResistancePriority(.required, for: .horizontal)
-                tick.widthAnchor.constraint(equalToConstant: side).isActive = true
-                tick.heightAnchor.constraint(equalToConstant: side).isActive = true
-                row.addArrangedSubview(tick)
-            }
-        } else if cloud.isVerified || cloud.isBlue {
-            let tick = UIImageView(image: AccountAvatarButton.verifiedTick(size: 24, color: cloud.isBlue && !cloud.isVerified ? AccountAvatarButton.blueTick : .black))
-            tick.setContentHuggingPriority(.required, for: .horizontal)
-            tick.widthAnchor.constraint(equalToConstant: 24).isActive = true
-            tick.heightAnchor.constraint(equalToConstant: 24).isActive = true
-            row.addArrangedSubview(tick)
-        }
-        if cloud.isOwner {
-            let pill = UILabel()
-            pill.text = "  👑 OWNER  "
-            pill.font = Theme.bold(12)
-            pill.textColor = Theme.isDark ? .black : .white
-            pill.backgroundColor = Theme.isDark ? .white : .black
-            pill.layer.cornerRadius = 11
-            pill.clipsToBounds = true
-            pill.setContentHuggingPriority(.required, for: .horizontal)
-            pill.heightAnchor.constraint(equalToConstant: 22).isActive = true
-            row.addArrangedSubview(pill)
-        }
-        row.addArrangedSubview(UIView())
-        return row
-    }
+    @objc private func openEditProfile() { navigationController?.pushViewController(EditProfileViewController(), animated: true) }
 
     private func makeButton(_ title: String, filled: Bool, action: Selector, danger: Bool = false) -> UIButton {
         let b = GlassPillButton(frame: .zero)
@@ -387,41 +284,6 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
             self?.rebuild()
         }
     }
-
-    @objc private func pickAvatar() {
-        guard UIImagePickerController.isSourceTypeAvailable(.photoLibrary) else { info(L("Không mở được thư viện ảnh.")); return }
-        let picker = UIImagePickerController()
-        picker.sourceType = .photoLibrary
-        picker.allowsEditing = true   // cắt vuông ngay trong bộ chọn
-        picker.delegate = self
-        present(picker, animated: true)
-    }
-
-    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-        let image = (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage)
-        picker.dismiss(animated: true)
-        guard let picked = image else { return }
-        setBusy(true)
-        MochyCloud.shared.uploadAvatar(picked) { [weak self] error in
-            self?.setBusy(false)
-            if let error = error { self?.info(error) }
-            self?.rebuild()
-        }
-    }
-
-    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-        picker.dismiss(animated: true)
-    }
-
-    @objc private func removeAvatarTapped() {
-        setBusy(true)
-        MochyCloud.shared.removeAvatar { [weak self] error in
-            self?.setBusy(false)
-            if let error = error { self?.info(error) }
-            self?.rebuild()
-        }
-    }
-
 
     @objc private func logoutTapped() {
         MochyCloud.shared.logout()

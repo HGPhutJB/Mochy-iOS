@@ -58,8 +58,6 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
     private let messageLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private let header = UIView()
-    private let avatarView = UIImageView()
-    private let nameLabel = UILabel()
     private let countLabel = UILabel()
     private let grid = PlaylistGridView()
     private let card = PremiumProfileCard()
@@ -77,18 +75,10 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
         view.backgroundColor = Theme.background
 
         header.frame = CGRect(x: 0, y: 0, width: 320, height: 190)
-        avatarView.frame = CGRect(x: 0, y: 20, width: 96, height: 96)
-        avatarView.layer.cornerRadius = 48
-        avatarView.clipsToBounds = true
-        avatarView.image = AccountAvatarButton.render(letter: String(username.prefix(1)).uppercased(), photo: nil, side: 96)
-        nameLabel.font = Theme.heavy(22)
-        nameLabel.textColor = Theme.primaryText
-        nameLabel.textAlignment = .center
         countLabel.font = Theme.regular(14)
         countLabel.textColor = Theme.secondaryText
-        countLabel.textAlignment = .center
-        [avatarView, nameLabel, countLabel, card, grid].forEach { header.addSubview($0) }
-        card.isHidden = true
+        countLabel.textAlignment = .left
+        [countLabel, card, grid].forEach { header.addSubview($0) }
         grid.onSelect = { [weak self] list in
             guard let self = self else { return }
             self.navigationController?.pushViewController(SharedPlaylistViewController(playlist: list, owner: self.username), animated: true)
@@ -131,7 +121,6 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
             self.spinner.stopAnimating()
             if let profile = profile {
                 self.profile = profile
-                if let photo = profile.avatar { self.avatarView.image = AccountAvatarButton.render(letter: nil, photo: photo, side: 96) }
                 self.messageLabel.text = profile.playlists.isEmpty ? L("Người này chưa chia sẻ playlist nào.") : nil
                 self.grid.playlists = profile.playlists
                 self.layoutHeader()
@@ -152,38 +141,19 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
         let n = profile?.playlists.count ?? 0
         let gridWidth = w - 32
         let gridHeight = grid.height(forWidth: gridWidth)
-        if let p = profile, let style = p.premium {
-            // Hồ sơ Premium: thẻ biểu ngữ + tên theo font/màu người đó chọn (lấy từ máy chủ, không cần cập nhật app).
-            avatarView.isHidden = true; nameLabel.isHidden = true; card.isHidden = false
-            var st = style
-            st.hasBanner = p.banner != nil
-            card.custom = (p.username, p.avatar, st, p.banner)
-            card.refresh()
-            card.frame = CGRect(x: 16, y: 12, width: gridWidth, height: 206)
-            countLabel.text = Lf("%@ playlist công khai", n)
-            countLabel.frame = CGRect(x: 16, y: 226, width: w - 32, height: 20)
-            countLabel.textAlignment = .left
-            grid.frame = CGRect(x: 16, y: 256, width: gridWidth, height: gridHeight)
-            header.frame = CGRect(x: 0, y: 0, width: w, height: 256 + gridHeight + 20)
-            tableView.tableHeaderView = header
-            return
-        }
-        avatarView.isHidden = false; nameLabel.isHidden = false; card.isHidden = true
-        countLabel.textAlignment = .center
-        grid.frame = CGRect(x: 16, y: 190, width: gridWidth, height: gridHeight)
-        header.frame = CGRect(x: 0, y: 0, width: w, height: 190 + gridHeight + 20)
-        avatarView.center = CGPoint(x: w / 2, y: 68)
-        let text = NSMutableAttributedString(string: "@" + username + " ", attributes: [.font: Theme.heavy(22), .foregroundColor: Theme.primaryText])
-        if let tick = CloudSocial.tick(for: username, badges: profile?.badges ?? []) {
-            let attachment = NSTextAttachment()
-            attachment.image = tick
-            attachment.bounds = CGRect(x: 0, y: -3, width: 18, height: 18)
-            text.append(NSAttributedString(attachment: attachment))
-        }
-        nameLabel.attributedText = text
-        nameLabel.frame = CGRect(x: 16, y: 126, width: w - 32, height: 30)
+        // Mọi hồ sơ đều dùng thẻ kiểu Discord; Premium thì có biểu ngữ + tên theo font/màu người đó chọn (lấy từ máy chủ, không cần cập nhật app).
+        var st = profile?.premium ?? PremiumStyle()
+        st.hasBanner = profile?.banner != nil
+        card.custom = (profile?.username ?? username, profile?.avatar, st, profile?.banner)
+        card.customPremium = profile?.premium != nil
+        card.customBadges = profile?.badges ?? []
+        card.refresh()
+        let cardHeight = PremiumProfileCard.height(showsStats: false)
+        card.frame = CGRect(x: 16, y: 12, width: gridWidth, height: cardHeight)
         countLabel.text = profile == nil ? nil : Lf("%@ playlist công khai", n)
-        countLabel.frame = CGRect(x: 16, y: 156, width: w - 32, height: 20)
+        countLabel.frame = CGRect(x: 16, y: 12 + cardHeight + 8, width: w - 32, height: 20)
+        grid.frame = CGRect(x: 16, y: countLabel.frame.maxY + 10, width: gridWidth, height: gridHeight)
+        header.frame = CGRect(x: 0, y: 0, width: w, height: grid.frame.maxY + 20)
         tableView.tableHeaderView = header
     }
 

@@ -35,19 +35,24 @@ final class AccountAvatarButton: UIButton {
         setImage(image, for: .normal)
     }
 
-    /// Tick đen đã xác minh: hình tròn đen, dấu ✓ trắng, viền trắng mảnh để vẫn thấy trên nền tối.
+    /// Tick xanh (huy hiệu xanh, và các tài khoản đặc biệt).
     static let blueTick = UIColor(red: 0.11, green: 0.61, blue: 0.94, alpha: 1)
     /// Tick vàng riêng cho tài khoản taojb.
     static let goldTick = UIColor(red: 1.0, green: 0.78, blue: 0.14, alpha: 1)
 
-    static func verifiedTick(size s: CGFloat, color: UIColor = .black) -> UIImage {
+    /// Tick đã xác minh: hình tròn màu `color`, dấu ✓ trắng (đen nếu nền tròn rất sáng, để dấu không chìm). Tick đen có viền trắng mảnh để vẫn thấy
+    /// trên nền tối; `ring` nil = theo chế độ sáng/tối của app, true/false = ép (thẻ hồ sơ luôn tối nên truyền true).
+    static func verifiedTick(size s: CGFloat, color: UIColor = .black, ring: Bool? = nil) -> UIImage {
+        var whiteLevel: CGFloat = 0, whiteAlpha: CGFloat = 0
+        let lightFill = color.getWhite(&whiteLevel, alpha: &whiteAlpha) && whiteLevel > 0.85
+        let showRing = ring ?? Theme.isDark
         return UIGraphicsImageRenderer(size: CGSize(width: s, height: s)).image { ctx in
             let c = ctx.cgContext
             let inset = s * 0.04
             let rect = CGRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
             color.setFill()
             c.fillEllipse(in: rect)
-            UIColor(white: 1, alpha: Theme.isDark ? 0.9 : 0).setStroke()
+            UIColor(white: 1, alpha: showRing ? 0.9 : 0).setStroke()
             c.setLineWidth(s * 0.06)
             c.strokeEllipse(in: rect)
             let p = UIBezierPath()
@@ -57,7 +62,7 @@ final class AccountAvatarButton: UIButton {
             p.lineWidth = s * 0.11
             p.lineCapStyle = .round
             p.lineJoinStyle = .round
-            UIColor.white.setStroke()
+            (lightFill ? UIColor.black : UIColor.white).setStroke()
             p.stroke()
         }
     }
