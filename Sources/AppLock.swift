@@ -23,6 +23,7 @@ enum AppLock {
     static var isLocked: Bool { return window != nil }
     private static var leftAt: Date?
     private static var unlockedOnce = false
+    private static var unlocking = false
 
     /// Gọi khi mở app mới.
     static func lockNow() { present() }
@@ -40,16 +41,28 @@ enum AppLock {
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.windowLevel = UIWindow.Level.alert + 100
         let vc = AppLockViewController()
-        vc.onUnlock = {
-            UIView.animate(withDuration: 0.25, animations: { window?.alpha = 0 }, completion: { _ in
-                window?.isHidden = true
-                window = nil
-                NotificationCenter.default.post(name: .appUnlocked, object: nil)
-            })
-        }
+        vc.onUnlock = { unlock() }
         w.rootViewController = vc
+        window = w   // đặt trước khi hiện để mọi nơi hỏi `isLocked` trong lúc cửa sổ lên đều thấy đang khóa
         w.makeKeyAndVisible()
-        window = w
+    }
+
+    /// Mờ dần rồi ẩn cửa sổ khóa. Có thêm hẹn giờ dự phòng: nếu hoạt ảnh không gọi lại (completion) thì màn khóa vẫn đóng, không kẹt.
+    private static func unlock() {
+        guard let w = window, !unlocking else { return }
+        unlocking = true
+        var finished = false
+        let finish: () -> Void = {
+            guard !finished else { return }
+            finished = true
+            w.isHidden = true
+            if window === w { window = nil }
+            unlocking = false
+            (UIApplication.shared.delegate as? AppDelegate)?.window?.makeKey()   // trả quyền nhận chạm về cửa sổ chính
+            NotificationCenter.default.post(name: .appUnlocked, object: nil)
+        }
+        UIView.animate(withDuration: 0.25, animations: { w.alpha = 0 }, completion: { _ in finish() })
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { finish() }
     }
 
     static var lockedRemaining: TimeInterval {
@@ -74,16 +87,28 @@ enum AppLock {
     }
 }
 
-final class AppLockViewController: UIViewController, UITextFieldDelegate {
+/// Màn khóa dùng bàn phím tự vẽ (SecretPad.swift): không gọi bàn phím/bộ gõ của hệ thống nên không còn chuyện gõ Telex/VNI làm sai chữ,
+/// hay bàn phím hệ thống làm đứng giao diện trên máy jailbreak. Khi sai sẽ báo đã nhập bao nhiêu ký tự để dễ tìm lỗi gõ.
+final class AppLockViewController: UIViewController {
     var onUnlock: (() -> Void)?
-    private let field = MaskedTextField()
+    private let display = SecretDisplayView(placeholder: L("Mật khẩu"))
+    private let keyboard = SecretKeyboardView(style: .dark)
     private let message = UILabel()
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
-    private let snow = SnowOverlayView()   // tuyết rơi và đọng trên ô nhập mật khẩu (mùa Giáng sinh)
     private var timer: Timer?
     private var busy = false
+    private var lockoutShown = false
+    private var attempt = 0
+    private var watchdog: DispatchWorkItem?
+    private var activeObserver: NSObjectProtocol?
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    override var preferredStatusBarStyle: UIStatusBarStyle { return .lightContent }
+
+    deinit {
+        timer?.invalidate()
+        watchdog?.cancel()
+        if let o = activeObserver { NotificationCenter.default.removeObserver(o) }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -91,38 +116,21 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         blur.frame = view.bounds; blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(blur)
 
+        let upper = SecretPadLayout.install(keyboard, in: view, background: UIColor(white: 0.1, alpha: 1))
+        keyboard.returnTitle = "Enter"
+        keyboard.onKey = { [weak self] s in self?.display.insert(s) }
+        keyboard.onDelete = { [weak self] in self?.display.deleteBackward() }
+        keyboard.onReturn = { [weak self] in self?.submit() }
+
+        display.pastedHint = L("Đã dán. Bấm Enter để vào.")
+        display.onMessage = { [weak self] t in self?.showNote(t) }
+        display.onChange = { [weak self] in self?.typed() }
+
         let title = UILabel()
         title.text = L("Nhập mật khẩu để vào Mochy")
         title.textColor = .white; title.textAlignment = .center
         title.font = .systemFont(ofSize: 20, weight: .semibold)
-
-        field.placeholder = L("Mật khẩu")
-        field.textColor = .white; field.tintColor = .white
-        field.returnKeyType = .go; field.delegate = self
-        field.backgroundColor = UIColor(white: 1, alpha: 0.12)
-        field.layer.cornerRadius = 12
-        field.addGlassBorder(.radius(12), light: false)   // màn khóa luôn tối
-        field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1)); field.leftViewMode = .always
-        // Nút "Dán" riêng: menu Dán của hệ thống có thể bị cửa sổ khóa (mức rất cao) che mất nên không bấm được.
-        let paste = UIButton(type: .system)
-        paste.setTitle(L("Dán"), for: .normal)
-        paste.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
-        paste.tintColor = UIColor(white: 1, alpha: 0.85)
-        paste.frame = CGRect(x: 0, y: 0, width: 60, height: 48)
-        paste.addTarget(self, action: #selector(pasteTapped), for: .touchUpInside)
-        field.rightView = paste; field.rightViewMode = .always
-        field.attributedPlaceholder = NSAttributedString(string: L("Mật khẩu"), attributes: [.foregroundColor: UIColor(white: 1, alpha: 0.4)])
-
-        snow.frame = view.bounds
-        snow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        snow.extraEnabled = false   // tạm tắt tuyết ở màn khóa để loại trừ nó khỏi nguyên nhân gây đơ khi gõ mật khẩu
-        snow.surfacesProvider = { [weak self] in
-            guard let self = self, self.field.window != nil else { return [] }
-            let f = self.snow.convert(self.field.bounds, from: self.field)
-            guard f.width > 20 else { return [] }
-            return [SnowSurface(id: 1, frame: f, radius: self.field.layer.cornerRadius, maxHeight: 8)]
-        }
-        view.addSubview(snow)
+        title.numberOfLines = 0
 
         let gear = UIButton(type: .custom)
         gear.setImage(Icons.sliders(24).withRenderingMode(.alwaysTemplate), for: .normal)
@@ -140,27 +148,36 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         message.textColor = UIColor(white: 1, alpha: 0.7); message.textAlignment = .center
         message.font = .systemFont(ofSize: 13); message.numberOfLines = 0
 
-        let stack = UIStackView(arrangedSubviews: [title, field, message])
+        // Nhắc rõ đây là mật khẩu vào app, tránh nhập nhầm mật khẩu cập nhật của kênh Nhà phát triển (hai mật khẩu khác nhau).
+        let hint = UILabel()
+        hint.text = L("Mật khẩu vào app (khác mật khẩu cập nhật kênh Nhà phát triển)")
+        hint.textColor = UIColor(white: 1, alpha: 0.4); hint.textAlignment = .center
+        hint.font = .systemFont(ofSize: 11); hint.numberOfLines = 0
+
+        let stack = UIStackView(arrangedSubviews: [title, display, message, hint])
         stack.axis = .vertical; stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -60),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 32),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32),
-            field.heightAnchor.constraint(equalToConstant: 48),
+            stack.centerYAnchor.constraint(equalTo: upper.centerYAnchor, constant: 10),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28),
+            display.heightAnchor.constraint(equalToConstant: 48),
+            message.heightAnchor.constraint(greaterThanOrEqualToConstant: 34),   // giữ chỗ để khối chữ không nhảy khi thông báo hiện/ẩn
         ])
-        tick()
+
+        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
+                                                                queue: .main) { [weak self] _ in self?.refreshLockout() }
+        refreshLockout()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if AppLock.lockedRemaining == 0 && presentedViewController == nil { field.becomeFirstResponder() }
+        refreshLockout()
     }
 
     /// Cài đặt rút gọn (chỉ cập nhật phần mềm): để đổi sang kênh Ổn định khi bản Nhà phát triển đang bị khóa. Không mở khóa app.
     @objc private func openSettings() {
-        field.resignFirstResponder()
         let vc = SettingsViewController()
         vc.updateOnly = true
         let nav = UINavigationController(rootViewController: vc)
@@ -170,72 +187,100 @@ final class AppLockViewController: UIViewController, UITextFieldDelegate {
         present(nav, animated: true, completion: nil)
     }
 
-    private func tick() {
+    // MARK: Thông báo và khóa tạm
+
+    /// Thông báo ngắn (dán xong, clipboard trống…): không đè lên "đang kiểm tra" hay đếm ngược khóa tạm.
+    private func showNote(_ text: String) {
+        guard !busy, !lockoutShown else { return }
+        message.text = text
+    }
+
+    /// Gõ tiếp thì xóa thông báo cũ ("Sai mật khẩu…", "Đã dán…").
+    private func typed() {
+        guard !busy, !lockoutShown, message.text?.isEmpty == false else { return }
+        message.text = ""
+    }
+
+    private func updateInputState() {
+        let on = !busy && !lockoutShown
+        keyboard.isUserInteractionEnabled = on
+        display.isUserInteractionEnabled = on
+        keyboard.alpha = lockoutShown ? 0.4 : 1
+        display.alpha = lockoutShown ? 0.6 : 1
+    }
+
+    /// Cập nhật đếm ngược khi đang bị khóa tạm; hết khóa thì xóa dòng đếm ngược và mở lại bàn phím.
+    private func refreshLockout() {
         timer?.invalidate()
+        timer = nil
         let r = Int(AppLock.lockedRemaining.rounded(.up))
-        field.isEnabled = r == 0
         if r > 0 {
+            lockoutShown = true
             message.text = Lf("Nhập sai nhiều lần. Thử lại sau %@ giây.", r)
-            timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.tick() }
-        } else {
-            if message.text?.isEmpty == false && !busy { message.text = "" }
-            if view.window != nil && presentedViewController == nil { field.becomeFirstResponder() }
+            let t = Timer(timeInterval: 1, repeats: false) { [weak self] _ in self?.refreshLockout() }
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        } else if lockoutShown {
+            lockoutShown = false
+            message.text = ""
         }
+        updateInputState()
     }
 
-    @objc private func pasteTapped() {
-        // Đọc clipboard ở luồng nền: nếu dữ liệu đến từ thiết bị khác (Universal Clipboard) mà chậm thì app vẫn không bị đứng.
-        message.text = L("Đang dán…")
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let s = UIPasteboard.general.string
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                if let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
-                    self.field.setSecret(s)
-                    self.message.text = L("Đã dán. Bấm Enter để vào.")
-                } else {
-                    self.message.text = L("Clipboard đang trống. Hãy sao chép mật khẩu rồi bấm Dán lại.")
-                }
-            }
+    // MARK: Kiểm tra mật khẩu
+
+    private func submit() {
+        guard !busy, !lockoutShown, AppLock.lockedRemaining == 0 else { return }
+        let text = display.secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            message.text = Lf("Hãy nhập %@.", L("Mật khẩu").lowercased())
+            return
         }
-    }
-
-    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-        return field.applyEdit(range: range, replacement: string)
-    }
-
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        let text = field.secret.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy, !text.isEmpty else { return false }
         busy = true
-        // Không tắt ô nhập khi đang là first responder (dễ làm bàn phím/giao diện kẹt trên iOS 12): chỉ chặn chạm và hạ bàn phím.
-        field.resignFirstResponder()
-        view.isUserInteractionEnabled = false
+        attempt += 1
+        let mine = attempt
+        updateInputState()
         message.text = L("Đang kiểm tra…")
-        snow.removeFromSuperview()   // dừng tuyết trong lúc kiểm tra để loại trừ nó khỏi nguyên nhân gây đơ
         let began = CACurrentMediaTime()
+        let count = text.count
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let ok = AppLock.verify(text)
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.busy = false
-                self.view.isUserInteractionEnabled = true
-                if ok {
-                    self.message.text = Lf("Đúng (%@ ms), đang mở…", Int((CACurrentMediaTime() - began) * 1000))
-                    self.onUnlock?()
-                } else {
-                    self.field.clear()
-                    UINotificationFeedbackGenerator().notificationOccurred(.error)
-                    let a = CAKeyframeAnimation(keyPath: "transform.translation.x")
-                    a.values = [0, -10, 10, -8, 8, -4, 4, 0]; a.duration = 0.4
-                    self.field.layer.add(a, forKey: "shake")
-                    self.message.text = L("Sai mật khẩu.")
-                    self.tick()
-                    if AppLock.lockedRemaining == 0 { self.field.becomeFirstResponder() }
-                }
-            }
+            DispatchQueue.main.async { self?.verified(ok, attempt: mine, typedCount: count, began: began) }
         }
-        return false
+        // Nếu việc kiểm tra bị treo bất thường thì trả lại bàn phím thay vì kẹt mãi ở "Đang kiểm tra…".
+        let item = DispatchWorkItem { [weak self] in self?.checkTookTooLong(attempt: mine) }
+        watchdog?.cancel()
+        watchdog = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: item)
+    }
+
+    private func verified(_ ok: Bool, attempt mine: Int, typedCount: Int, began: CFTimeInterval) {
+        if ok {
+            watchdog?.cancel()
+            busy = true   // đã đúng: không nhận thêm thao tác trong lúc mở
+            updateInputState()
+            message.text = Lf("Đúng (%@ ms), đang mở…", Int((CACurrentMediaTime() - began) * 1000))
+            onUnlock?()
+            return
+        }
+        guard mine == attempt else { return }   // kết quả sai của một lượt đã quá hạn thì bỏ qua
+        watchdog?.cancel()
+        busy = false
+        display.clear()
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        let shake = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        shake.values = [0, -10, 10, -8, 8, -4, 4, 0]; shake.duration = 0.4
+        display.layer.add(shake, forKey: "shake")
+        message.text = Lf("Sai mật khẩu. Đã nhập %@ ký tự.", typedCount)
+        refreshLockout()   // nếu vừa bị khóa tạm thì dòng đếm ngược thay cho thông báo này
+    }
+
+    private func checkTookTooLong(attempt mine: Int) {
+        guard busy, mine == attempt else { return }
+        attempt += 1
+        busy = false
+        message.text = L("Kiểm tra quá lâu. Hãy thử lại.")
+        updateInputState()
     }
 }
 
