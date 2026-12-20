@@ -36,7 +36,10 @@ enum HeroCards {
             for u in base.unicodeScalars where CharacterSet.alphanumerics.contains(u) { kept.append(u) }
             return String(kept)
         }
-        let title = song.title.replacingOccurrences(of: "\\([^)]*\\)|\\[[^\\]]*\\]", with: "", options: .regularExpression)
+        // Bỏ đuôi " - Remastered 2011", " - Radio Edit"… rồi bỏ phần trong ngoặc: "Tên bài (Official Video)" → "Tên bài".
+        var head = song.title
+        if let dash = head.range(of: " - ") { head = String(head[..<dash.lowerBound]) }
+        let title = head.replacingOccurrences(of: "\\([^)]*\\)|\\[[^\\]]*\\]", with: "", options: .regularExpression)
         let firstArtist = song.artist.components(separatedBy: CharacterSet(charactersIn: ",&;/•·")).first ?? song.artist
         let t = fold(title)
         if t.isEmpty { return song.videoId }
@@ -510,10 +513,10 @@ final class HeroCarouselView: UIView, UIGestureRecognizerDelegate {
             cards = new
             var index = 0
             if new.count >= 2, !old.isEmpty, oldIndex != 0 {
+                // Thẻ đang xem còn trong danh sách mới thì ở lại thẻ đó; mất rồi (vừa bấm phát một gợi ý, đổi nguồn gợi ý…) thì về thẻ đầu
+                // = bài đang / vừa phát.
                 if let song = visible, let found = new.firstIndex(where: { HeroCards.same($0.song, song) }) {
                     index = found
-                } else {
-                    index = min(oldIndex, new.count - 1)
                 }
             }
             position = CGFloat(index)
