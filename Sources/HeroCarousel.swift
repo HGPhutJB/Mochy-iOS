@@ -599,8 +599,9 @@ final class HeroCarouselView: UIView, UIGestureRecognizerDelegate {
 
     // MARK: Cử chỉ
 
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === pan else { return true }
+    /// `UIView` đã có sẵn hàm này (nên phải `override`); cử chỉ vuốt của băng chuyền là delegate của chính view.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === pan else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
         guard cards.count > 1, bounds.width > 1 else { return false }
         let v = pan.velocity(in: self)
         return abs(v.x) > abs(v.y)
