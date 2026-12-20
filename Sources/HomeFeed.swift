@@ -75,6 +75,19 @@ final class HomeFeed {
         return (pool[day % pool.count], kicker)
     }
 
+    /// Các gợi ý cho băng rôn nhiều thẻ của kiểu Android: cùng hàng với `heroSong()`, xoay theo ngày; bài đầu tiên chính là bài của `heroSong()`.
+    /// `personal` = hàng "Dành cho bạn" theo gu (nhãn "Dành riêng cho bạn"), ngược lại là hàng chung (nhãn "Gợi ý hôm nay").
+    func heroPicks(limit: Int) -> (songs: [Song], personal: Bool)? {
+        let shelf = shelves.first(where: { $0.tag == "personal" }) ?? shelves.first(where: { $0.tag == "vn" }) ?? shelves.first
+        guard let s = shelf else { return nil }
+        let pool = Array(s.songs.prefix(10))
+        if pool.isEmpty || limit <= 0 { return nil }
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+        let start = day % pool.count
+        let picks = (0..<min(limit, pool.count)).map { pool[(start + $0) % pool.count] }
+        return (picks, s.tag == "personal")
+    }
+
     // MARK: - Tải
 
     private struct Raw {

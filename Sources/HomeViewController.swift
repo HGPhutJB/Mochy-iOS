@@ -189,6 +189,7 @@ final class AndroidHeroPill: UIControl {
     func set(title: String, icon image: UIImage) {
         label.attributedText = Theme.tracked(title, font: AppFont.system(16, .bold), em: -0.06, color: ink)
         icon.image = image.withRenderingMode(.alwaysTemplate)
+        accessibilityLabel = title
         setNeedsLayout()
     }
 
@@ -203,7 +204,11 @@ final class AndroidHeroPill: UIControl {
         icon.image = (kind == .play ? Icons.play(15) : Icons.forward(16)).withRenderingMode(.alwaysTemplate)
         addSubview(icon)
         addSubview(label)
-        addGlassBorder(.smoothPill)
+        clipsToBounds = true
+        addGlassBorder(.pill)   // viên thuốc tròn hẳn (RoundedCornerShape(50) của bản gốc), không phải siêu elip
+        isAccessibilityElement = true
+        accessibilityTraits = UIAccessibilityTraits.button
+        accessibilityLabel = title
         _ = Press3D.attach(to: self, maxTilt: 0, pressedScale: 0.94)
     }
 
@@ -221,7 +226,7 @@ final class AndroidHeroPill: UIControl {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        applyCorner(bounds.height / 2)
+        layer.cornerRadius = bounds.height / 2   // true capsule
         let h = bounds.height
         let lw = labelWidth
         let lh = ceil(label.font.lineHeight)
@@ -236,27 +241,26 @@ final class AndroidHeroPill: UIControl {
     }
 }
 
-/// Thẻ nổi bật đầu trang chủ: ảnh lớn, nhãn gợi ý, tên bài và nút Phát.
+/// Thẻ nổi bật đầu trang chủ. Kiểu Android: băng chuyền nhiều thẻ `HeroCarouselView` (tự chuyển, vuốt được) như bản gốc.
+/// Các kiểu khác: một thẻ bo góc có ảnh lớn, nhãn gợi ý, tên bài, nghệ sĩ và nút Phát / Xem.
 final class HeroView: UIView {
+    let carousel = HeroCarouselView()
     private let art = UIImageView()
     private let shade = GradientView()
     private let kickerLabel = UILabel()
     private let titleLabel = UILabel()
     private let artistLabel = UILabel()
     private let playButton = GlassPillButton(frame: .zero)
-    private var representedURL: URL?
     private let viewButton = GlassPillButton(frame: .zero)
-    private let aPlay = AndroidHeroPill(kind: .play, title: L("Phát"))
-    private let aView = AndroidHeroPill(kind: .view, title: L("Xem"))
-    private var kickerText = ""
+    private var representedURL: URL?
     private var heroBorder: GlassBorderView?
-    /// Hai dải mờ của poster (kiểu Android): trên cao 46% mờ 22, dưới cao 50% mờ 30 — mờ nhất sát mép, nhạt dần vào giữa.
-    private let blurTop = UIImageView()
-    private let blurBottom = UIImageView()
-    private var blurSource: UIImage?
-    private(set) var nowPlaying = false
     var onPlay: (() -> Void)?
     var onView: (() -> Void)?
+
+    /// Các view của thẻ đơn (kiểu không phải Android).
+    private var plainViews: [UIView] {
+        return [art, shade, kickerLabel, titleLabel, artistLabel, playButton, viewButton]
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -267,12 +271,6 @@ final class HeroView: UIView {
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
         addSubview(art)
-        for v in [blurTop, blurBottom] {
-            v.contentMode = .scaleAspectFill
-            v.clipsToBounds = true
-            v.isHidden = true
-            art.addSubview(v)
-        }
         shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.0).cgColor, UIColor(white: 0, alpha: 0.78).cgColor]
         shade.gradientLayer.locations = [0.35, 1.0]
         addSubview(shade)
@@ -302,11 +300,9 @@ final class HeroView: UIView {
         viewButton.addTarget(self, action: #selector(viewTapped), for: .touchUpInside)
         addSubview(viewButton)
 
-        aPlay.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
-        aView.addTarget(self, action: #selector(viewTapped), for: .touchUpInside)
-        addSubview(aPlay)
-        addSubview(aView)
-        heroBorder = addGlassBorder(.radius(26), light: false)   // chỉ hiện ở kiểu Gốc (thẻ bo 26); kiểu Android ảnh tràn khung và mờ dần nên không có viền
+        carousel.isHidden = true
+        addSubview(carousel)
+        heroBorder = addGlassBorder(.radius(26), light: false)   // chỉ hiện ở kiểu Mochy Remake (thẻ bo 26); kiểu Android ảnh tràn khung và mờ dần nên không có viền
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -325,25 +321,22 @@ final class HeroView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        let android = UIStyle.android
+        carousel.isHidden = !android
+        heroBorder?.isHidden = android
+        if android {
+            // Tràn khung, không bo góc, không nền: mép trên/dưới của ảnh mờ dần vào chính nền trang (không có nền xám lộ ra).
+            layer.cornerRadius = 0
+            backgroundColor = .clear
+            for v in plainViews { v.isHidden = true }
+            carousel.frame = bounds
+            return
+        }
+        layer.cornerRadius = 26
+        backgroundColor = Theme.placeholder
+        for v in plainViews { v.isHidden = false }
         art.frame = bounds
         shade.frame = bounds
-        heroBorder?.isHidden = UIStyle.android
-        if UIStyle.android { layoutAndroid(); return }
-        layer.cornerRadius = 26
-        art.layer.mask = nil; shade.layer.mask = nil
-        blurTop.isHidden = true; blurBottom.isHidden = true
-        shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.0).cgColor, UIColor(white: 0, alpha: 0.78).cgColor]
-        shade.gradientLayer.locations = [0.35, 1.0]
-        if titleLabel.attributedText != nil {   // vừa đổi từ Android về Gốc: trả lại chữ thường
-            let t = titleLabel.text, k = kickerLabel.text
-            titleLabel.attributedText = nil; kickerLabel.attributedText = nil
-            titleLabel.text = t; kickerLabel.text = k
-            titleLabel.font = Theme.heavy(28); titleLabel.textColor = .white
-            kickerLabel.font = AppFont.system(12, .heavy); kickerLabel.textColor = UIColor(white: 1, alpha: 0.78)
-        }
-        artistLabel.isHidden = false
-        for v in [aPlay, aView] { v.isHidden = true }
-        for v in [playButton, viewButton] { v.isHidden = false }
         let pad: CGFloat = 20
         let width = bounds.width - pad * 2
         playButton.frame = CGRect(x: pad, y: bounds.height - pad - 40, width: 112, height: 40)
@@ -355,100 +348,27 @@ final class HeroView: UIView {
         kickerLabel.frame = CGRect(x: pad, y: titleLabel.frame.minY - 6 - 16, width: width, height: 16)
     }
 
-    /// Bản Android: tràn khung, chữ lề 36, đáy 64, nhãn 16 bold trắng 69%, tên 24 bold tối đa 2 dòng, cách nút 11.
-    private func layoutAndroid() {
-        layer.cornerRadius = 0
-        // Các lớp mặt nạ không thuộc view nên mặc định tự chạy hoạt ảnh khi đổi khung/màu (xoay màn hình, đổi ảnh): tắt để không bị trượt.
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        // Mép trên và mép dưới của ảnh nổi bật mờ dần vào nền trang (không còn đường cắt cứng); chữ và nút không bị mờ theo.
-        for target in [art.layer, shade.layer] {
-            let m = (target.mask as? CAGradientLayer) ?? CAGradientLayer()
-            m.frame = bounds
-            m.startPoint = CGPoint(x: 0.5, y: 0); m.endPoint = CGPoint(x: 0.5, y: 1)
-            m.colors = [UIColor(white: 0, alpha: 0).cgColor, UIColor(white: 0, alpha: 0.55).cgColor, UIColor.black.cgColor, UIColor.black.cgColor, UIColor(white: 0, alpha: 0.5).cgColor, UIColor(white: 0, alpha: 0).cgColor]
-            m.locations = [0, 0.045, 0.14, 0.7, 0.88, 1]
-            target.mask = m
-        }
-        // Hai dải mờ của poster (HeroBlurBand): dải trên cao 46%, đậm nhất ở đỉnh; dải dưới cao 50%, đậm nhất ở đáy (sau chữ và nút).
-        func band(_ v: UIImageView, alphas: [CGFloat], at locations: [Double]) {
-            v.isHidden = false
-            v.frame = art.bounds
-            let m = (v.layer.mask as? CAGradientLayer) ?? CAGradientLayer()
-            m.frame = v.bounds
-            m.startPoint = CGPoint(x: 0.5, y: 0); m.endPoint = CGPoint(x: 0.5, y: 1)
-            m.colors = alphas.map { UIColor(white: 0, alpha: $0).cgColor }
-            m.locations = locations.map { NSNumber(value: $0) }
-            v.layer.mask = m
-        }
-        band(blurTop, alphas: [1, 0.85, 0, 0], at: [0, 0.35 * 0.46, 0.46, 1])
-        band(blurBottom, alphas: [0, 0, 0.85, 1], at: [0, 0.5, 0.5 + 0.55 * 0.5, 1])
-        ensureBlur()
-        // Lớp phủ đo từ HeroScrims (Android): tối 36% khắp ảnh, đậm dần ở đỉnh (0,86) và đáy (tới đen 0,989).
-        let stops: [(CGFloat, CGFloat)] = [(0, 0.86), (0.2199, 0.59), (0.463, 0), (0.533, 0), (0.7414, 0.59), (0.989, 1), (1, 1)]
-        shade.gradientLayer.colors = stops.map { UIColor(white: 0, alpha: 1 - 0.64 * (1 - $0.1)).cgColor }
-        shade.gradientLayer.locations = stops.map { NSNumber(value: Double($0.0)) }
-        aPlay.isHidden = false
-        aView.isHidden = true   // app gốc chỉ có một nút trên thẻ bài hát; nút "Xem →" chỉ có ở thẻ album/nghệ sĩ/playlist
-        for v in [playButton, viewButton] { v.isHidden = true }
-        let inset: CGFloat = 36
-        let w = bounds.width - inset * 2
-        let landscape = bounds.width > bounds.height
-        let bottom: CGFloat = landscape ? 46 : 64
-        let ph = AndroidHeroPill.height
-        aPlay.frame = CGRect(x: inset, y: bounds.height - bottom - ph, width: aPlay.preferredWidth, height: ph)
-        aView.frame = CGRect(x: aPlay.frame.maxX + 10, y: aPlay.frame.minY, width: aView.preferredWidth, height: ph)
-        let titleFont = AppFont.system(24, .bold)
-        let labelFont = AppFont.system(16, .bold)
-        titleLabel.attributedText = Theme.tracked(titleLabel.text ?? "", font: titleFont, em: -0.06, color: .white)
-        kickerLabel.attributedText = Theme.tracked(kickerText, font: labelFont, em: -0.06, color: UIColor(white: 1, alpha: 0.69))
-        artistLabel.isHidden = true
-        let tw = titleLabel.sizeThatFits(CGSize(width: w, height: 80))
-        let th = min(tw.height, 28 * 2 + 4)
-        titleLabel.frame = CGRect(x: inset, y: aPlay.frame.minY - 11 - th, width: w, height: th)
-        kickerLabel.frame = CGRect(x: inset, y: titleLabel.frame.minY - 4 - 19, width: w, height: 19)
+    /// Kiểu Android: danh sách thẻ của băng chuyền + bài đang phát (để đổi nhãn "Đang phát" / nút Tạm dừng).
+    func configure(cards: [HeroCard], currentSong: Song?, playing: Bool) {
+        carousel.configure(cards: cards, currentSong: currentSong, playing: playing)
     }
 
-    /// Làm bản mờ cho hai dải khi ảnh poster đổi (chỉ kiểu Android).
-    private func ensureBlur() {
-        guard UIStyle.android, let image = art.image, blurSource !== image else { return }
-        blurSource = image
-        HeroBlur.make(image, radius: 7) { [weak self] blurred in
-            guard let self = self, self.blurSource === image else { return }
-            self.blurTop.image = blurred
-        }
-        HeroBlur.make(image, radius: 10) { [weak self] blurred in
-            guard let self = self, self.blurSource === image else { return }
-            self.blurBottom.image = blurred
-        }
-    }
-
-    func configure(song: Song, kicker: String, nowPlaying: Bool = false, playing: Bool = false) {
-        self.nowPlaying = nowPlaying && UIStyle.android
-        if self.nowPlaying {
-            aPlay.set(title: playing ? L("Tạm dừng") : L("Phát"), icon: playing ? Icons.pause(15) : Icons.play(15))
-        } else {
-            aPlay.set(title: L("Phát"), icon: Icons.play(15))
-        }
-        kickerText = kicker
+    /// Các kiểu khác: một thẻ đơn.
+    func configure(song: Song, kicker: String) {
         kickerLabel.text = kicker
         titleLabel.text = song.title
         artistLabel.text = song.artist
-        artistLabel.isHidden = UIStyle.android
         setNeedsLayout()
         let url = song.largeThumbnailURL
         if representedURL == url && art.image != nil { return }
         representedURL = url
         art.image = nil
-        blurSource = nil; blurTop.image = nil; blurBottom.image = nil
         if let url = url {
             ImageLoader.shared.load(url) { [weak self] image in
                 guard let self = self, self.representedURL == url else { return }
                 UIView.transition(with: self.art, duration: 0.4, options: .transitionCrossDissolve, animations: {
                     self.art.image = image
                 }, completion: nil)
-                self.ensureBlur()
             }
         }
     }
@@ -487,6 +407,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private var shelves: [Shelf] = []
     private var heroSong: Song?
+    private var heroCards: [HeroCard] = []   // kiểu Android: các thẻ của băng rôn (thẻ đầu = bài đang / vừa phát)
     private var filter: Filter = .all
     private var didAnimate = false
     private var wasConfigured = SpotifyCanvas.isConfigured
@@ -631,10 +552,28 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         aSettings.setOverPage(t > 0.5)
     }
 
+    /// Đổi bài / phát / tạm dừng: thẻ đầu của băng rôn là bài đang phát, nhãn "Đang phát" và nút Tạm dừng theo trạng thái.
     @objc private func playerStateForHero() {
-        guard UIStyle.android, isViewLoaded, hero.superview != nil, let cur = PlayerEngine.shared.currentSong else { return }
-        heroSong = cur
-        hero.configure(song: cur, kicker: L("Đang phát"), nowPlaying: true, playing: PlayerEngine.shared.isPlaying)
+        guard UIStyle.android, isViewLoaded, hero.superview != nil else { return }
+        let hadHero = heroSong != nil
+        refreshHeroCards()
+        if hadHero != (heroSong != nil) { layoutHeader() }
+    }
+
+    /// Dựng lại các thẻ của băng rôn (kiểu Android) rồi đưa cho `HeroView`; cùng danh sách thì chỉ cập nhật nhãn/nút.
+    private func refreshHeroCards() {
+        let cards = filter == .all ? HeroCards.make() : []
+        heroCards = cards
+        heroSong = cards.first?.song
+        hero.configure(cards: cards, currentSong: PlayerEngine.shared.currentSong, playing: PlayerEngine.shared.isPlaying)
+    }
+
+    /// Cho phép băng rôn tự chuyển trang: chưa cuộn xuống quá 8% (HeroStillFrom), không có màn nào đè lên, không đang khóa app.
+    private func heroMayAdvance() -> Bool {
+        guard isViewLoaded, let window = view.window else { return false }
+        if AppLock.isLocked { return false }
+        if window.rootViewController?.presentedViewController != nil { return false }
+        return heroScrollProgress() <= 0.08
     }
 
     @objc private func xmasChanged() {
@@ -786,6 +725,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         applyChipStyle()
 
         hero.onPlay = { [weak self] in self?.playHero() }
+        hero.carousel.onPlayCard = { [weak self] card in self?.playCard(card) }
+        hero.carousel.canAdvance = { [weak self] in self?.heroMayAdvance() ?? false }
         hero.onView = { [weak self] in
             guard let self = self, let song = self.heroSong else { return }
             self.navigationController?.pushViewController(ArtistViewController(id: song.artistId, name: song.artist), animated: true)
@@ -933,14 +874,15 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let likedCard: [Shelf] = (UIStyle.android && !Library.shared.liked.isEmpty && filter == .all) ? [Shelf(title: "", songs: Array(Library.shared.liked.prefix(1)), tag: "androidLiked")] : []
         let all = xmas + recent + likedCard + (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // rồi "Dành cho bạn" (theo gu)
         shelves = filter.tag == nil ? all : all.filter { $0.tag == filter.tag || ($0.tag == ChristmasFeed.tag && filter == .global) }
-        if UIStyle.android, let cur = PlayerEngine.shared.currentSong {
-            // Giống bản gốc: đang phát thì thẻ nổi bật là bài đang phát, nút Tạm dừng / Phát.
-            heroSong = cur
-            self.hero.configure(song: cur, kicker: L("Đang phát"), nowPlaying: true, playing: PlayerEngine.shared.isPlaying)
+        if UIStyle.android {
+            // Giống bản gốc: băng rôn nhiều thẻ (bài đang / vừa phát đứng đầu, nút Tạm dừng / Phát), tự chuyển và vuốt được.
+            refreshHeroCards()
         } else if let hero = HomeFeed.shared.heroSong(), filter == .all {
+            heroCards = []
             heroSong = hero.song
             self.hero.configure(song: hero.song, kicker: hero.kicker)
         } else {
+            heroCards = []
             heroSong = nil
         }
         if shelves.isEmpty {
@@ -961,12 +903,30 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         reload(animated: false)
     }
 
+    /// Các kiểu không phải Android: nút Phát của thẻ đơn.
     private func playHero() {
         guard let song = heroSong else { return }
-        if hero.nowPlaying { PlayerEngine.shared.togglePlayPause(); return }
-        let pool = HomeFeed.shared.shelves.first(where: { $0.songs.contains(song) })?.songs ?? [song]
-        let index = pool.firstIndex(of: song) ?? 0
-        HomeFeed.shared.play(queue: pool, index: index)
+        playFromShelf(song)
+    }
+
+    /// Kiểu Android: nút Phát / Tạm dừng của một thẻ. Bài đang phát (hoặc cùng tên + nghệ sĩ với bài đang phát) thì bật/tắt phát.
+    private func playCard(_ card: HeroCard) {
+        if let cur = PlayerEngine.shared.currentSong, HeroCards.same(cur, card.song) {
+            PlayerEngine.shared.togglePlayPause()
+            return
+        }
+        playFromShelf(card.song)
+    }
+
+    /// Phát bài từ hàng chứa nó trên Trang chủ (để "bài kế" là các bài cùng hàng); không có thì phát từ danh sách nghe gần đây.
+    private func playFromShelf(_ song: Song) {
+        let shelfSongs = HomeFeed.shared.shelves.first(where: { $0.songs.contains(song) })?.songs
+        let pool = shelfSongs ?? Library.shared.recentSongs(limit: 14)
+        if let index = pool.firstIndex(of: song) {
+            HomeFeed.shared.play(queue: pool, index: index)
+        } else {
+            HomeFeed.shared.play(queue: [song], index: 0)
+        }
     }
 
     // MARK: - Bảng

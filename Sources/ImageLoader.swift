@@ -35,6 +35,11 @@ final class ImageLoader {
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
     }
 
+    /// Ảnh đã có sẵn trong bộ nhớ (không tải mạng); nil nếu chưa có.
+    func cachedImage(for url: URL) -> UIImage? {
+        return cache.object(forKey: url as NSURL)
+    }
+
     func load(_ url: URL, completion: @escaping (UIImage?) -> Void) {
         if let cached = cache.object(forKey: url as NSURL) {
             completion(cached)

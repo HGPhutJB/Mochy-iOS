@@ -707,6 +707,8 @@ enum EnglishStrings {
  "Hot hôm nay": "Today's hits",
  "Không tải được gợi ý từ Spotify. Kéo xuống để thử lại.": "Couldn't load Spotify suggestions. Pull down to retry.",
  "Dành riêng cho bạn": "Made for you",
+ "Gợi ý hôm nay": "Today's pick",
+ "Có thể bạn cũng thích": "You may also like",
  "Bạn hay nghe gần đây": "You've been listening to",
  "Nghe gần đây trên Spotify": "Recently played on Spotify",
  "Gu nhạc của bạn": "Your music taste",
