@@ -319,18 +319,35 @@ final class HeroView: UIView {
         onPlay?()
     }
 
+    /// Quãng bảng đang bị kéo xuống quá mép trên (điểm). Chỉ kiểu Android dùng: băng chuyền dài thêm đúng quãng đó về phía trên
+    /// (đỉnh ghim ở mép màn hình, đáy đi theo nội dung) nên ảnh phóng to dần và không bao giờ lộ nền phía sau.
+    private var stretch: CGFloat = 0
+
+    func setStretch(_ s: CGFloat) {
+        let v = UIStyle.android ? max(0, s) : 0
+        guard v != stretch else { return }
+        stretch = v
+        carousel.setStretch(v)
+        carousel.frame = CGRect(x: 0, y: -stretch, width: bounds.width, height: bounds.height + stretch)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let android = UIStyle.android
         carousel.isHidden = !android
         heroBorder?.isHidden = android
+        clipsToBounds = !android   // kiểu Android: băng chuyền được phép tràn lên phía trên khi kéo trang xuống (bảng đã cắt ở mép màn hình)
         if android {
-            // Tràn khung, không bo góc, không nền: mép trên/dưới của ảnh mờ dần vào chính nền trang (không có nền xám lộ ra).
+            // Tràn khung, không bo góc, không nền: ảnh phủ kín tới mép trên màn hình (đỉnh đặc, có lớp tối), chỉ mép dưới mờ dần vào nền trang.
             layer.cornerRadius = 0
             backgroundColor = .clear
             for v in plainViews { v.isHidden = true }
-            carousel.frame = bounds
+            carousel.frame = CGRect(x: 0, y: -stretch, width: bounds.width, height: bounds.height + stretch)
             return
+        }
+        if stretch != 0 {
+            stretch = 0
+            carousel.setStretch(0)
         }
         layer.cornerRadius = 26
         backgroundColor = Theme.placeholder
@@ -437,6 +454,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private let aTitle = UILabel()          // "Trang chủ" đậm 32, thay logo khi đã cuộn qua nửa poster
     private let aScrim = HomeTopScrimView() // dải mờ + tối dần ở đỉnh, hiện theo tiến độ cuộn
     private let aSettings = HomeSettingsButton()
+    private let liquid = LiquidPullView()   // kéo để làm mới kiểu "Liquid Spotlight" (chỉ kiểu Android)
+    private var pullDragging = false        // ngón tay đang kéo bảng (đặt ở WillBegin/DidEndDragging)
     private var androidBarHidden = false
     private var barSwapped = false          // đã cuộn qua nửa poster: thanh trên cùng đang ở trạng thái chữ "Trang chủ"
     private var barAnimator: UIViewPropertyAnimator?
@@ -465,8 +484,16 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             aTitle.attributedText = Theme.tracked(L("Trang chủ"), font: AppFont.font(32, .bold), em: -0.06, color: Theme.primaryText)
             aScrim.refreshTheme()
             tableView.contentInsetAdjustmentBehavior = .never
+            tableView.refreshControl = nil   // viên thuốc "Liquid Spotlight" thay cho vòng quay mặc định của iOS
         } else {
             tableView.contentInsetAdjustmentBehavior = .automatic
+            if tableView.refreshControl == nil {
+                let refresh = UIRefreshControl()
+                refresh.addTarget(self, action: #selector(pulledToRefresh(_:)), for: .valueChanged)
+                tableView.refreshControl = refresh
+            }
+            hero.setStretch(0)
+            liquid.reset()
         }
         aLogo.isHidden = !on
         aTitle.isHidden = !on
@@ -496,6 +523,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         aTitle.bounds = CGRect(x: 0, y: 0, width: min(aTitle.bounds.width + 2, max(0, w - AndroidSectionHeader.inset - 30 - 44)), height: aTitle.bounds.height)
         aTitle.center = CGPoint(x: AndroidSectionHeader.inset + aTitle.bounds.width / 2, y: cy)
         aScrim.frame = CGRect(x: 0, y: 0, width: w, height: top + HomeTopScrimView.barExtent)
+        // Viên thuốc làm mới đứng yên ở đúng hàng logo + nút Cài đặt, chừa hai bên cho chúng.
+        liquid.frame = view.bounds
+        liquid.restY = cy
+        liquid.sideClear = AndroidSectionHeader.inset + 38
         view.bringSubviewToFront(aScrim)
         view.bringSubviewToFront(aTitle)
         view.bringSubviewToFront(aLogo)
@@ -511,8 +542,34 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         return min(1, offset / collapse)
     }
 
+    /// Quãng bảng đang bị kéo xuống quá mép trên (điểm, ≥ 0).
+    private func currentPull() -> CGFloat {
+        return max(0, -(tableView.contentOffset.y + tableView.adjustedContentInset.top))
+    }
+
+    /// Kéo bảng xuống: thẻ nổi bật dài thêm ở phía trên (ảnh phóng to, mờ dần) và viên thuốc "Liquid Spotlight" vẽ theo quãng kéo.
+    private func updatePull() {
+        guard UIStyle.android else { return }
+        let pull = currentPull()
+        hero.setStretch(min(pull, 260))
+        liquid.update(pull: pull, dragging: pullDragging)
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        guard scrollView === tableView else { return }
+        pullDragging = true
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        guard scrollView === tableView else { return }
+        pullDragging = false
+        if UIStyle.android { liquid.endDragging() }
+    }
+
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === tableView, UIStyle.android, aScrim.superview != nil else { return }
+        guard scrollView === tableView else { return }
+        updatePull()
+        guard UIStyle.android, aScrim.superview != nil else { return }
         let p = heroScrollProgress()
         aScrim.progress = p
         aScrim.isHidden = p < 0.01
@@ -520,7 +577,14 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         if swapped != barSwapped {
             barSwapped = swapped
             animateBarSwap(to: swapped ? 1 : 0)
+            updateStatusBarOverHero()
         }
+    }
+
+    /// Kiểu Android: poster tràn lên tận mép trên và đỉnh poster luôn tối, nên khi poster còn ở đỉnh màn thì chữ thanh trạng thái phải sáng
+    /// (cả ở chế độ sáng, nơi mặc định là chữ đen). Cuộn qua nửa poster (thanh trên đổi sang chữ "Trang chủ" trên nền mờ sáng) thì trả về theo chế độ.
+    private func updateStatusBarOverHero() {
+        RootViewController.shared?.homeHeroOnTop = UIStyle.android && isViewLoaded && !hero.isHidden && !barSwapped
     }
 
     /// 600 ms, đường cong FastOutSlowIn (0,4 / 0 / 0,2 / 1) như tween của bản gốc; đổi chiều giữa chừng thì chạy tiếp từ trạng thái hiện tại.
@@ -649,9 +713,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.tableFooterView = UIView()
         tableView.estimatedSectionHeaderHeight = 0
         tableView.estimatedSectionFooterHeight = 0
-        let refresh = UIRefreshControl()
-        refresh.addTarget(self, action: #selector(pulledToRefresh(_:)), for: .valueChanged)
-        tableView.refreshControl = refresh
+        // Làm mới: kiểu Android dùng viên thuốc "Liquid Spotlight" (`liquid`), các kiểu khác giữ vòng quay mặc định (chọn ở applyAndroidChrome).
         view.addSubview(tableView)
 
         buildHeader()
@@ -665,6 +727,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         view.addSubview(statusLabel)
         spinner.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(spinner)
+        liquid.onRefresh = { [weak self] in self?.load(force: true) }
+        view.addSubview(liquid)   // nằm trên bảng; logo / chữ / nút Cài đặt (thêm sau ở applyAndroidChrome) nằm trên nó
 
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -688,11 +752,13 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         super.viewWillDisappear(animated)
         // Các màn đẩy lên từ Trang chủ (nghệ sĩ, playlist…) cần thanh điều hướng của chúng.
         if androidBarHidden, navigationController?.isNavigationBarHidden == true { navigationController?.setNavigationBarHidden(false, animated: false) }
+        RootViewController.shared?.homeHeroOnTop = false
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         applyAndroidChrome()
+        updateStatusBarOverHero()
         title = greetingText()
         // Vừa kết nối/ngắt Spotify ở nơi khác: tải lại gợi ý theo tài khoản.
         if wasConfigured != SpotifyCanvas.isConfigured {
@@ -826,6 +892,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             headerContainer.frame = CGRect(x: 0, y: 0, width: width, height: y)
             tableView.tableHeaderView = headerContainer
         }
+        if view.window != nil { updateStatusBarOverHero() }   // poster vừa hiện / ẩn thì chữ thanh trạng thái đổi theo
     }
 
     // MARK: Ảnh trái tim (trang Yêu thích)
@@ -854,6 +921,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         HomeFeed.shared.load(force: force) { [weak self] in
             guard let self = self else { return }
             self.tableView.refreshControl?.endRefreshing()
+            self.liquid.finish()
             self.spinner.stopAnimating()
             self.reload(animated: true)
             NotificationCenter.default.post(name: .homeLoaded, object: nil)

@@ -168,7 +168,11 @@ final class HeroPageView: UIView {
     private let blurBottom = UIImageView()
     /// Bản mờ 18 phủ cả ảnh, đậm dần theo độ lệch của trang khi chuyển (PageSwitchBlur).
     private let artSoft = UIImageView()
+    /// Bản mờ 34 cho cú kéo trang xuống để làm mới: càng kéo càng mờ, đậm ở đỉnh và nhạt dần xuống đáy (mờ lũy tiến).
+    private let artDeep = UIImageView()
     private let shade = GradientView()
+    /// Lớp tối thêm khi kéo xuống, để viên thuốc "Liquid Spotlight" ở đỉnh nổi lên rõ.
+    private let dim = UIView()
     private let textHolder = UIView()
     private let kickerLabel = UILabel()
     private let titleLabel = UILabel()
@@ -177,6 +181,15 @@ final class HeroPageView: UIView {
     private var lastNow: Bool?
     private var wipeMask: CAGradientLayer?
     private var wipeIncoming: Bool?
+    /// Phần băng rôn được kéo dài thêm lên phía trên khi người dùng kéo bảng xuống quá mép trên (đỉnh ghim ở mép màn hình, ảnh phóng to theo).
+    private(set) var stretch: CGFloat = 0
+    private var motionSoft: CGFloat = 0
+    /// Bộ nhớ đệm chiều cao tên bài theo bề rộng chữ (đo chữ mỗi lần kéo thì tốn).
+    private var fitWidth: CGFloat = -1
+    private var fitHeight: CGFloat = 0
+
+    /// Các nấc của lớp phủ tối đo từ HeroScrims (Android): (vị trí theo chiều cao lúc nghỉ, độ đậm).
+    private static let shadeStops: [(CGFloat, CGFloat)] = [(0, 0.86), (0.2199, 0.59), (0.463, 0), (0.533, 0), (0.7414, 0.59), (0.989, 1), (1, 1)]
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -187,20 +200,25 @@ final class HeroPageView: UIView {
         art.clipsToBounds = true
         art.backgroundColor = Theme.placeholder
         mediaHolder.addSubview(art)
-        for v in [blurTop, blurBottom, artSoft] {
+        for v in [blurTop, blurBottom, artSoft, artDeep] {
             v.contentMode = .scaleAspectFill
             v.clipsToBounds = true
             art.addSubview(v)
         }
         artSoft.alpha = 0
+        artDeep.alpha = 0
         addSubview(mediaHolder)
 
         // Lớp phủ đo từ HeroScrims (Android): tối 36% khắp ảnh, đậm dần ở đỉnh (0,86) và đáy (tới đen 0,989). Đứng yên, không trôi theo ảnh.
-        let stops: [(CGFloat, CGFloat)] = [(0, 0.86), (0.2199, 0.59), (0.463, 0), (0.533, 0), (0.7414, 0.59), (0.989, 1), (1, 1)]
-        shade.gradientLayer.colors = stops.map { UIColor(white: 0, alpha: 1 - 0.64 * (1 - $0.1)).cgColor }
-        shade.gradientLayer.locations = stops.map { NSNumber(value: Double($0.0)) }
+        // Vị trí các nấc đặt lại ở layoutSubviews (tính theo chiều cao lúc nghỉ, để phần kéo thêm khi kéo trang xuống chỉ dài ra ở đỉnh).
+        shade.gradientLayer.colors = HeroPageView.shadeStops.map { UIColor(white: 0, alpha: 1 - 0.64 * (1 - $0.1)).cgColor }
         shade.isUserInteractionEnabled = false
         addSubview(shade)
+
+        dim.backgroundColor = .black
+        dim.alpha = 0
+        dim.isUserInteractionEnabled = false
+        addSubview(dim)
 
         kickerLabel.numberOfLines = 1
         kickerLabel.lineBreakMode = .byTruncatingTail
@@ -226,6 +244,7 @@ final class HeroPageView: UIView {
         let title = song.artist.isEmpty ? song.title : song.title + " - " + song.artist
         titleLabel.attributedText = Theme.tracked(title, font: AppFont.system(24, .bold), em: -0.06, color: .white)
         kickerLabel.attributedText = nil
+        fitWidth = -1
         loadImage(song.largeThumbnailURL)
         setNeedsLayout()
     }
@@ -251,9 +270,12 @@ final class HeroPageView: UIView {
 
     private static let blurCache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
-        c.countLimit = 30
+        c.countLimit = 40
         return c
     }()
+
+    /// Các bán kính mờ của một thẻ: hai dải trên/dưới (7, 10), bản phủ khi chuyển trang (18) và bản phủ khi kéo trang xuống (34).
+    private static let blurRadii: [CGFloat] = [7, 10, 18, 34]
 
     private static func blurKey(_ url: URL, _ radius: CGFloat) -> NSString {
         return (url.absoluteString + "|" + String(Int(radius))) as NSString
@@ -266,6 +288,7 @@ final class HeroPageView: UIView {
         blurTop.image = nil
         blurBottom.image = nil
         artSoft.image = nil
+        artDeep.image = nil
         guard let url = url else { return }
         var immediate = true
         ImageLoader.shared.load(url) { [weak self] image in
@@ -283,7 +306,7 @@ final class HeroPageView: UIView {
     }
 
     private func fillBlur(from image: UIImage, url: URL) {
-        let jobs: [(UIImageView, CGFloat)] = [(blurTop, 7), (blurBottom, 10), (artSoft, 18)]
+        let jobs: [(UIImageView, CGFloat)] = [(blurTop, 7), (blurBottom, 10), (artSoft, 18), (artDeep, 34)]
         for (view, radius) in jobs {
             let key = HeroPageView.blurKey(url, radius)
             if let hit = HeroPageView.blurCache.object(forKey: key) {
@@ -303,7 +326,7 @@ final class HeroPageView: UIView {
     static func prewarm(_ url: URL) {
         ImageLoader.shared.load(url) { image in
             guard let image = image else { return }
-            for radius in [CGFloat(7), 10, 18] {
+            for radius in HeroPageView.blurRadii {
                 let key = HeroPageView.blurKey(url, radius)
                 if HeroPageView.blurCache.object(forKey: key) != nil { continue }
                 HeroBlur.make(image, radius: radius) { blurred in
@@ -332,12 +355,31 @@ final class HeroPageView: UIView {
         mediaHolder.transform = CGAffineTransform(translationX: c * w * 0.18, y: 0).scaledBy(x: s, y: s)
         textHolder.transform = CGAffineTransform(translationX: c * w * 0.6, y: 0)
         textHolder.alpha = max(0, min(1, 1 - 1.9 * a))
-        artSoft.alpha = min(1, 1.3 * a)
+        motionSoft = min(1, 1.3 * a)
+        updateBlurLevels()
         if let wipe = wipe {
             setWipe(wipe)
         } else if layer.mask != nil {
             layer.mask = nil
         }
+    }
+
+    /// Kéo bảng xuống quá mép trên: `s` là quãng kéo (điểm). Trang dài thêm `s` về phía trên nên ảnh phóng to theo (do khung cao hơn, ảnh lấp đầy khung),
+    /// bản mờ 18 hiện dần rồi bản mờ 34 đậm dần theo quãng kéo, kèm một lớp tối nhẹ. Bố cục tính lại ở layoutSubviews khi khung đổi.
+    func setStretch(_ s: CGFloat) {
+        let v = max(0, s)
+        guard v != stretch else { return }
+        stretch = v
+        updateBlurLevels()
+        setNeedsLayout()
+    }
+
+    /// Độ hiện của các bản mờ phủ ảnh: bản 18 theo lớn hơn của (độ lệch khi chuyển trang, quãng kéo/60); bản 34 từ quãng kéo 30 đến 140; lớp tối tới 42%.
+    private func updateBlurLevels() {
+        let s = stretch
+        artSoft.alpha = max(motionSoft, min(1, s / 60))
+        artDeep.alpha = max(0, min(1, (s - 30) / 110))
+        dim.alpha = 0.42 * max(0, min(1, s / 150))
     }
 
     private func setWipe(_ wipe: HeroWipe) {
@@ -387,31 +429,47 @@ final class HeroPageView: UIView {
             holder.center = CGPoint(x: size.width / 2, y: size.height / 2)
         }
         art.frame = mediaHolder.bounds
-        for v in [blurTop, blurBottom, artSoft] { v.frame = art.bounds }
+        for v in [blurTop, blurBottom, artSoft, artDeep] { v.frame = art.bounds }
         shade.frame = bounds
+        dim.frame = bounds
 
-        // Mép trên và mép dưới của ảnh nổi bật mờ dần vào nền trang (không còn đường cắt cứng); chữ và nút không bị mờ theo.
+        // Mọi vị trí nấc gradient tính theo chiều cao lúc nghỉ (`base`), phần kéo thêm `stretch` chỉ dài ra ở phía đỉnh:
+        // nhờ vậy khi kéo trang xuống, phần đáy (mép mờ dần, chữ, nút) giữ nguyên số đo.
+        let base = max(1, size.height - stretch)
+        let lift = stretch
+        let height = size.height
+        func at(_ x: CGFloat) -> NSNumber {
+            return NSNumber(value: Double(min(1, max(0, (lift + x * base) / height))))
+        }
+        let zero = NSNumber(value: 0.0)
+        let one = NSNumber(value: 1.0)
+        shade.gradientLayer.locations = HeroPageView.shadeStops.map { at($0.0) }
+
+        // Chỉ mép DƯỚI của ảnh nổi bật mờ dần vào nền trang. Mép trên để đặc: trước đây mép trên cũng mờ dần nên dải nền động phía sau
+        // (đỏ mùa Giáng sinh ở chế độ tối, xanh nhạt ở chế độ sáng) lộ ra thành một dải ngay sát đỉnh; giờ lớp tối của `shade` phủ kín đỉnh.
         for target in [art.layer, shade.layer] {
             let m = (target.mask as? CAGradientLayer) ?? CAGradientLayer()
             m.frame = target.bounds
             m.startPoint = CGPoint(x: 0.5, y: 0)
             m.endPoint = CGPoint(x: 0.5, y: 1)
-            m.colors = [UIColor(white: 0, alpha: 0).cgColor, UIColor(white: 0, alpha: 0.55).cgColor, UIColor.black.cgColor, UIColor.black.cgColor, UIColor(white: 0, alpha: 0.5).cgColor, UIColor(white: 0, alpha: 0).cgColor]
-            m.locations = [0, 0.045, 0.14, 0.7, 0.88, 1]
+            m.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor(white: 0, alpha: 0.5).cgColor, UIColor(white: 0, alpha: 0).cgColor]
+            m.locations = [zero, at(0.7), at(0.88), one]
             target.mask = m
         }
         // Hai dải mờ của poster (HeroBlurBand): dải trên cao 46%, đậm nhất ở đỉnh; dải dưới cao 50%, đậm nhất ở đáy (sau chữ và nút).
-        func band(_ v: UIImageView, alphas: [CGFloat], at locations: [Double]) {
+        func band(_ v: UIImageView, alphas: [CGFloat], at locations: [NSNumber]) {
             let m = (v.layer.mask as? CAGradientLayer) ?? CAGradientLayer()
             m.frame = v.bounds
             m.startPoint = CGPoint(x: 0.5, y: 0)
             m.endPoint = CGPoint(x: 0.5, y: 1)
             m.colors = alphas.map { UIColor(white: 0, alpha: $0).cgColor }
-            m.locations = locations.map { NSNumber(value: $0) }
+            m.locations = locations
             v.layer.mask = m
         }
-        band(blurTop, alphas: [1, 0.85, 0, 0], at: [0, 0.35 * 0.46, 0.46, 1])
-        band(blurBottom, alphas: [0, 0, 0.85, 1], at: [0, 0.5, 0.5 + 0.55 * 0.5, 1])
+        band(blurTop, alphas: [1, 0.85, 0, 0], at: [zero, at(0.35 * 0.46), at(0.46), one])
+        band(blurBottom, alphas: [0, 0, 0.85, 1], at: [zero, at(0.5), at(0.5 + 0.55 * 0.5), one])
+        // Bản mờ lũy tiến khi kéo trang xuống: đậm nhất ở đỉnh (chỗ ảnh bị kéo giãn nhiều nhất), nhạt dần về phía chữ.
+        band(artDeep, alphas: [1, 0.55], at: [zero, one])
 
         let inset: CGFloat = 36
         let textWidth = max(0, size.width - inset * 2)
@@ -422,8 +480,11 @@ final class HeroPageView: UIView {
         let pillTop = size.height - bottom - ph
         pill.bounds = CGRect(x: 0, y: 0, width: pw, height: ph)
         pill.center = CGPoint(x: inset + pw / 2, y: pillTop + ph / 2)
-        let fitted = titleLabel.sizeThatFits(CGSize(width: textWidth, height: 80))
-        let th = min(ceil(fitted.height), 28 * 2 + 4)
+        if fitWidth != textWidth {
+            fitWidth = textWidth
+            fitHeight = ceil(titleLabel.sizeThatFits(CGSize(width: textWidth, height: 80)).height)
+        }
+        let th = min(fitHeight, 28 * 2 + 4)
         titleLabel.frame = CGRect(x: inset, y: pillTop - 11 - th, width: textWidth, height: th)
         kickerLabel.frame = CGRect(x: inset, y: titleLabel.frame.minY - 19, width: textWidth, height: 19)
     }
@@ -474,6 +535,8 @@ final class HeroCarouselView: UIView, UIGestureRecognizerDelegate {
     private var lastTick: CFTimeInterval = 0
     private var advanceTimer: Timer?
     private let pan = UIPanGestureRecognizer()
+    /// Quãng bảng đang bị kéo xuống quá mép trên (điểm); khung của băng chuyền dài thêm đúng bằng quãng này về phía trên.
+    private(set) var stretch: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -526,6 +589,14 @@ final class HeroCarouselView: UIView, UIGestureRecognizerDelegate {
             scheduleAdvance()
         }
         render()
+    }
+
+    /// Báo cho các trang biết bảng đang bị kéo xuống `s` điểm (để chỉnh độ mờ + lớp tối). Phải gọi TRƯỚC khi đổi khung của băng chuyền.
+    func setStretch(_ s: CGFloat) {
+        let v = max(0, s)
+        guard v != stretch else { return }
+        stretch = v
+        for p in pages { p.setStretch(v) }
     }
 
     private func isCurrent(_ card: HeroCard) -> Bool {
@@ -767,7 +838,7 @@ final class HeroCarouselView: UIView, UIGestureRecognizerDelegate {
     /// Như bản gốc: không tự chuyển khi đã cuộn xuống, khi có màn khác đè lên, khi ứng dụng không ở trước mặt,
     /// khi bật "Giảm chuyển động", hoặc khi ảnh của trang kế chưa tải xong.
     private func mayAdvance() -> Bool {
-        guard cards.count > 1, window != nil, !dragging, !animating, bounds.width > 1 else { return false }
+        guard cards.count > 1, window != nil, !dragging, !animating, bounds.width > 1, stretch < 1 else { return false }   // đang kéo trang xuống để làm mới thì đứng yên
         guard !UIAccessibility.isReduceMotionEnabled, UIApplication.shared.applicationState == .active else { return false }
         if let gate = canAdvance, !gate() { return false }
         let next = heroMod(Int(position.rounded()) + 1, cards.count)

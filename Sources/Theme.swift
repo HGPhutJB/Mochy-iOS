@@ -46,6 +46,16 @@ enum Theme {
         return defaultAccent
     }
 
+    /// Màu nhấn dùng cho CHỮ nằm trên nền trang. Chế độ tối giữ nguyên; chế độ sáng thì đậm lại (độ sáng tối đa 0,6) vì màu nhấn theo bìa khá sáng
+    /// (0,78) nên chữ chìm vào nền trắng / nền động nhạt cùng tông.
+    static var accentInk: UIColor {
+        let base = accent
+        guard !isDark else { return base }
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard base.getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return base }
+        return UIColor(hue: h, saturation: min(1, s * 1.1), brightness: min(b, 0.6), alpha: a)
+    }
+
     /// Lấy tông màu của bìa nhưng giữ đủ đậm và sáng để không bị chìm (bìa xám/đen trắng thì dùng màu mặc định).
     static func updateSongAccent(from image: UIImage?) {
         var color: UIColor?

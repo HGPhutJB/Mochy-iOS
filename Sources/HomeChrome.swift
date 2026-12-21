@@ -98,7 +98,7 @@ final class AndroidSectionHeader: UIControl {
         let b = UIButton(type: .system)
         b.setTitle(title, for: .normal)
         b.titleLabel?.font = Theme.bold(14)
-        b.setTitleColor(Theme.accent, for: .normal)
+        b.setTitleColor(Theme.accentInk, for: .normal)   // chế độ sáng: đậm lại để đọc được trên nền nhạt
         b.addTarget(target, action: action, for: .touchUpInside)
         content.isUserInteractionEnabled = true   // nút phụ nằm trong khối nội dung nên khối này phải nhận chạm
         content.addSubview(b)
@@ -274,5 +274,518 @@ enum HeroBlur {
             }
             DispatchQueue.main.async { completion(result) }
         }
+    }
+}
+
+
+// MARK: - Kéo để làm mới kiểu "Liquid Spotlight"
+
+/// Kéo bảng xuống để làm mới kiểu "Liquid Spotlight" (theo bản mô tả web): giọt chất lỏng đen #070709 bám mép trên → kéo giãn có cổ →
+/// đứt cổ thành viên thuốc ~180×46 kèm gợn kính mờ, chữ HUD rõ nét nằm trên cùng.
+/// Quãng kéo lấy từ độ lệch của bảng (iOS đã có sẵn lực cản của lò xo nảy). Các pha theo quãng kéo `p` (điểm):
+/// neo 0…22 giọt phình ra ở mép; kéo giãn 22…80 giọt rơi dần xuống, cổ mảnh dần; ≥ 80 đứt cổ, hiện viên thuốc "Thả để làm mới".
+/// Thả tay: chưa qua ngưỡng thì giọt rút lên theo nhịp nảy của bảng; qua ngưỡng thì viên thuốc đứng yên ở hàng logo + Cài đặt,
+/// quay "Đang làm mới…", xong hiện "Đã cập nhật" chừng 0,65 s rồi co lại vào mép. View này không nhận chạm.
+final class LiquidPullView: UIView {
+    enum State { case idle, pulling, armed, refreshing, done }
+
+    /// Quãng kéo (điểm) để đứt cổ và đủ điều kiện làm mới.
+    static let threshold: CGFloat = 80
+    private static let anchorEnd: CGFloat = 22
+    private static let dropRadius: CGFloat = 15
+    private static let pillHeight: CGFloat = 46
+    private static let rippleSide: CGFloat = 340
+    /// Thời gian tối thiểu hiện "Đang làm mới…" (kể cả khi tải xong rất nhanh) và thời gian chờ tối đa trước khi tự kết thúc.
+    private static let minRefresh: TimeInterval = 0.9
+    private static let maxRefresh: TimeInterval = 15
+    private static let ink = UIColor(red: 7 / 255, green: 7 / 255, blue: 9 / 255, alpha: 1)
+
+    private(set) var state: State = .idle
+    /// Tâm dọc của viên thuốc khi đứng yên (hàng logo + Cài đặt của thanh trên cùng). Trang chủ đặt lại mỗi lần bố cục.
+    var restY: CGFloat = 56
+    /// Lề hai bên mà viên thuốc không được chạm vào (logo bên trái, nút Cài đặt bên phải).
+    var sideClear: CGFloat = 74
+    /// Gọi khi người dùng thả tay sau khi đã đứt cổ: nơi gọi bắt đầu tải lại rồi gọi `finish()` khi xong.
+    var onRefresh: (() -> Void)?
+
+    private enum HudMode { case arrow, spinning, done }
+
+    private let ripple = UIVisualEffectView(effect: nil)
+    private let shapes = UIView()
+    private let neck = CAShapeLayer()    // phần bám mép + cổ + giọt (trước khi đứt)
+    private let pill = CAShapeLayer()    // viên thuốc (sau khi đứt)
+    private let rim = CAShapeLayer()     // viền sáng ở mép trên của viên thuốc (inset 0 1px 0 rgba(255,255,255,.28))
+    private let hud = UIView()
+    private let label = UILabel()
+    private let icon = UIView()
+    private let spin = CAShapeLayer()
+    private let check = UIImageView()
+
+    private var pinched = false
+    private var pillWidth: CGFloat = 150
+    private var drift: CGFloat = 0
+    private var generation = 0
+    private var rippleGeneration = 0
+    private var refreshStart: CFTimeInterval = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        isHidden = true
+
+        ripple.isUserInteractionEnabled = false
+        ripple.clipsToBounds = true
+        ripple.layer.cornerRadius = LiquidPullView.rippleSide / 2
+        ripple.bounds = CGRect(x: 0, y: 0, width: LiquidPullView.rippleSide, height: LiquidPullView.rippleSide)
+        ripple.isHidden = true
+        addSubview(ripple)
+
+        shapes.isUserInteractionEnabled = false
+        addSubview(shapes)
+        for l in [neck, pill] {
+            l.fillColor = LiquidPullView.ink.cgColor
+            l.strokeColor = UIColor(white: 1, alpha: 0.16).cgColor   // viền kính rgba(255,255,255,.16)
+            l.lineWidth = 1
+            l.opacity = 0
+            shapes.layer.addSublayer(l)
+        }
+        pill.shadowColor = UIColor.black.cgColor
+        pill.shadowOpacity = 0.35
+        pill.shadowRadius = 10
+        pill.shadowOffset = CGSize(width: 0, height: 4)
+        rim.fillColor = nil
+        rim.strokeColor = UIColor(white: 1, alpha: 0.28).cgColor
+        rim.lineWidth = 1
+        rim.lineCap = .round
+        rim.opacity = 0
+        shapes.layer.addSublayer(rim)
+
+        hud.isUserInteractionEnabled = false
+        hud.alpha = 0
+        addSubview(hud)
+        label.font = AppFont.system(14, .semibold)
+        label.textColor = .white
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.78
+        label.lineBreakMode = .byClipping
+        hud.addSubview(label)
+        hud.addSubview(icon)
+        // Vòng quay: cung 270° bán kính 7, nét 2, đầu tròn.
+        spin.frame = CGRect(x: 0, y: 0, width: 18, height: 18)
+        spin.fillColor = nil
+        spin.strokeColor = UIColor.white.cgColor
+        spin.lineWidth = 2
+        spin.lineCap = .round
+        spin.path = UIBezierPath(arcCenter: CGPoint(x: 9, y: 9), radius: 7, startAngle: -.pi / 2, endAngle: .pi, clockwise: true).cgPath
+        icon.layer.addSublayer(spin)
+        check.image = Icons.check(18)
+        check.tintColor = .white
+        check.frame = CGRect(x: 0, y: 0, width: 18, height: 18)
+        check.alpha = 0
+        icon.addSubview(check)
+    }
+
+    required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shapes.frame = bounds
+        for l in [neck, pill, rim] { l.frame = shapes.bounds }
+        CATransaction.commit()
+    }
+
+    // MARK: Hình học
+
+    private var maxPillWidth: CGFloat { return max(150, bounds.width - 2 * sideClear) }
+
+    /// Viên thuốc (hai nửa tròn + hai đoạn thẳng); luôn cùng cấu trúc đường vẽ nên chuyển hình giữa giọt tròn (w = h) và viên thuốc được mượt.
+    private func capsule(center c: CGPoint, width w: CGFloat, height h: CGFloat) -> CGPath {
+        let r = h / 2
+        let x0 = c.x - w / 2
+        let x1 = c.x + w / 2
+        let p = UIBezierPath()
+        p.move(to: CGPoint(x: x0 + r, y: c.y - r))
+        p.addLine(to: CGPoint(x: x1 - r, y: c.y - r))
+        p.addArc(withCenter: CGPoint(x: x1 - r, y: c.y), radius: r, startAngle: -.pi / 2, endAngle: .pi / 2, clockwise: true)
+        p.addLine(to: CGPoint(x: x0 + r, y: c.y + r))
+        p.addArc(withCenter: CGPoint(x: x0 + r, y: c.y), radius: r, startAngle: .pi / 2, endAngle: .pi * 1.5, clockwise: true)
+        p.close()
+        return p.cgPath
+    }
+
+    /// Chỉ nửa trên của viền viên thuốc (cung trái trên + cạnh trên + cung phải trên), để vẽ viền sáng ở mép trên.
+    private func rimPath(center c: CGPoint, width w: CGFloat, height h: CGFloat) -> CGPath {
+        let r = h / 2 - 0.5
+        let x0 = c.x - w / 2 + 0.5
+        let x1 = c.x + w / 2 - 0.5
+        let p = UIBezierPath()
+        p.addArc(withCenter: CGPoint(x: x0 + r, y: c.y), radius: r, startAngle: .pi * 1.16, endAngle: .pi * 1.5, clockwise: true)
+        p.addLine(to: CGPoint(x: x1 - r, y: c.y - r))
+        p.addArc(withCenter: CGPoint(x: x1 - r, y: c.y), radius: r, startAngle: .pi * 1.5, endAngle: .pi * 1.84, clockwise: true)
+        return p.cgPath
+    }
+
+    /// Hình giọt + cổ nối lên mép trên theo quãng kéo `p` (< ngưỡng): miệng ở trên màn hình, cổ thắt dần rồi xòe ra tiếp tuyến với giọt tròn.
+    private func liquidPath(pull p: CGFloat) -> CGPath {
+        let t = LiquidPullView.threshold
+        let a = LiquidPullView.anchorEnd
+        let cx = bounds.midX
+        let t1 = min(1, max(0, p / a))
+        let t2 = min(1, max(0, (p - a) / (t - a)))
+        let e1 = 1 - (1 - t1) * (1 - t1)
+        let r = max(0.5, 23 * e1 - 8 * t2)                                  // bán kính giọt: 0 → 23 → 15
+        let s2 = t2 * t2 * (3 - 2 * t2)
+        let cy = t2 <= 0 ? (-4 + 18 * e1) : (14 + (restY - 14) * s2)        // giọt rơi từ mép tới chỗ nghỉ
+        let dropTop = cy - r
+        let top = min(-10, dropTop - 8)                                     // miệng nằm trên màn hình nên không thấy cạnh trên
+        let yw = top + (dropTop - top) * 0.55                               // chỗ eo của cổ
+        let halfTop = (46 - 10 * t2) / 2
+        let waist = max(0, r * 0.8 * (1 - pow(t2, 1.6)))                    // nửa bề rộng chỗ eo: mảnh dần tới 0 lúc đứt cổ
+        let gamma: CGFloat = 0.9                                            // điểm nối với giọt tròn, tính từ đỉnh giọt
+        let sg = sin(gamma)
+        let cg = cos(gamma)
+        let pdx = r * sg
+        let pdy = cy - r * cg
+        let k = max(2, hypot(pdx - waist, pdy - yw)) * 0.45
+
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: cx - halfTop, y: top))
+        path.addCurve(to: CGPoint(x: cx - waist, y: yw),
+                      controlPoint1: CGPoint(x: cx - halfTop, y: top + (yw - top) * 0.6),
+                      controlPoint2: CGPoint(x: cx - waist, y: yw - (yw - top) * 0.45))
+        path.addCurve(to: CGPoint(x: cx - pdx, y: pdy),
+                      controlPoint1: CGPoint(x: cx - waist, y: yw + (pdy - yw) * 0.5),
+                      controlPoint2: CGPoint(x: cx - pdx + cg * k, y: pdy - sg * k))
+        // Vòng quanh đáy giọt: từ điểm nối bên trái (góc π + (π/2 − γ)) giảm dần qua trái, đáy, phải tới điểm nối bên phải.
+        let halfPi = CGFloat.pi / 2
+        let arcStart: CGFloat = CGFloat.pi + (halfPi - gamma)
+        let arcEnd: CGFloat = -(halfPi - gamma)
+        path.addArc(withCenter: CGPoint(x: cx, y: cy), radius: r,
+                    startAngle: arcStart, endAngle: arcEnd, clockwise: false)
+        path.addCurve(to: CGPoint(x: cx + waist, y: yw),
+                      controlPoint1: CGPoint(x: cx + pdx - cg * k, y: pdy - sg * k),
+                      controlPoint2: CGPoint(x: cx + waist, y: yw + (pdy - yw) * 0.5))
+        path.addCurve(to: CGPoint(x: cx + halfTop, y: top),
+                      controlPoint1: CGPoint(x: cx + waist, y: yw - (yw - top) * 0.45),
+                      controlPoint2: CGPoint(x: cx + halfTop, y: top + (yw - top) * 0.6))
+        path.close()
+        return path.cgPath
+    }
+
+    // MARK: Cập nhật theo cử chỉ
+
+    /// Gọi mỗi lần bảng cuộn. `pull` = quãng bảng bị kéo xuống quá mép trên (≥ 0), `dragging` = ngón tay còn đang kéo.
+    func update(pull rawPull: CGFloat, dragging: Bool) {
+        if state == .refreshing || state == .done { return }   // viên thuốc đứng yên ở chỗ nghỉ
+        if rawPull < 0.5 {
+            if state != .idle { reset() }
+            return
+        }
+        if isHidden { isHidden = false }
+        if state == .idle { state = .pulling }
+        let t = LiquidPullView.threshold
+        let wantArmed = dragging && rawPull >= t
+        if wantArmed && !pinched {
+            pinch()
+        } else if pinched && (!dragging || rawPull < t - 6) {
+            unpinch()
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if pinched {
+            // Sau khi đứt cổ viên thuốc chỉ nhích xuống thêm một chút theo ngón tay, vòng quay xoay theo độ căng.
+            setDrift(min(max(0, rawPull - t), 60) * 0.16)
+            spin.setAffineTransform(CGAffineTransform(rotationAngle: (rawPull - t) * 0.06))
+        } else {
+            neck.path = liquidPath(pull: min(rawPull, t - 0.01))
+            neck.opacity = 1
+        }
+        CATransaction.commit()
+    }
+
+    /// Gọi khi ngón tay nhấc lên. Đã đứt cổ thì bắt đầu làm mới (gọi `onRefresh`); chưa thì để giọt rút lên theo nhịp nảy của bảng.
+    func endDragging() {
+        guard state == .armed else { return }
+        state = .refreshing
+        refreshStart = CACurrentMediaTime()
+        generation += 1
+        let gen = generation
+        spin.setAffineTransform(.identity)
+        setHUD(L("Đang làm mới…"), mode: .spinning)
+        morphPill(duration: 0.3)
+        settleDrift(duration: 0.3)
+        onRefresh?()
+        after(LiquidPullView.maxRefresh, gen) { [weak self] in self?.finish() }
+    }
+
+    /// Làm mới xong: hiện "Đã cập nhật" rồi co viên thuốc lại vào mép trên. Gọi nhiều lần cũng chỉ có tác dụng một lần.
+    func finish() {
+        guard state == .refreshing else { return }
+        state = .done
+        generation += 1
+        let gen = generation
+        let wait = max(0, LiquidPullView.minRefresh - (CACurrentMediaTime() - refreshStart))
+        after(wait, gen) { [weak self] in
+            guard let self = self else { return }
+            self.setHUD(L("Đã cập nhật"), mode: .done)
+            self.morphPill(duration: 0.28)
+            self.after(0.65, gen) { [weak self] in self?.retract(gen) }
+        }
+    }
+
+    private func after(_ delay: TimeInterval, _ gen: Int, _ block: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self = self, self.generation == gen else { return }
+            block()
+        }
+    }
+
+    // MARK: Chuyển pha
+
+    /// Đứt cổ: giọt tròn (bán kính 15 ở đúng chỗ cuối pha kéo giãn) nở thành viên thuốc bằng lò xo, cổ tan đi, gợn kính mờ lan ra, HUD hiện lên.
+    private func pinch() {
+        pinched = true
+        state = .armed
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        setHUD(L("Thả để làm mới"), mode: .arrow)
+        let c = CGPoint(x: bounds.midX, y: restY)
+        let d = LiquidPullView.dropRadius * 2
+        let from = capsule(center: c, width: d, height: d)
+        let to = capsule(center: c, width: pillWidth, height: LiquidPullView.pillHeight)
+        pill.removeAllAnimations()
+        rim.removeAllAnimations()
+        setDrift(0)
+        noActions {
+            pill.path = to
+            pill.opacity = 1
+            rim.path = rimPath(center: c, width: pillWidth, height: LiquidPullView.pillHeight)
+            rim.opacity = 1
+            neck.opacity = 0   // cổ mờ đi ngay: phần giọt của nó trùng với hình tròn bắt đầu của viên thuốc nên không bị giật
+        }
+        if !reduce {
+            let spring = CASpringAnimation(keyPath: "path")
+            spring.fromValue = from
+            spring.toValue = to
+            spring.mass = 1
+            spring.stiffness = 260
+            spring.damping = 17
+            spring.initialVelocity = 0
+            spring.duration = spring.settlingDuration
+            pill.add(spring, forKey: "morph")
+            fade(layer: rim, from: 0, to: 1, duration: 0.25)
+            fade(layer: neck, from: 1, to: 0, duration: 0.14)
+        }
+        hud.center = CGPoint(x: bounds.midX, y: restY)
+        hud.transform = reduce ? .identity : CGAffineTransform(scaleX: 0.86, y: 0.86)
+        UIView.animate(withDuration: reduce ? 0.12 : 0.42, delay: 0, usingSpringWithDamping: 0.62, initialSpringVelocity: 0.4,
+                       options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+            self.hud.alpha = 1
+            self.hud.transform = .identity
+        }, completion: nil)
+        if !reduce { playRipple(at: c) }
+    }
+
+    /// Kéo ngược lên dưới ngưỡng khi chưa thả: viên thuốc co lại thành giọt rồi ẩn, cổ hiện lại.
+    private func unpinch() {
+        pinched = false
+        state = .pulling
+        spin.setAffineTransform(.identity)
+        let c = CGPoint(x: bounds.midX, y: restY)
+        let d = LiquidPullView.dropRadius * 2
+        let circle = capsule(center: c, width: d, height: d)
+        let current = pill.presentation()?.path ?? pill.path
+        pill.removeAllAnimations()
+        noActions {
+            pill.path = circle
+            pill.opacity = 0
+            rim.opacity = 0
+            neck.opacity = 1
+        }
+        let shrink = CABasicAnimation(keyPath: "path")
+        shrink.fromValue = current
+        shrink.toValue = circle
+        shrink.duration = 0.16
+        shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        pill.add(shrink, forKey: "morph")
+        fade(layer: pill, from: 1, to: 0, duration: 0.18)
+        fade(layer: rim, from: 1, to: 0, duration: 0.12)
+        fade(layer: neck, from: 0, to: 1, duration: 0.18)
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState], animations: { self.hud.alpha = 0 }, completion: nil)
+        rippleGeneration += 1
+        ripple.layer.removeAllAnimations()
+        ripple.isHidden = true
+    }
+
+    /// Xong việc: HUD mờ đi, viên thuốc co lại thành giọt nhỏ và chui vào mép trên (đường cong ra chậm dần 0,22 / 1 / 0,36 / 1).
+    private func retract(_ gen: Int) {
+        guard generation == gen else { return }
+        let c = CGPoint(x: bounds.midX, y: -6)
+        let to = capsule(center: c, width: 14, height: 14)
+        let current = pill.presentation()?.path ?? pill.path
+        UIView.animate(withDuration: 0.16, delay: 0, options: [.beginFromCurrentState], animations: { self.hud.alpha = 0 }, completion: nil)
+        noActions {
+            pill.path = to
+            rim.opacity = 0
+        }
+        let shrink = CABasicAnimation(keyPath: "path")
+        shrink.fromValue = current
+        shrink.toValue = to
+        shrink.duration = 0.42
+        shrink.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+        pill.add(shrink, forKey: "morph")
+        fade(layer: rim, from: 1, to: 0, duration: 0.15)
+        after(0.44, gen) { [weak self] in self?.reset() }
+    }
+
+    /// Về trạng thái nghỉ: ẩn mọi lớp, dừng mọi hoạt ảnh, vô hiệu các việc hẹn giờ đang chờ.
+    func reset() {
+        generation += 1
+        rippleGeneration += 1
+        state = .idle
+        pinched = false
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for l in [neck, pill, rim] {
+            l.removeAllAnimations()
+            l.opacity = 0
+            l.transform = CATransform3DIdentity
+        }
+        spin.removeAllAnimations()
+        spin.setAffineTransform(.identity)
+        CATransaction.commit()
+        drift = 0
+        hud.layer.removeAllAnimations()
+        hud.alpha = 0
+        hud.transform = .identity
+        ripple.layer.removeAllAnimations()
+        ripple.effect = nil
+        ripple.isHidden = true
+        isHidden = true
+    }
+
+    // MARK: HUD, viên thuốc, gợn
+
+    /// Đặt giá trị mô hình của lớp mà không sinh hoạt ảnh ngầm (các hoạt ảnh tường minh được thêm riêng ngay sau đó).
+    private func noActions(_ body: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        body()
+        CATransaction.commit()
+    }
+
+    private func fade(layer l: CALayer, from: Float, to: Float, duration: TimeInterval) {
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = from
+        a.toValue = to
+        a.duration = duration
+        l.add(a, forKey: "fade")
+    }
+
+    /// Nhích viên thuốc + HUD xuống `d` điểm so với chỗ nghỉ (không đổi đường vẽ nên không làm giật hoạt ảnh lò xo đang chạy).
+    private func setDrift(_ d: CGFloat) {
+        drift = d
+        let t = CATransform3DMakeTranslation(0, d, 0)
+        pill.transform = t
+        rim.transform = t
+        hud.center = CGPoint(x: bounds.midX, y: restY + d)
+    }
+
+    /// Thả tay: viên thuốc trượt về đúng chỗ nghỉ.
+    private func settleDrift(duration: TimeInterval) {
+        let from = drift
+        drift = 0
+        noActions {
+            pill.transform = CATransform3DIdentity
+            rim.transform = CATransform3DIdentity
+        }
+        for l in [pill, rim] {
+            let a = CABasicAnimation(keyPath: "transform.translation.y")
+            a.fromValue = from
+            a.toValue = 0
+            a.duration = duration
+            a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            l.add(a, forKey: "settle")
+        }
+        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState], animations: {
+            self.hud.center = CGPoint(x: self.bounds.midX, y: self.restY)
+        }, completion: nil)
+    }
+
+    /// Đổi chữ + biểu tượng của HUD, tính lại bề rộng viên thuốc theo chữ (không vượt khoảng trống giữa logo và nút Cài đặt).
+    private func setHUD(_ text: String, mode: HudMode) {
+        label.text = text
+        let natural = ceil(label.sizeThatFits(CGSize(width: 400, height: 24)).width)
+        let textWidth = min(natural, max(60, maxPillWidth - 18 - 8 - 36))
+        hud.bounds = CGRect(x: 0, y: 0, width: 18 + 8 + textWidth, height: 24)
+        icon.frame = CGRect(x: 0, y: 3, width: 18, height: 18)
+        label.frame = CGRect(x: 26, y: 0, width: textWidth, height: 24)
+        pillWidth = min(max(18 + 8 + textWidth + 40, 150), maxPillWidth)
+        hud.center = CGPoint(x: bounds.midX, y: restY + drift)
+        switch mode {
+        case .arrow:
+            spin.isHidden = false
+            spin.removeAnimation(forKey: "spin")
+            check.alpha = 0
+        case .spinning:
+            spin.isHidden = false
+            check.alpha = 0
+            if spin.animation(forKey: "spin") == nil {
+                let a = CABasicAnimation(keyPath: "transform.rotation.z")
+                a.fromValue = 0
+                a.toValue = Double.pi * 2
+                a.duration = 0.75
+                a.repeatCount = .infinity
+                a.timingFunction = CAMediaTimingFunction(name: .linear)
+                spin.add(a, forKey: "spin")
+            }
+        case .done:
+            spin.removeAnimation(forKey: "spin")
+            spin.isHidden = true
+            check.alpha = 1
+        }
+    }
+
+    /// Viên thuốc đổi bề rộng theo chữ mới (chuyển hình mượt từ đường vẽ hiện tại).
+    private func morphPill(duration: TimeInterval) {
+        let c = CGPoint(x: bounds.midX, y: restY)
+        let to = capsule(center: c, width: pillWidth, height: LiquidPullView.pillHeight)
+        let from = pill.presentation()?.path ?? pill.path
+        pill.removeAnimation(forKey: "morph")
+        noActions {
+            pill.path = to
+            rim.path = rimPath(center: c, width: pillWidth, height: LiquidPullView.pillHeight)
+        }
+        if let from = from, !UIAccessibility.isReduceMotionEnabled {
+            let a = CABasicAnimation(keyPath: "path")
+            a.fromValue = from
+            a.toValue = to
+            a.duration = duration
+            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            pill.add(a, forKey: "morph")
+        }
+    }
+
+    /// Gợn kính mờ: một đĩa mờ (blur tối) bung từ viên thuốc ra rồi tan dần (hiệu ứng `effect = nil` làm mờ biến mất êm).
+    private func playRipple(at c: CGPoint) {
+        rippleGeneration += 1
+        let gen = rippleGeneration
+        ripple.layer.removeAllAnimations()
+        ripple.center = c
+        ripple.effect = UIBlurEffect(style: .dark)
+        ripple.transform = CGAffineTransform(scaleX: 0.14, y: 0.14)
+        ripple.isHidden = false
+        UIView.animate(withDuration: 0.8, delay: 0, options: [.curveEaseOut], animations: {
+            self.ripple.transform = .identity
+        }, completion: nil)
+        UIView.animate(withDuration: 0.55, delay: 0.3, options: [.curveEaseInOut], animations: {
+            self.ripple.effect = nil
+        }, completion: { [weak self] _ in
+            guard let self = self, gen == self.rippleGeneration else { return }
+            self.ripple.isHidden = true
+        })
     }
 }

@@ -18,6 +18,9 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+ "Thả để làm mới": "Release to refresh",
+ "Đang làm mới…": "Refreshing…",
+ "Đã cập nhật": "Updated",
  "nữa là đến Giáng sinh": "until Christmas",
  "Ngày mai": "Tomorrow",
  "là Giáng sinh!": "is Christmas!",

@@ -72,7 +72,20 @@ final class RootViewController: UIViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Trang chủ kiểu Android: poster tràn lên tận mép trên màn hình và đỉnh poster luôn tối (lớp tối của poster), nên khi poster còn ở đỉnh
+    /// thì chữ thanh trạng thái phải sáng cả ở chế độ sáng; cuộn qua poster (thanh trên đổi sang nền mờ sáng) thì trả về kiểu theo chế độ.
+    var homeHeroOnTop = false {
+        didSet {
+            guard oldValue != homeHeroOnTop else { return }
+            UIView.animate(withDuration: 0.25) { self.setNeedsStatusBarAppearanceUpdate() }
+        }
+    }
+
     override var preferredStatusBarStyle: UIStatusBarStyle {
+        if homeHeroOnTop, selectedIndex == 0, presentedViewController == nil,
+           let nav = controllers.first, nav.topViewController is HomeViewController {
+            return .lightContent
+        }
         return Theme.statusBarStyle
     }
 
@@ -425,6 +438,7 @@ final class RootViewController: UIViewController {
         let old = controllers[selectedIndex]
         let new = controllers[index]
         selectedIndex = index
+        setNeedsStatusBarAppearanceUpdate()   // chữ thanh trạng thái phụ thuộc tab đang chọn (xem homeHeroOnTop)
         if RootViewController.remembersAsLastTab(index) { lastTabIndex = index }
         tabBar.select(RootViewController.barIndex(for: index), animated: animated)
         searchCircle.setSelected(index == RootViewController.searchIndex)
