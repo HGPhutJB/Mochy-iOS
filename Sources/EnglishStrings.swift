@@ -18,6 +18,11 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+ "Bài trước": "Previous track",
+ "Bài tiếp theo": "Next track",
+ "Phát/Tạm dừng": "Play/Pause",
+ "Căn nhịp sóng âm (ms)": "Visualizer sync (ms)",
+ "Thấy sóng nhảy trước tiếng thì chọn số dương (+), nhảy sau tiếng thì chọn số âm (-).": "If the bars jump before the sound, pick a positive number (+); if they jump after, pick a negative one (-).",
  "Thả để làm mới": "Release to refresh",
  "Đang làm mới…": "Refreshing…",
  "Đã cập nhật": "Updated",

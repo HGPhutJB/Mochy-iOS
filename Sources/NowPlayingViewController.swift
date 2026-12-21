@@ -434,7 +434,7 @@ final class NowPlayingViewController: UIViewController {
         posterRing.isHidden = !active
         let spectrumOn = active && AppSettings.posterVisualizer
         posterRing.visualizerOn = spectrumOn
-        posterOverlay.visualizerRoom = spectrumOn ? 26 : 0
+        posterOverlay.visualizerRoom = spectrumOn ? PosterGeometry.bandReach : 0
         setSpectrum(spectrumOn)
         if active, posterTimer == nil {
             // Từ đang hát đổi nhanh hơn nhịp 0,5 giây của bộ đếm thời gian: dùng timer riêng ~12 lần/giây khi lớp phủ đang hiện.
@@ -1372,6 +1372,13 @@ final class NowPlayingViewController: UIViewController {
                 AppSettings.posterVisualizer = on
                 self?.syncPoster()
             }))
+            // Sóng âm đã tự trừ độ trễ loa/Bluetooth; mục này để tinh chỉnh thêm cho từng thiết bị phát.
+            let delays = [-100, -50, 0, 50, 100, 200]
+            items.append(.segmented(title: L("Căn nhịp sóng âm (ms)"), options: delays.map { $0 > 0 ? "+\($0)" : "\($0)" },
+                                    selected: delays.firstIndex(of: AppSettings.visualizerDelayMs) ?? 2, set: { i in
+                AppSettings.visualizerDelayMs = delays[min(max(i, 0), delays.count - 1)]
+            }))
+            items.append(.note(L("Thấy sóng nhảy trước tiếng thì chọn số dương (+), nhảy sau tiếng thì chọn số âm (-).")))
         }
         items.append(.section(L("Bài hát")))
         items.append(.row(icon: Icons.plus(22), title: L("Thêm vào playlist, chia sẻ"), detail: nil, action: { [weak sheet, weak self] in

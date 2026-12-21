@@ -163,7 +163,8 @@ final class ReverbDSP {
         }
     }
 
-    func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
+    /// `mediaStart`: mốc thời gian (giây, theo bài) của mẫu đầu khối nếu luồng phát cho biết, để sóng âm khớp đúng lúc nghe thấy.
+    func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int, mediaStart: Double = Double.nan) {
         guard ready, frames > 0 else { return }
         let params = ReverbParams.shared
         params.frames += frames
@@ -176,12 +177,12 @@ final class ReverbDSP {
             guard let first = buffers.first, let data = first.mData?.assumingMemoryBound(to: Float.self) else { return }
             let step = max(1, Int(first.mNumberChannels))
             chain.process(FXBlock(l: data, r: step > 1 ? data + 1 : nil, stride: step, frames: frames))
-            SpectrumHub.shared.feed(l: data, r: step > 1 ? data + 1 : nil, stride: step, frames: frames)
+            SpectrumHub.shared.feed(l: data, r: step > 1 ? data + 1 : nil, stride: step, frames: frames, mediaStart: mediaStart)
         } else {
             guard buffers.count >= 1, let left = buffers[0].mData?.assumingMemoryBound(to: Float.self) else { return }
             let right: UnsafeMutablePointer<Float>? = buffers.count >= 2 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
             chain.process(FXBlock(l: left, r: right, stride: 1, frames: frames))
-            SpectrumHub.shared.feed(l: left, r: right, stride: 1, frames: frames)
+            SpectrumHub.shared.feed(l: left, r: right, stride: 1, frames: frames, mediaStart: mediaStart)
         }
     }
 }
@@ -204,10 +205,13 @@ private let reverbTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, fo
 private let reverbTapUnprepare: MTAudioProcessingTapUnprepareCallback = { _ in }
 
 private let reverbTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, bufferList, framesOut, flagsOut in
-    let status = MTAudioProcessingTapGetSourceAudio(tap, frames, bufferList, flagsOut, nil, framesOut)
+    // Lấy luôn khoảng thời gian của khối trong bài: sóng âm cần biết mẫu nào sẽ vang lên lúc nào (bộ xử lý chạy trước loa một quãng).
+    var range = CMTimeRange()
+    let status = MTAudioProcessingTapGetSourceAudio(tap, frames, bufferList, flagsOut, &range, framesOut)
     guard status == noErr else { return }
     let dsp = Unmanaged<ReverbDSP>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-    dsp.process(bufferList, frames: Int(framesOut.pointee))
+    let start: Double = range.start.isValid && range.start.isNumeric ? range.start.seconds : Double.nan
+    dsp.process(bufferList, frames: Int(framesOut.pointee), mediaStart: start)
 }
 
 enum ReverbTap {

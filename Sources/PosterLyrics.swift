@@ -178,6 +178,10 @@ final class PosterLyricsView: UIView {
     private var link: CADisplayLink?
     private var lastT = -1.0
     private var dirty = true
+    // Căn giữa theo chiều dọc: dòng ngắn nằm giữa khu vực lời, dòng nhiều hàng đầy khu vực; độ lệch trượt mượt mỗi khi đổi dòng.
+    private var centerShift: CGFloat = 0
+    private var centerReady = false
+    private var lastStepTime: CFTimeInterval = 0
 
     /// Chừa quanh vùng chữ để vầng sáng, chữ nhích lên và hạt bụi không bị cắt ở mép khung.
     static let padX: CGFloat = 14, padTop: CGFloat = 24, padBottom: CGFloat = 12
@@ -210,6 +214,7 @@ final class PosterLyricsView: UIView {
         key = k
         lines = new
         cache.removeAll()
+        centerReady = false
         // Thời điểm mỗi dòng bắt đầu vào (sớm 0,42 s để hạ cánh kịp từ đầu tiên), kết thúc hát, và lúc rời đi.
         enterAt = lines.indices.map { (i: Int) -> Double in
             let start = lines[i].time
@@ -246,7 +251,27 @@ final class PosterLyricsView: UIView {
     private func step() {
         guard !isHidden, alpha > 0.01, !lines.isEmpty else { return }
         let t = PlayerEngine.shared.livePosition
-        if dirty || abs(t - lastT) > 1e-4 {
+        let now = CACurrentMediaTime()
+        let dt = min(0.1, max(0.001, now - lastStepTime))
+        lastStepTime = now
+        var moving = false
+        // Độ lệch xuống để dòng mới nhất nằm giữa khu vực lời (giữa dải sóng âm và khối tên bài): dòng ngắn nằm giữa, dòng nhiều hàng đầy khu vực.
+        let shown = lastAtOrBefore(enterAt, t)
+        if shown >= 0, let cells = measure(shown) {
+            cells.frameAt(t)
+            let avail = bounds.height - PosterLyricsView.padTop - PosterLyricsView.padBottom
+            let target = max(0, (avail - cells.totalHeight) / 2)
+            if !centerReady {
+                centerShift = target
+                centerReady = true
+            } else if abs(target - centerShift) > 0.25 {
+                centerShift += (target - centerShift) * CGFloat(1 - exp(-dt / 0.32))
+                moving = true
+            } else {
+                centerShift = target
+            }
+        }
+        if dirty || moving || abs(t - lastT) > 1e-4 {
             lastT = t
             dirty = false
             setNeedsDisplay()
@@ -255,7 +280,7 @@ final class PosterLyricsView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if bounds.size != cachedSize { cachedSize = bounds.size; cache.removeAll(); dirty = true }
+        if bounds.size != cachedSize { cachedSize = bounds.size; cache.removeAll(); centerReady = false; dirty = true }
     }
 
     // MARK: - Đo dòng
@@ -294,8 +319,8 @@ final class PosterLyricsView: UIView {
             total += rowHeight
             return (rows, total, widest, sizes, fonts, space)
         }
-        // Chọn cỡ chữ lớn nhất vừa chỗ: dòng ngắn được phóng to (tới 1,3 cỡ gốc), dòng dài thu dần (tới 0,62 cỡ gốc) rồi xuống hàng.
-        let hi = baseSize * 1.15, lo = baseSize * 0.6
+        // Chọn cỡ chữ lớn nhất vừa chỗ: dòng ngắn được phóng to (tới 1,1 cỡ gốc), dòng dài thu dần (tới 0,6 cỡ gốc) rồi xuống hàng.
+        let hi = baseSize * 1.1, lo = baseSize * 0.6
         var base = hi
         var chosen = fit(base, width)
         var tries = 0
@@ -368,6 +393,8 @@ final class PosterLyricsView: UIView {
             if !gone { first = j } else if !overlaps[j] { break }
             j -= 1
         }
+        // Gom các dòng đang hiện kèm độ đẩy xuống của từng dòng (dòng cũ còn giữ chỗ thì đẩy dòng mới xuống).
+        var entries: [(index: Int, cells: LineCells, offsetY: CGFloat)] = []
         var pushers: [(LineCells, Double)] = []
         let stackGap = baseSize * 0.28
         for index in max(0, first)...shown {
@@ -379,9 +406,15 @@ final class PosterLyricsView: UIView {
                 let hold = 1 - smootherstep(CGFloat((t - exit) / exitDur))
                 offsetY += (holder.totalHeight + stackGap) * hold
             }
-            drawLine(ctx, cells: cells, index: index, t: t, offsetY: offsetY)
+            entries.append((index: index, cells: cells, offsetY: offsetY))
             if overlaps[index], let exit = exitAt[index] { pushers.append((cells, exit)) }
         }
+        // Căn giữa theo chiều dọc, nhưng không bao giờ đẩy dòng mới nhất xuống quá đáy khu vực lời.
+        let avail = bounds.height - PosterLyricsView.padTop - PosterLyricsView.padBottom
+        var shift = centerShift
+        if let last = entries.last { shift = max(0, min(shift, avail - (last.offsetY + last.cells.totalHeight))) }
+        ctx.translateBy(x: 0, y: shift)
+        for entry in entries { drawLine(ctx, cells: entry.cells, index: entry.index, t: t, offsetY: entry.offsetY) }
     }
 
     private func drawLine(_ ctx: CGContext, cells: LineCells, index: Int, t: Double, offsetY: CGFloat) {

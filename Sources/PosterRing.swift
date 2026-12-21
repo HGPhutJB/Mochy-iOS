@@ -1,4 +1,5 @@
 import UIKit
+import AVFoundation
 
 /// Kiểu Poster của Mochy (Android): ảnh bìa cắt thành một hình tròn rất lớn quay từ góc trên-trái,
 /// thanh tua nằm mỏng trên mép cung tròn; chạm vào thì thanh nở ra ngoài, hiện các vạch và hai mốc thời gian.
@@ -7,6 +8,11 @@ enum PosterGeometry {
     static let center = CGPoint(x: 0.13, y: 0.06)
     static let radius: CGFloat = 1.14
     static let aspect: CGFloat = 1.22
+    /// Thanh sóng âm bắt đầu cách mép cung `barGap` (lúc thanh thời lượng thu lại) và dài tối đa `barMaxLength`;
+    /// lời của Poster nằm dưới `bandReach` này để không chạm thanh.
+    static let barGap: CGFloat = 13
+    static let barMaxLength: CGFloat = 42
+    static var bandReach: CGFloat { return barGap + barMaxLength }
 
     /// Đơn vị dài của poster: bằng bề ngang màn hình, nhưng màn thấp (16:9) thì thu lại theo chiều cao để bìa vẫn nằm trọn
     /// trong vòng tròn và lời không bị cung đè lên (cùng luật `minOf(w, h * 0.48f)` của bản Android cho màn gần vuông).
@@ -32,7 +38,8 @@ enum PosterGeometry {
 /// Vòng thời lượng + sóng âm quanh bìa tròn của Poster, theo đúng `CoverRing.kt` của Mochy Android:
 /// - Thanh thời lượng là MỘT cung: lúc nghỉ nằm mỏng, mờ ngay trong bìa (cách mép 15pt, dày 3); khi nở (3 giây đầu bài hoặc khi chạm)
 ///   nó dịch ra ngoài mép 22pt, dày 7, sáng hẳn, hai số thời gian xoay theo cung nằm ở hai đầu.
-/// - Sóng âm đứng ngoài mép, thấp bên trái → cao bên phải, bị đẩy ra xa hơn khi thanh nở (khoảng cách 13 → 47pt). Không có thước vạch.
+/// - Sóng âm đứng ngoài mép, bass ở bên trái → giọng/nhạc cụ ở giữa → hi-hat bên phải, bị đẩy ra xa hơn khi thanh nở (khoảng cách 13 → 47pt).
+///   Ba vùng khác nhau về nét, độ nhạy và nhịp nảy (xem `BarDynamics`). Không có thước vạch.
 final class PosterRingView: UIView {
     var onScrub: ((Double, Bool) -> Void)?
     private(set) var isDragging = false
@@ -50,13 +57,16 @@ final class PosterRingView: UIView {
         @objc func tick(_ l: CADisplayLink) { owner?.step(l) }
     }
 
-    private let barsLayer = CAShapeLayer()
+    /// Ba lớp sóng âm: bass (nét dày, sáng nhất), giọng/nhạc cụ, hi-hat (nét mảnh) — mỗi vùng một nét và độ sáng riêng.
+    private let zoneLayers = [CAShapeLayer(), CAShapeLayer(), CAShapeLayer()]
     private let baseLayer = CAShapeLayer()
     private let fillLayer = CAShapeLayer()
     private let elapsedLabel = UILabel()
     private let totalLabel = UILabel()
-    private var barLevels = BarLevels()
-    private var spectrum: [Float] = []
+    private var dyn = BarDynamics()
+    private var analysis = SpectrumFrame()
+    private var latency: Double = 0            // độ trễ loa + người dùng chỉnh (giây), cập nhật ~2 lần/giây
+    private var latencyStamp: CFTimeInterval = 0
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
     private var e: CGFloat = 0            // 0 = thanh mỏng trong bìa, 1 = thanh nở ngoài mép
@@ -69,12 +79,14 @@ final class PosterRingView: UIView {
         super.init(frame: frame)
         backgroundColor = .clear
         clipsToBounds = false
-        for l in [barsLayer, baseLayer, fillLayer] {
+        for l in zoneLayers + [baseLayer, fillLayer] {
             l.fillColor = UIColor.clear.cgColor
             l.lineCap = .round
             layer.addSublayer(l)
         }
-        barsLayer.lineWidth = 5
+        zoneLayers[0].lineWidth = 5.6
+        zoneLayers[1].lineWidth = 4.4
+        zoneLayers[2].lineWidth = 3.2
         for l in [elapsedLabel, totalLabel] {
             l.font = AppFont.font(12, .semibold)
             l.textColor = .white
@@ -114,7 +126,7 @@ final class PosterRingView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 0 else { return }
-        barsLayer.frame = bounds
+        for l in zoneLayers { l.frame = bounds }
         renderBar()
     }
 
@@ -169,7 +181,7 @@ final class PosterRingView: UIView {
     private var springSettled: Bool { return abs(e - target) < 0.002 && abs(ev) < 0.01 }
 
     private func updateLink() {
-        let need = window != nil && ((visualizerOn && (playing || !barLevels.settled)) || !springSettled)
+        let need = window != nil && ((visualizerOn && (playing || !dyn.settled)) || !springSettled)
         if need, link == nil {
             let proxy = LinkProxy(); proxy.owner = self
             let l = CADisplayLink(target: proxy, selector: #selector(LinkProxy.tick(_:)))
@@ -180,8 +192,8 @@ final class PosterRingView: UIView {
             l.invalidate(); link = nil
         }
         if !visualizerOn {
-            barLevels = BarLevels()
-            barsLayer.path = nil
+            dyn = BarDynamics()
+            for l in zoneLayers { l.path = nil }
         }
     }
 
@@ -208,35 +220,55 @@ final class PosterRingView: UIView {
         updateLink()
     }
 
+    /// Thời điểm (giây, theo bài) của âm đang vang ra loa: vị trí phát trừ độ trễ thiết bị phát (loa/Bluetooth) và độ căn nhịp người dùng chỉnh.
+    private func audibleTime() -> Double? {
+        let now = CACurrentMediaTime()
+        if now - latencyStamp > 0.5 {
+            latencyStamp = now
+            let hardware = min(0.5, max(0, AVAudioSession.sharedInstance().outputLatency))
+            latency = hardware + Double(AppSettings.visualizerDelayMs) / 1000
+        }
+        let t = PlayerEngine.shared.livePosition
+        return t.isFinite ? t - latency : nil
+    }
+
     private func renderBars(dt: Float) {
         let r = R
         let (start, end) = span(r, from: 14, to: 10)
         let spanRad = abs(start - end)
-        let count = min(max(Int(r * spanRad / 21), 12), 40)
-        barLevels.resize(count)
+        let count = min(max(Int(r * spanRad / 12), 16), 44)
+        dyn.resize(count, sampleRate: SpectrumHub.shared.sampleRate)
         var heard = false
-        if playing, SpectrumHub.shared.read(into: &spectrum, count: count) {
+        if playing, SpectrumHub.shared.read(into: &analysis, count: count, at: audibleTime(), fallbackDelay: latency) {
             heard = true
-            barLevels.targets = spectrum
+            dyn.update(analysis, dt: dt)
         }
-        if !heard { barLevels.silence() }
-        barLevels.ease(dt: dt)
-        let path = UIBezierPath()
-        let gap = 13 + 34 * e
+        if !heard { dyn.silence(dt: dt) }
+        let gap = PosterGeometry.barGap + 34 * e
+        let maxLen = PosterGeometry.barMaxLength * (1 - 0.45 * e)     // thanh nở ra xa hơn thì thanh sóng ngắn lại để không đè lời
+        let zoneLength: [CGFloat] = [1, 0.92, 0.78]                   // hi-hat ngắn hơn bass
+        let paths = [UIBezierPath(), UIBezierPath(), UIBezierPath()]
         for i in 0..<count {
             let t = count == 1 ? 0 : CGFloat(i) / CGFloat(count - 1)
             let a = start + (end - start) * t
-            let level = CGFloat(barLevels.shown[i])
-            let taper = 0.65 + 0.35 * min(t, 0.3) / 0.3   // đầu trái nằm trên chỗ bắt đầu lời: thanh thấp hơn chút
-            let len = 4 + (40 - 4) * level * taper
+            let zone = dyn.zone(of: i)
+            let level = CGFloat(dyn.level(i))
+            let len = 4 + (maxLen * zoneLength[zone] - 4) * level
             let dir = CGPoint(x: cos(a), y: sin(a))
             let inner = CGPoint(x: c.x + dir.x * (r + gap), y: c.y + dir.y * (r + gap))
-            path.move(to: inner)
-            path.addLine(to: CGPoint(x: inner.x + dir.x * len, y: inner.y + dir.y * len))
+            paths[zone].move(to: inner)
+            paths[zone].addLine(to: CGPoint(x: inner.x + dir.x * len, y: inner.y + dir.y * len))
         }
+        let calm = 1 - 0.5 * e
+        let baseAlpha: [CGFloat] = [0.62, 0.52, 0.44]
+        let pulse = dyn.pulse
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        barsLayer.path = path.cgPath
-        barsLayer.strokeColor = UIColor(white: 1, alpha: 0.55 * (1 - 0.5 * e)).cgColor
+        for z in 0..<3 {
+            zoneLayers[z].path = paths[z].cgPath
+            // Mỗi nhịp của vùng làm cả vùng sáng lên một chút: nhìn thấy được nhịp ngay cả khi các thanh đã cao.
+            let alpha = min(1, baseAlpha[z] + CGFloat(pulse[z]) * 0.35) * calm
+            zoneLayers[z].strokeColor = UIColor(white: 1, alpha: alpha).cgColor
+        }
         CATransaction.commit()
     }
 

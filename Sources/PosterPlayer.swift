@@ -11,7 +11,7 @@ final class PosterOverlayView: UIView {
     var onLyricsTap: (() -> Void)?
     /// Đơn vị dài của poster (`PosterGeometry.unit`): lời bắt đầu ngay dưới cung tròn (1,24 đơn vị) như bản Android.
     var unit: CGFloat = 0 { didSet { if abs(oldValue - unit) > 0.5 { setNeedsLayout() } } }
-    /// Chừa chỗ cho các thanh sóng âm dưới cung (VisualizerRoom của Android).
+    /// Tầm với của các thanh sóng âm dưới đáy cung tròn (0 khi tắt sóng âm); lời nằm dưới mức này, cách thêm một đoạn.
     var visualizerRoom: CGFloat = 0 { didSet { if oldValue != visualizerRoom { setNeedsLayout() } } }
     private var lyricRoom: CGFloat = 120
 
@@ -75,14 +75,18 @@ final class PosterOverlayView: UIView {
         }
         let u = unit > 0 ? unit : w
         let artistY = h * 0.914 - 9
-        // Lời bắt đầu dưới cung tròn (cung chạm mép trái ở 1,19 đơn vị), nhưng luôn chừa ít nhất 92pt cho lời trước khối tên bài.
-        let lyricTop = min(u * 1.24 + visualizerRoom, artistY - 92)
+        // Khu vực của lời: từ đáy dải sóng âm (hoặc đáy cung tròn nếu tắt sóng) cộng một khoảng thở, tới ngay trên khối tên bài.
+        // Luôn chừa ít nhất 92pt; bên trong, lời tự căn giữa theo chiều dọc (xem PosterLyricsView).
+        let circleBottom = (PosterGeometry.center.y + PosterGeometry.radius) * u
+        let lyricTop = min(visualizerRoom > 0 ? circleBottom + visualizerRoom + 10 : u * 1.24, artistY - 92)
         lyricRoom = max(60, artistY - 10 - lyricTop)
         let lyricWidth = w - 22 - pillW - 16 - side
         let px = PosterLyricsView.padX, pt = PosterLyricsView.padTop, pb = PosterLyricsView.padBottom
         lyrics.frame = CGRect(x: side - px, y: lyricTop - pt, width: lyricWidth + px, height: lyricRoom + pt + pb)
-        // Cỡ chữ gốc của Android: 0,12 × bề ngang, kẹp 34…56 (tự thu nhỏ nếu không vừa chỗ).
-        lyrics.baseSize = min(37, max(27, w * 0.088)) * AppSettings.lyricScale
+        // Cỡ chữ gốc của Android: 0,12 × bề ngang, kẹp 34…56 (tự thu nhỏ nếu không vừa chỗ); màn thấp thì khu vực lời nhỏ nên cỡ gốc cũng nhỏ theo.
+        let wideSize: CGFloat = min(37, max(27, w * 0.088))
+        let roomSize: CGFloat = max(24, lyricRoom * 0.3)
+        lyrics.baseSize = min(wideSize, roomSize) * AppSettings.lyricScale
         lyrics.dustEnabled = AppSettings.posterDust
         artistLabel.frame = CGRect(x: side, y: artistY, width: lyricWidth, height: 18)
         titleLabel.frame = CGRect(x: side, y: h * 0.945 - 10, width: lyricWidth, height: 20)

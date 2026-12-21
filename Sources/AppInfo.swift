@@ -137,6 +137,12 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "player.poster.visualizer") }
     }
 
+    /// Căn nhịp sóng âm (mili giây), cộng thêm vào độ trễ loa mà app tự trừ: dương = sóng chạy trễ hơn (khi thấy sóng nhảy trước tiếng), âm = sớm hơn.
+    static var visualizerDelayMs: Int {
+        get { return min(max(defaults.integer(forKey: "player.poster.visualizerDelay"), -300), 300) }
+        set { defaults.set(min(max(newValue, -300), 300), forKey: "player.poster.visualizerDelay") }
+    }
+
     /// Độ đậm của lời bài hát: 0 (Light) ... 6 (Black).
     static var lyricWeight: Int {
         get {
