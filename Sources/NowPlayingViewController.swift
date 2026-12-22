@@ -1390,7 +1390,7 @@ final class NowPlayingViewController: UIViewController {
         let manager = DownloadManager.shared
         if manager.isActive(song.videoId) {
             items.append(.row(icon: Icons.download(22), title: L("Huỷ tải xuống"), detail: nil, action: { [weak sheet] in manager.cancel(song.videoId); sheet?.close() }))
-        } else if !Library.shared.isDownloaded(song) {
+        } else if !Library.shared.isDownloaded(song) && !SoundCloud.isTrack(song.videoId) {
             items.append(.row(icon: Icons.download(22), title: L("Tải xuống"), detail: nil, action: { [weak sheet] in
                 manager.start(song); Toast.show(L("Đang tải xuống…")); sheet?.close()
             }))

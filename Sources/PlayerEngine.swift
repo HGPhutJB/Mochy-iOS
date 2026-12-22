@@ -339,7 +339,7 @@ final class PlayerEngine: NSObject {
             return
         }
         isLocal = false
-        InnerTube.shared.resolveStream(videoId: song.videoId) { [weak self] result in
+        resolveAudio(for: song) { [weak self] result in
             guard let self = self, token == self.requestToken else { return }
             switch result {
             case .success(let info):
@@ -359,6 +359,16 @@ final class PlayerEngine: NSObject {
                     }
                 }
             }
+        }
+    }
+
+    /// Lấy link phát của bài: bài SoundCloud (videoId "sc-…") hỏi SoundCloud, còn lại hỏi YouTube Music.
+    private func resolveAudio(for song: Song, rotate: Int = 0, forceHLS: Bool = false, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        if let id = SoundCloud.trackId(of: song.videoId) {
+            // Link tải liền bị đứt từ lần thứ hai trở đi thì chuyển sang HLS.
+            SoundCloud.shared.resolveStream(trackId: id, preferHLS: forceHLS && rotate >= 2, completion: completion)
+        } else {
+            InnerTube.shared.resolveStream(videoId: song.videoId, rotate: rotate, forceHLS: forceHLS, completion: completion)
         }
     }
 
@@ -448,7 +458,7 @@ final class PlayerEngine: NSObject {
             return true
         }
         // Link bị kẹt giữa chừng (thường do YouTube cắt link trực tiếp ở ~1 MiB): lần phát lại dùng HLS nếu có.
-        InnerTube.shared.resolveStream(videoId: song.videoId, rotate: recoveries, forceHLS: true) { [weak self] result in
+        resolveAudio(for: song, rotate: recoveries, forceHLS: true) { [weak self] result in
             guard let self = self, token == self.requestToken else { return }
             switch result {
             case .success(let info):
@@ -745,7 +755,7 @@ final class PlayerEngine: NSObject {
             build(url: local, headers: nil, stream: nil, local: true, real: DownloadStore.realDuration(for: song))
             return
         }
-        InnerTube.shared.resolveStream(videoId: song.videoId) { [weak self] result in
+        resolveAudio(for: song) { [weak self] result in
             guard let self = self, token == self.requestToken, self.preparing == song.videoId else { return }
             switch result {
             case .success(let info):

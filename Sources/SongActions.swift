@@ -40,7 +40,9 @@ enum SongActions {
         })
 
         let manager = DownloadManager.shared
-        if library.isDownloaded(song) {
+        if SoundCloud.isTrack(song.videoId) {
+            // Bài SoundCloud chỉ nghe trực tuyến: không có mục tải xuống.
+        } else if library.isDownloaded(song) {
             sheet.addAction(UIAlertAction(title: L("Xoá bản tải xuống"), style: .destructive) { _ in
                 library.removeDownload(song)
                 Toast.show(L("Đã xoá bản tải"))

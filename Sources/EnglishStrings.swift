@@ -18,6 +18,16 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+ "Tìm nhạc trên SoundCloud: nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm.": "Search SoundCloud: type a song or artist name, then tap Search.",
+ "Không kết nối được SoundCloud. Kiểm tra mạng rồi thử lại.": "Couldn't reach SoundCloud. Check your network and try again.",
+ "SoundCloud không còn bài này (đã bị xoá hoặc chuyển sang riêng tư).": "SoundCloud no longer has this track (it was deleted or made private).",
+ "SoundCloud đang giới hạn lượt truy cập. Hãy thử lại sau ít phút.": "SoundCloud is rate-limiting requests. Please try again in a few minutes.",
+ "Không lấy được khoá truy cập SoundCloud. Kiểm tra mạng rồi thử lại.": "Couldn't get SoundCloud access. Check your network and try again.",
+ "Bài này bị SoundCloud chặn ở khu vực của bạn.": "SoundCloud blocks this track in your region.",
+ "Bài này chỉ cho nghe thử 30 giây trên SoundCloud (cần SoundCloud Go+) nên không phát đầy đủ được.": "This track is only a 30-second preview on SoundCloud (it needs SoundCloud Go+), so it can't play in full.",
+ "SoundCloud không có bản phát cho bài này.": "SoundCloud has no playable version of this track.",
+ "SoundCloud không cho phát bài này lúc này. Hãy thử lại sau.": "SoundCloud isn't allowing this track to play right now. Please try again later.",
+ "Bài SoundCloud chỉ nghe trực tuyến, chưa tải xuống được.": "SoundCloud tracks are stream-only and can't be downloaded yet.",
  "Bài trước": "Previous track",
  "Bài tiếp theo": "Next track",
  "Phát/Tạm dừng": "Play/Pause",

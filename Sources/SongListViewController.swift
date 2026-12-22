@@ -477,8 +477,13 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         present(sheet, animated: true, completion: nil)
     }
 
+    /// Các bài tải xuống được (bài SoundCloud chỉ nghe trực tuyến nên không tính).
+    private var downloadable: [Song] {
+        return songs.filter { !SoundCloud.isTrack($0.videoId) }
+    }
+
     @objc private func downloadTapped() {
-        let list = songs
+        let list = downloadable
         guard !list.isEmpty else { return }
         let manager = DownloadManager.shared
         switch downloadButton.phase {
@@ -499,7 +504,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
 
     private func updateDownloadButton() {
         guard showsDownload else { return }
-        let list = songs
+        let list = downloadable
         downloadButton.isHidden = list.isEmpty
         guard !list.isEmpty else { return }
         let manager = DownloadManager.shared

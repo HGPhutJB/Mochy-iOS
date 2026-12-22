@@ -33,6 +33,9 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var suggestToken = 0
     private let scope = IconScopeControl(icons: [Icons.music(20), Icons.book(20), Icons.account(20)])   // 0 nhạc, 1 sách, 2 tài khoản
     private let headerBox = UIView()
+    /// Chọn nguồn tìm nhạc: YouTube Music | SoundCloud (chỉ hiện ở phần Nhạc).
+    private let chips = SourceChips(titles: ["YouTube Music", "SoundCloud"])
+    private var soundCloudSource: Bool { return AppSettings.searchSource == 1 }
     private var users: [CloudUser] = []
     private var accountToken = 0
     private var accountsScope: Bool { return scope.selectedSegmentIndex == 2 }
@@ -40,10 +43,11 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var books: [OnlineBook] = []
     private var bookToken = 0
     /// Kiểu Android: lưới "Tâm trạng & thể loại" nằm dưới danh sách tìm gần đây.
-    private var showsMoodGrid: Bool { return UIStyle.android && mode == .recents && scope.selectedSegmentIndex == 0 && !MoodGenres.sections.isEmpty }
+    private var showsMoodGrid: Bool { return UIStyle.android && mode == .recents && scope.selectedSegmentIndex == 0 && !soundCloudSource && !MoodGenres.sections.isEmpty }
 
     @objc private func accentRefresh() {
         scope.tintColor = Theme.accent
+        chips.refreshColors()
         tableView.reloadData()
     }
 
@@ -72,6 +76,9 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         headerBox.frame = CGRect(x: 0, y: 0, width: 320, height: 98)
         headerBox.addSubview(searchBar)
         headerBox.addSubview(scope)
+        chips.selectedIndex = AppSettings.searchSource
+        chips.addTarget(self, action: #selector(sourceChanged), for: .valueChanged)
+        headerBox.addSubview(chips)
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = .clear
@@ -180,7 +187,19 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     /// Ảnh sóng âm đang nghe (nil = dừng): đồng bộ cho cả nút trên đầu trang lẫn nút ở Root.
     var onListeningImage: ((UIImage?) -> Void)?
 
+    /// Đổi nguồn tìm nhạc: tìm lại ngay với chữ đang gõ (không có chữ thì về danh sách tìm gần đây).
+    @objc private func sourceChanged() {
+        Haptics.tap()
+        AppSettings.searchSource = chips.selectedIndex
+        searchToken += 1
+        suggestToken += 1
+        spinner.stopAnimating()
+        let text = (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { showRecents() } else { runSearch(text) }
+    }
+
     @objc private func scopeChanged() {
+        layoutHeaderBox()
         searchToken += 1
         suggestToken += 1
         accountToken += 1
@@ -271,7 +290,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private func showRecents() {
         mode = .recents
         songs = []
-        messageLabel.text = AppSettings.recentSearches.isEmpty ? L("Nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm.") : nil
+        let hint = soundCloudSource ? L("Tìm nhạc trên SoundCloud: nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm.") : L("Nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm.")
+        messageLabel.text = AppSettings.recentSearches.isEmpty ? hint : nil
         tableView.reloadData()
     }
 
@@ -394,7 +414,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         let token = suggestToken
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
             guard let self = self, token == self.suggestToken else { return }
-            InnerTube.shared.suggestions(text) { [weak self] list in
+            let show: ([String]) -> Void = { [weak self] list in
                 guard let self = self, token == self.suggestToken, !list.isEmpty else { return }
                 // Chỉ hiện gợi ý khi chưa chuyển sang kết quả cho đúng nội dung đang gõ.
                 self.searchToken += 1
@@ -404,6 +424,11 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
                 self.suggestions = list
                 self.messageLabel.text = nil
                 self.tableView.reloadData()
+            }
+            if self.soundCloudSource {
+                SoundCloud.shared.suggestions(text, completion: show)
+            } else {
+                InnerTube.shared.suggestions(text, completion: show)
             }
         }
     }
@@ -423,7 +448,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         tableView.reloadData()
         messageLabel.text = nil
         spinner.startAnimating()
-        InnerTube.shared.search(query) { [weak self] result in
+        let handle: (Result<[Song], Error>) -> Void = { [weak self] result in
             guard let self = self, token == self.searchToken else { return }
             self.spinner.stopAnimating()
             switch result {
@@ -439,6 +464,11 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
                 self.tableView.reloadData()
                 self.messageLabel.text = Lf("Lỗi tìm kiếm:\n%@", error.localizedDescription)
             }
+        }
+        if soundCloudSource {
+            SoundCloud.shared.search(query, completion: handle)
+        } else {
+            InnerTube.shared.search(query, completion: handle)
         }
     }
 
@@ -476,12 +506,16 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         let extra: CGFloat = (topSong != nil && !topCard.isHidden) ? TopResultCard.height + 14 : 0
         let top: CGFloat = UIStyle.android ? 106 : 98
         let side: CGFloat = UIStyle.android ? 24 : 16
-        let frame = CGRect(x: 0, y: 0, width: w, height: top + extra)
+        let showsChips = !booksScope && !accountsScope
+        let chipsH: CGFloat = showsChips ? SourceChips.height + 12 : 0
+        let frame = CGRect(x: 0, y: 0, width: w, height: top + chipsH + extra)
         if UIStyle.android {
             searchBar.frame = CGRect(x: 16, y: 0, width: w - 32, height: 64)
             scope.frame = CGRect(x: w - side - 168, y: 67, width: 168, height: 34)
         }
-        topCard.frame = CGRect(x: side, y: top, width: w - side * 2, height: TopResultCard.height)
+        chips.isHidden = !showsChips
+        chips.frame = CGRect(x: side, y: top + 2, width: w - side * 2, height: SourceChips.height)
+        topCard.frame = CGRect(x: side, y: top + chipsH, width: w - side * 2, height: TopResultCard.height)
         if headerBox.frame != frame {
             headerBox.frame = frame
             tableView.tableHeaderView = headerBox
@@ -648,5 +682,74 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             return
         }
         PlayerEngine.shared.play(queue: songs, index: indexPath.row)
+    }
+}
+
+/// Hàng chip chọn nguồn tìm nhạc (YouTube Music | SoundCloud) nằm dưới ô tìm kiếm: chip đang chọn nổi bật, đọc rõ cả nền sáng lẫn tối.
+private final class SourceChips: UIControl {
+    static let height: CGFloat = 34
+    private var buttons: [UIButton] = []
+
+    var selectedIndex = 0 {
+        didSet {
+            guard oldValue != selectedIndex else { return }
+            refreshColors(animated: window != nil)
+        }
+    }
+
+    init(titles: [String]) {
+        super.init(frame: .zero)
+        for (i, title) in titles.enumerated() {
+            let b = UIButton(type: .custom)
+            b.setTitle(title, for: .normal)
+            b.titleLabel?.font = Theme.bold(14)
+            b.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+            b.layer.cornerRadius = SourceChips.height / 2
+            b.tag = i
+            b.accessibilityLabel = title
+            b.addTarget(self, action: #selector(tapped(_:)), for: .touchUpInside)
+            addSubview(b)
+            buttons.append(b)
+        }
+        refreshColors(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        var x: CGFloat = 0
+        for b in buttons {
+            let w = ceil(b.intrinsicContentSize.width)
+            b.frame = CGRect(x: x, y: 0, width: w, height: SourceChips.height)
+            x += w + 8
+        }
+    }
+
+    func refreshColors(animated: Bool = false) {
+        let apply = {
+            for (i, b) in self.buttons.enumerated() {
+                let on = i == self.selectedIndex
+                if UIStyle.android {
+                    // Cùng kiểu bộ chọn phạm vi của Android: chip chọn = trắng (sáng: đen), chip thường = #121214 (sáng: #F0F0F0).
+                    let rest = Theme.isDark ? UIColor(red: 0.071, green: 0.071, blue: 0.078, alpha: 1) : UIColor(white: 0.94, alpha: 1)
+                    let picked = Theme.isDark ? UIColor.white : UIColor.black
+                    let pickedInk = Theme.isDark ? UIColor.black : UIColor.white
+                    b.backgroundColor = on ? picked : rest
+                    b.setTitleColor(on ? pickedInk : Theme.secondaryText, for: .normal)
+                } else {
+                    b.backgroundColor = on ? Theme.accent : Theme.chip
+                    b.setTitleColor(on ? UIColor.white : Theme.primaryText, for: .normal)
+                }
+                b.accessibilityTraits = on ? [.button, .selected] : [.button]
+            }
+        }
+        if animated { UIView.animate(withDuration: 0.2, animations: apply) } else { apply() }
+    }
+
+    @objc private func tapped(_ sender: UIButton) {
+        guard sender.tag != selectedIndex else { return }
+        selectedIndex = sender.tag
+        sendActions(for: .valueChanged)
     }
 }

@@ -119,12 +119,15 @@ final class LyricsService {
                 ("YouTube Lyrics", 15, { self.fromYouTubeLyrics(song) }),
                 ("YouTube Captions", 16, { self.fromYouTubeCaptions(song) })
             ].filter { SourcePrefs.isOn($0.0) }
+            // Bài SoundCloud không có mã YouTube: bỏ các nguồn tra theo mã video.
+            let needsVideoId = ["SimpMusic", "YouTube Lyrics", "YouTube Captions"]
+            let usable = sources.filter { !(SoundCloud.isTrack(song.videoId) && needsVideoId.contains($0.0)) }
             let resultLock = NSLock()
             var found: [(Int, LyricsResult)] = []
             let group = DispatchGroup()
             let early = DispatchSemaphore(value: 0)
             let queue = DispatchQueue(label: "mochyios.lyrics.fetch", attributes: .concurrent)
-            for (_, order, run) in sources {
+            for (_, order, run) in usable {
                 group.enter()
                 queue.async {
                     if let r = run() {

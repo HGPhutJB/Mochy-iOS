@@ -25,6 +25,7 @@ struct Song: Codable, Hashable {
         // Ảnh Spotify (i.scdn.co): đổi mã ảnh 300 px sang 640 px.
         let big = url.absoluteString.replacingOccurrences(of: "=w226-h226", with: "=w544-h544")
             .replacingOccurrences(of: "ab67616d00001e02", with: "ab67616d0000b273")
+            .replacingOccurrences(of: "-t300x300.", with: "-t500x500.")   // ảnh SoundCloud
         return URL(string: big) ?? url
     }
 
@@ -95,7 +96,9 @@ struct StreamInfo {
     var hlsURL: URL? = nil      // playlist HLS chỉ có tiếng (không cần token); dùng khi link trực tiếp bị YouTube cắt ở ~1 MiB (nhạc dừng ở ~59 giây)
 
     var codecLabel: String {
-        return mimeType.hasPrefix("audio/mp4") ? "AAC" : "MP4"
+        if mimeType.hasPrefix("audio/mp4") { return "AAC" }
+        if mimeType.hasPrefix("audio/mpeg") { return "MP3" }
+        return "MP4"
     }
 
     /// Ví dụ "AAC · 44,1 kHz · 131 kbps" (kiểu "Stats for nerds" của Mochy).

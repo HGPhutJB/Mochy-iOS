@@ -137,6 +137,12 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "player.poster.visualizer") }
     }
 
+    /// Nguồn tìm nhạc ở tab Tìm kiếm: 0 = YouTube Music, 1 = SoundCloud.
+    static var searchSource: Int {
+        get { return min(max(defaults.integer(forKey: "search.source"), 0), 1) }
+        set { defaults.set(min(max(newValue, 0), 1), forKey: "search.source") }
+    }
+
     /// Căn nhịp sóng âm (mili giây), cộng thêm vào độ trễ loa mà app tự trừ: dương = sóng chạy trễ hơn (khi thấy sóng nhảy trước tiếng), âm = sớm hơn.
     static var visualizerDelayMs: Int {
         get { return min(max(defaults.integer(forKey: "player.poster.visualizerDelay"), -300), 300) }

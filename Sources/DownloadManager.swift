@@ -35,6 +35,12 @@ final class DownloadManager {
 
     func start(_ song: Song) {
         guard progress[song.videoId] == nil, !Library.shared.isDownloaded(song) else { return }
+        if SoundCloud.isTrack(song.videoId) {
+            // Bài SoundCloud chỉ nghe trực tuyến.
+            NotificationCenter.default.post(name: .downloadFailed, object: nil,
+                                            userInfo: ["message": "\(song.title)\n" + L("Bài SoundCloud chỉ nghe trực tuyến, chưa tải xuống được.")])
+            return
+        }
         progress[song.videoId] = 0
         cancelled.remove(song.videoId)
         post()
@@ -57,7 +63,7 @@ final class DownloadManager {
     @discardableResult
     func enqueue(_ songs: [Song]) -> Int {
         var added = 0
-        for song in songs where !Library.shared.isDownloaded(song) && progress[song.videoId] == nil
+        for song in songs where !SoundCloud.isTrack(song.videoId) && !Library.shared.isDownloaded(song) && progress[song.videoId] == nil
             && !waiting.contains(where: { $0.videoId == song.videoId }) {
             waiting.append(song)
             added += 1
