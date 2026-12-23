@@ -1,1 +1,98 @@
-no build.log (the build did not start)
+Version 0.20.6-113, package version 0.20.6-113.395, build 395, channel dev, commit cf9da24
+SDK: /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk
+swift-driver version: 1.120.5 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
+Apple Swift version 6.1.2 (swiftlang-6.1.2.1.2 clang-1700.0.13.5)
+Target: arm64-apple-macosx15.0
+==> Compiling Swift (arm64, iOS 12.2+)
+Sources/FloatingTabBar.swift:413:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it
+411 | 
+412 |     private func updateTints() {
+413 |         for (i, button) in buttons.enumerated() {
+    |                 `- warning: immutable value 'button' was never used; consider replacing with '_' or removing it
+414 |             let c = i == selectedIndex ? Theme.accent : inkColor.withAlphaComponent(0.78)
+415 |             iconViews[i].tintColor = c
+
+Sources/FloatingTabBar.swift:636:21: warning: immutable value 'b' was never used; consider replacing with '_' or removing it
+634 |             let width = bounds.width / CGFloat(buttons.count)
+635 |             let hover = min(buttons.count - 1, max(0, Int(x / width)))
+636 |             for (i, b) in buttons.enumerated() {
+    |                     `- warning: immutable value 'b' was never used; consider replacing with '_' or removing it
+637 |                 let c = i == hover ? Theme.accent : inkColor.withAlphaComponent(0.78)
+638 |                 iconViews[i].tintColor = c
+==> Binary info
+build/pkg/Applications/MochyiOS.app/MochyiOS: Mach-O 64-bit executable arm64
+build/pkg/Applications/MochyiOS.app/MochyiOS:
+Load command 9
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform IOS
+    minos 12.2
+      sdk 18.5
+   ntools 1
+     tool LD
+  version 1167.5
+build/pkg/Applications/MochyiOS.app/MochyiOS:
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)
+	/System/Library/Frameworks/AVFoundation.framework/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
+	/System/Library/Frameworks/AVKit.framework/AVKit (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/Accelerate.framework/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/CFNetwork.framework/CFNetwork (compatibility version 1.0.0, current version 3826.255.131)
+	/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation (compatibility version 150.0.0, current version 3502.0.0)
+	/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics (compatibility version 64.0.0, current version 1889.5.3)
+	/System/Library/Frameworks/CoreImage.framework/CoreImage (compatibility version 1.0.0, current version 6.0.0)
+	/System/Library/Frameworks/CoreMedia.framework/CoreMedia (compatibility version 1.0.0, current version 3225.7.1)
+	/System/Library/Frameworks/CoreText.framework/CoreText (compatibility version 1.0.0, current version 844.5.0)
+	/System/Library/Frameworks/Foundation.framework/Foundation (compatibility version 300.0.0, current version 3502.0.0)
+	/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox (compatibility version 1.0.0, current version 3225.7.1)
+	/System/Library/Frameworks/Metal.framework/Metal (compatibility version 1.0.0, current version 368.12.0)
+	/System/Library/Frameworks/PDFKit.framework/PDFKit (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/QuartzCore.framework/QuartzCore (compatibility version 1.2.0, current version 1.11.0)
+	/System/Library/Frameworks/Security.framework/Security (compatibility version 1.0.0, current version 61439.122.1)
+	/System/Library/Frameworks/UIKit.framework/UIKit (compatibility version 1.0.0, current version 8506.1.101)
+	/System/Library/Frameworks/WebKit.framework/WebKit (compatibility version 1.0.0, current version 621.2.5)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1900.180.0)
+	/usr/lib/libcompression.dylib (compatibility version 1.0.0, current version 1.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+	/usr/lib/swift/libswiftAVFoundation.dylib (compatibility version 1.0.0, current version 2330.7.1, weak)
+	/usr/lib/swift/libswiftAccelerate.dylib (compatibility version 1.0.0, current version 62.0.0, weak)
+	/usr/lib/swift/libswiftCompression.dylib (compatibility version 1.0.0, current version 8.0.0, weak)
+	/usr/lib/swift/libswiftCore.dylib (compatibility version 1.0.0, current version 0.0.0)
+	/usr/lib/swift/libswiftCoreAudio.dylib (compatibility version 1.0.0, current version 328.255.30)
+	/usr/lib/swift/libswiftCoreFoundation.dylib (compatibility version 1.0.0, current version 120.100.0, weak)
+          cmd LC_RPATH
+      cmdsize 32
+         path /usr/lib/swift (offset 12)
+==> Assembling bundle
+==> BuildGuard: origin=HGPhutJB/Mochy-iOS version=0.20.6-113 seal=60c3776c33b8
+==> Compiling Metal shader (Liquid Glass)
+LiquidGlass.metallib OK
+==> Compiling Metal shader (nền động)
+WarpBackground.metallib OK
+==> Compiling launch screen
+LaunchScreen.storyboardc OK
+==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
+==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
+==> Packaging .deb
+dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.6-113.395_iphoneos-arm.deb'.
+==> Packaging .ipa
+==> Done
+total 16328
+-rw-r--r--  1 runner  staff  4134242 Dec 23 16:35 com.puc.mochyios_0.20.6-113.395_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  4158744 Dec 23 16:35 MochyiOS_0.20.6-113.395.ipa
+ new Debian package, version 2.0.
+ size 4134242 bytes: control archive=619 bytes.
+     455 bytes,    10 lines      control
+     183 bytes,     5 lines   *  postinst             #!/bin/sh
+      86 bytes,     5 lines   *  postrm               #!/bin/sh
+ Package: com.puc.mochyios
+ Name: Mochy Remake
+ Version: 0.20.6-113.395
+ Architecture: iphoneos-arm
+ Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
+ Depends: firmware (>= 12.2)
+ Section: Utilities
+ Maintainer: puc <puc@users.noreply.github.com>
+ Author: puc <puc@users.noreply.github.com>
+ Icon: file:///Applications/MochyiOS.app/AppIcon60x60@2x.png
