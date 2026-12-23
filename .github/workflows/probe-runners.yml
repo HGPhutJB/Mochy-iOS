@@ -1,0 +1,21 @@
+name: Probe runners
+on:
+  push:
+    branches: [ci-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15, macos-26, macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Info
+        run: |
+          echo "label=${{ matrix.os }}"
+          sw_vers
+          uname -m
+          xcodebuild -version
+          date -u
