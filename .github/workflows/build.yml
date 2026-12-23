@@ -26,9 +26,9 @@ concurrency:
 
 jobs:
   build:
-    # macos-latest hiện trỏ tới macos-26; các hàng đợi arm64 (macos-26, macos-15) hay không có máy nên job bị huỷ sau 15 phút.
-    # macos-15-intel nhận máy nhanh hơn nhiều; bản dựng là biên dịch chéo sang arm64 iOS nên không phụ thuộc kiến trúc máy dựng.
-    runs-on: macos-15-intel
+    # macos-latest hiện trỏ tới macos-26, hàng đợi đó thường không có máy (job bị huỷ sau 15 phút); macos-15 (arm64) nhận máy sau ~10 phút.
+    # Không dùng macos-15-intel: brew không còn bottle cho Intel nên `brew install ldid dpkg` phải biên dịch từ mã nguồn, mất hàng chục phút.
+    runs-on: macos-15
     env:
       CHANNEL: ${{ github.event.inputs.channel || 'dev' }}
       BUILD_NUMBER: ${{ github.run_number }}
