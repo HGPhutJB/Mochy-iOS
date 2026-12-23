@@ -227,9 +227,18 @@ enum ReverbTap {
             prepare: reverbTapPrepare,
             unprepare: reverbTapUnprepare,
             process: reverbTapProcess)
+        // Kiểu tham số ra của MTAudioProcessingTapCreate khác nhau giữa SDK: Xcode 26 trả thẳng MTAudioProcessingTap?,
+        // Xcode 16 và cũ hơn trả Unmanaged<MTAudioProcessingTap>? (đã +1, phải takeRetainedValue). Hai nhánh dưới đây cho ra cùng một kết quả.
+        #if compiler(>=6.2)
         var tapRef: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tapRef)
-        guard status == noErr, let tap = tapRef else {
+        let createdTap: MTAudioProcessingTap? = tapRef
+        #else
+        var tapRef: Unmanaged<MTAudioProcessingTap>?
+        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tapRef)
+        let createdTap: MTAudioProcessingTap? = tapRef?.takeRetainedValue()
+        #endif
+        guard status == noErr, let tap = createdTap else {
             Unmanaged.passUnretained(dsp).release()
             ReverbParams.shared.status = Lf("Không tạo được bộ lọc (mã %@)", status)
             return nil

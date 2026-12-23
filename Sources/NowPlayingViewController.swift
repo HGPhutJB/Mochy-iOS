@@ -640,9 +640,13 @@ final class NowPlayingViewController: UIViewController {
             HoldSpeedGesture.attach(to: nextButton, factor: 2, text: "2\u{00D7}")
         }
 
-        chromeBottom = [progress, elapsedLabel, remainingLabel, shuffleButton, shuffleDot, prevButton, playButton,
+        // Chấm nhỏ dưới nút xáo trộn là con của chính nút đó (không nằm trong chromeBottom): nó luôn đi cùng vị trí, độ mờ và trạng thái ẩn
+        // của nút, nên các vòng lặp đổi alpha/ẩn hàng loạt (đổi chế độ, xoay ngang, kiểu Poster) không thể làm nó hiện lạc chỗ.
+        chromeBottom = [progress, elapsedLabel, remainingLabel, shuffleButton, prevButton, playButton,
                         nextButton, repeatButton, lyricsButton, deviceButton, routePicker, queueButton]
         chromeBottom.forEach { view.addSubview($0) }
+        shuffleDot.isUserInteractionEnabled = false
+        shuffleButton.addSubview(shuffleDot)
         posterOverlay.isHidden = true
         posterOverlay.heartButton.addTarget(self, action: #selector(likeTapped(_:)), for: .touchUpInside)
         posterOverlay.prevButton.addTarget(self, action: #selector(prevTapped), for: .touchUpInside)
