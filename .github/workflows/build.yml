@@ -26,7 +26,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # macos-latest hiện trỏ tới macos-26, hàng đợi đó thường không có máy (job bị huỷ sau 15 phút); macos-15 ổn định hơn.
+    runs-on: macos-15
     env:
       CHANNEL: ${{ github.event.inputs.channel || 'dev' }}
       BUILD_NUMBER: ${{ github.run_number }}
