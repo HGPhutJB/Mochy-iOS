@@ -1,4 +1,4 @@
-Version 0.20.6-113, package version 0.20.6-113.395, build 395, channel dev, commit cf9da24
+Version 0.20.7-114, package version 0.20.7-114.396, build 396, channel dev, commit 2c7e143
 SDK: /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk
 swift-driver version: 1.120.5 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.1.2 (swiftlang-6.1.2.1.2 clang-1700.0.13.5)
@@ -65,7 +65,7 @@ build/pkg/Applications/MochyiOS.app/MochyiOS:
       cmdsize 32
          path /usr/lib/swift (offset 12)
 ==> Assembling bundle
-==> BuildGuard: origin=HGPhutJB/Mochy-iOS version=0.20.6-113 seal=60c3776c33b8
+==> BuildGuard: origin=HGPhutJB/Mochy-iOS version=0.20.7-114 seal=bf816e35875c
 ==> Compiling Metal shader (Liquid Glass)
 LiquidGlass.metallib OK
 ==> Compiling Metal shader (nền động)
@@ -75,20 +75,20 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.6-113.395_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.7-114.396_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
-total 16328
--rw-r--r--  1 runner  staff  4134242 Dec 23 16:35 com.puc.mochyios_0.20.6-113.395_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  4158744 Dec 23 16:35 MochyiOS_0.20.6-113.395.ipa
+total 16208
+-rw-r--r--  1 runner  staff  4134056 Dec 24 12:45 com.puc.mochyios_0.20.7-114.396_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  4157563 Dec 24 12:45 MochyiOS_0.20.7-114.396.ipa
  new Debian package, version 2.0.
- size 4134242 bytes: control archive=619 bytes.
+ size 4134056 bytes: control archive=619 bytes.
      455 bytes,    10 lines      control
      183 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.puc.mochyios
  Name: Mochy Remake
- Version: 0.20.6-113.395
+ Version: 0.20.7-114.396
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
