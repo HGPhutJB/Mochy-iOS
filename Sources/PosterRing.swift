@@ -39,7 +39,7 @@ enum PosterGeometry {
 /// - Thanh thời lượng là MỘT cung: lúc nghỉ nằm mỏng, mờ ngay trong bìa (cách mép 15pt, dày 3); khi nở (3 giây đầu bài hoặc khi chạm)
 ///   nó dịch ra ngoài mép 22pt, dày 7, sáng hẳn, hai số thời gian xoay theo cung nằm ở hai đầu.
 /// - Sóng âm đứng ngoài mép, bass ở bên trái → giọng/nhạc cụ ở giữa → hi-hat bên phải, bị đẩy ra xa hơn khi thanh nở (khoảng cách 13 → 47pt).
-///   Ba vùng khác nhau về nét, độ nhạy và nhịp nảy (xem `BarDynamics`). Không có thước vạch.
+///   Ba vùng khác nhau về độ sáng, độ nhạy và nhịp nảy (xem `BarDynamics`). Không có thước vạch.
 final class PosterRingView: UIView {
     var onScrub: ((Double, Bool) -> Void)?
     private(set) var isDragging = false
@@ -57,7 +57,7 @@ final class PosterRingView: UIView {
         @objc func tick(_ l: CADisplayLink) { owner?.step(l) }
     }
 
-    /// Ba lớp sóng âm: bass (nét dày, sáng nhất), giọng/nhạc cụ, hi-hat (nét mảnh) — mỗi vùng một nét và độ sáng riêng.
+    /// Ba lớp sóng âm: bass (sáng nhất), giọng/nhạc cụ, hi-hat — cùng nét 5pt như bản cũ, mỗi vùng một độ sáng và nhịp nảy riêng.
     private let zoneLayers = [CAShapeLayer(), CAShapeLayer(), CAShapeLayer()]
     private let baseLayer = CAShapeLayer()
     private let fillLayer = CAShapeLayer()
@@ -84,9 +84,7 @@ final class PosterRingView: UIView {
             l.lineCap = .round
             layer.addSublayer(l)
         }
-        zoneLayers[0].lineWidth = 5.6
-        zoneLayers[1].lineWidth = 4.4
-        zoneLayers[2].lineWidth = 3.2
+        for l in zoneLayers { l.lineWidth = 5 }      // nét 5pt như bản cũ; ba vùng khác nhau ở độ sáng và nhịp nảy, không ở độ dày
         for l in [elapsedLabel, totalLabel] {
             l.font = AppFont.font(12, .semibold)
             l.textColor = .white
@@ -236,7 +234,7 @@ final class PosterRingView: UIView {
         let r = R
         let (start, end) = span(r, from: 14, to: 10)
         let spanRad = abs(start - end)
-        let count = min(max(Int(r * spanRad / 12), 16), 44)
+        let count = min(max(Int(r * spanRad / 21), 12), 40)       // cách nhau ~21pt, 12–40 thanh: số thanh và khoảng cách như bản cũ
         dyn.resize(count, sampleRate: SpectrumHub.shared.sampleRate)
         var heard = false
         if playing, SpectrumHub.shared.read(into: &analysis, count: count, at: audibleTime(), fallbackDelay: latency) {
@@ -246,7 +244,7 @@ final class PosterRingView: UIView {
         if !heard { dyn.silence(dt: dt) }
         let gap = PosterGeometry.barGap + 34 * e
         let maxLen = PosterGeometry.barMaxLength * (1 - 0.45 * e)     // thanh nở ra xa hơn thì thanh sóng ngắn lại để không đè lời
-        let zoneLength: [CGFloat] = [1, 0.92, 0.78]                   // hi-hat ngắn hơn bass
+        let zoneLength: [CGFloat] = [1, 0.95, 0.86]                   // hi-hat ngắn hơn bass một chút
         let paths = [UIBezierPath(), UIBezierPath(), UIBezierPath()]
         for i in 0..<count {
             let t = count == 1 ? 0 : CGFloat(i) / CGFloat(count - 1)
@@ -260,13 +258,13 @@ final class PosterRingView: UIView {
             paths[zone].addLine(to: CGPoint(x: inner.x + dir.x * len, y: inner.y + dir.y * len))
         }
         let calm = 1 - 0.5 * e
-        let baseAlpha: [CGFloat] = [0.62, 0.52, 0.44]
+        let baseAlpha: [CGFloat] = [0.60, 0.54, 0.48]
         let pulse = dyn.pulse
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for z in 0..<3 {
             zoneLayers[z].path = paths[z].cgPath
             // Mỗi nhịp của vùng làm cả vùng sáng lên một chút: nhìn thấy được nhịp ngay cả khi các thanh đã cao.
-            let alpha = min(1, baseAlpha[z] + CGFloat(pulse[z]) * 0.35) * calm
+            let alpha = min(1, baseAlpha[z] + CGFloat(pulse[z]) * 0.28) * calm
             zoneLayers[z].strokeColor = UIColor(white: 1, alpha: alpha).cgColor
         }
         CATransaction.commit()

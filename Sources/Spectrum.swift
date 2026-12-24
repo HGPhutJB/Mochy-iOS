@@ -261,9 +261,10 @@ struct BarDynamics {
         attack = []; release = []; span = []; liftBass = []; liftMid = []; liftHigh = []; zoneIndex = []
         for c in SpectrumHub.bandCentres(count: n, sampleRate: sampleRate) {
             let t = min(1, max(0, log(c / 100) / log(Float(60))))      // 0 ở ≤100 Hz → 1 ở ≥6 kHz
-            attack.append(0.022 - 0.014 * t)
-            release.append(0.30 - 0.225 * t)
-            span.append(22 - 4 * t)
+            // Độ nhạy đã hạ nhẹ so với bản 22/12: lên chậm hơn chút (đỡ giật), xuống chậm hơn ở dải cao, biên độ dB rộng hơn.
+            attack.append(0.040 - 0.022 * t)
+            release.append(0.34 - 0.22 * t)
+            span.append(27 - 4 * t)
             liftBass.append(1 - sstep((c - 90) / 130))
             liftMid.append(sstep((c - 200) / 200) * (1 - sstep((c - 1800) / 1200)))
             liftHigh.append(sstep((c - 3500) / 4500))
@@ -285,7 +286,7 @@ struct BarDynamics {
             let r = max(ref[b], peak - 20, -50)
             let x = (f.bands[b] - (r - span[b])) / span[b]
             let level = min(max(x, 0), 1)
-            let target = pow(level, 1.4)
+            let target = pow(level, 1.5)
             let tau = target > shown[b] ? attack[b] : release[b]
             shown[b] += (target - shown[b]) * (1 - exp(-dt / tau))
         }
@@ -299,7 +300,7 @@ struct BarDynamics {
 
     private mutating func beats(_ z: [Float], dt: Float) {
         guard z.count >= 3 else { return }
-        let threshold: [Float] = [3.2, 4.2, 4.8]     // dB vượt trung bình gần đây thì tính là một nhịp
+        let threshold: [Float] = [4.0, 5.0, 5.6]     // dB vượt trung bình gần đây thì tính là một nhịp (chỉ nhịp rõ mới làm thanh nảy)
         let lock: [Float] = [0.14, 0.12, 0.08]       // khoảng nghỉ tối thiểu giữa hai nhịp cùng vùng
         let tau: [Float] = [0.17, 0.13, 0.09]        // xung tắt dần
         for i in 0..<3 {
@@ -320,7 +321,7 @@ struct BarDynamics {
 
     /// Mức hiển thị của thanh `b`: mức đã làm mượt cộng xung nhịp của vùng nó thuộc về (nảy ít hơn khi thanh đã cao).
     func level(_ b: Int) -> Float {
-        let lift = pulse[0] * 0.34 * liftBass[b] + pulse[1] * 0.14 * liftMid[b] + pulse[2] * 0.22 * liftHigh[b]
+        let lift = pulse[0] * 0.27 * liftBass[b] + pulse[1] * 0.10 * liftMid[b] + pulse[2] * 0.16 * liftHigh[b]
         let base = shown[b]
         return min(1, base + lift * (1 - 0.5 * base))
     }
