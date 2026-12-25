@@ -33,9 +33,10 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var suggestToken = 0
     private let scope = IconScopeControl(icons: [Icons.music(20), Icons.book(20), Icons.account(20)])   // 0 nhạc, 1 sách, 2 tài khoản
     private let headerBox = UIView()
-    /// Chọn nguồn tìm nhạc: YouTube Music | SoundCloud (chỉ hiện ở phần Nhạc).
-    private let chips = SourceChips(titles: ["YouTube Music", "SoundCloud"])
+    /// Chọn nguồn tìm nhạc: YouTube Music | SoundCloud | Apple Music (chỉ hiện ở phần Nhạc).
+    private let chips = SourceChips(titles: ["YouTube Music", "SoundCloud", "Apple Music"])
     private var soundCloudSource: Bool { return AppSettings.searchSource == 1 }
+    private var appleSource: Bool { return AppSettings.searchSource == 2 }
     private var users: [CloudUser] = []
     private var accountToken = 0
     private var accountsScope: Bool { return scope.selectedSegmentIndex == 2 }
@@ -43,7 +44,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var books: [OnlineBook] = []
     private var bookToken = 0
     /// Kiểu Android: lưới "Tâm trạng & thể loại" nằm dưới danh sách tìm gần đây.
-    private var showsMoodGrid: Bool { return UIStyle.android && mode == .recents && scope.selectedSegmentIndex == 0 && !soundCloudSource && !MoodGenres.sections.isEmpty }
+    private var showsMoodGrid: Bool { return UIStyle.android && mode == .recents && scope.selectedSegmentIndex == 0 && !soundCloudSource && !appleSource && !MoodGenres.sections.isEmpty }
 
     @objc private func accentRefresh() {
         scope.tintColor = Theme.accent
@@ -290,7 +291,14 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private func showRecents() {
         mode = .recents
         songs = []
-        let hint = soundCloudSource ? L("Tìm nhạc trên SoundCloud: nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm.") : L("Nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm.")
+        let hint: String
+        if soundCloudSource {
+            hint = L("Tìm nhạc trên SoundCloud: nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm.")
+        } else if appleSource {
+            hint = L("Tìm nhạc trên Apple Music: nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm. Bài được phát bằng gói Apple Music của máy (Lossless nếu bật trong Cài đặt › Nhạc).")
+        } else {
+            hint = L("Nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm.")
+        }
         messageLabel.text = AppSettings.recentSearches.isEmpty ? hint : nil
         tableView.reloadData()
     }
@@ -427,6 +435,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             }
             if self.soundCloudSource {
                 SoundCloud.shared.suggestions(text, completion: show)
+            } else if self.appleSource {
+                AppleMusicAPI.shared.suggestions(text, completion: show)
             } else {
                 InnerTube.shared.suggestions(text, completion: show)
             }
@@ -467,6 +477,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         }
         if soundCloudSource {
             SoundCloud.shared.search(query, completion: handle)
+        } else if appleSource {
+            AppleMusicAPI.shared.search(query, completion: handle)
         } else {
             InnerTube.shared.search(query, completion: handle)
         }
@@ -703,7 +715,9 @@ private final class SourceChips: UIControl {
             let b = UIButton(type: .custom)
             b.setTitle(title, for: .normal)
             b.titleLabel?.font = Theme.bold(14)
-            b.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            b.titleLabel?.minimumScaleFactor = 0.7
+            b.contentEdgeInsets = UIEdgeInsets(top: 0, left: titles.count > 2 ? 12 : 16, bottom: 0, right: titles.count > 2 ? 12 : 16)
             b.layer.cornerRadius = SourceChips.height / 2
             b.tag = i
             b.accessibilityLabel = title
@@ -718,11 +732,17 @@ private final class SourceChips: UIControl {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // Các chip nối nhau theo chiều rộng tự nhiên; không đủ chỗ (máy nhỏ, 3 chip) thì co đều lại cho vừa hàng.
+        let gap: CGFloat = 8
+        let natural = buttons.map { ceil($0.intrinsicContentSize.width) }
+        let sum = natural.reduce(0, +)
+        let room = bounds.width - gap * CGFloat(max(0, buttons.count - 1))
+        let scale: CGFloat = (bounds.width > 0 && sum > room && sum > 0) ? room / sum : 1
         var x: CGFloat = 0
-        for b in buttons {
-            let w = ceil(b.intrinsicContentSize.width)
+        for (i, b) in buttons.enumerated() {
+            let w = floor(natural[i] * scale)
             b.frame = CGRect(x: x, y: 0, width: w, height: SourceChips.height)
-            x += w + 8
+            x += w + gap
         }
     }
 

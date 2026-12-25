@@ -15,7 +15,8 @@ enum SourcePrefs {
     /// Tên (khoá) trùng với tên nguồn trong LyricsService.
     static let lyrics: [Item] = [
         Item(key: "BetterLyrics", name: "BetterLyrics", note: "TTML, đồng bộ từng chữ"),
-        Item(key: "Apple Music", name: "Apple Music", note: "Qua lyrics.paxsenix.org, đồng bộ từng chữ"),
+        Item(key: "Apple Music (TK)", name: "Apple Music (tài khoản)", note: "Gọi thẳng bằng tài khoản Apple Music đã liên kết, ưu tiên số 1"),
+        Item(key: "Apple Music", name: "Apple Music (proxy)", note: "Qua lyrics.paxsenix.org, đồng bộ từng chữ; dự phòng khi chưa liên kết tài khoản"),
         Item(key: "Unison", name: "Unison", note: "Đồng bộ từng dòng"),
         Item(key: "YouLy+", name: "YouLyPlus", note: "Đồng bộ từng chữ"),
         Item(key: "LRC.red", name: "LRC.red", note: "TTML theo ISRC, đồng bộ từng chữ"),
@@ -74,7 +75,7 @@ final class SourceSwitchesViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         if section == 0 {
-            return L("Tất cả nguồn đều không cần tài khoản và được hỏi song song; app chọn bản tốt nhất (đồng bộ từng chữ > từng dòng > lời thường). Một số nguồn (Apple Music, BetterLyrics) đi qua máy chủ trung gian của bên thứ ba nên có thể ngừng hoạt động bất cứ lúc nào. Tắt nguồn nào thì app không hỏi nguồn đó nữa.")
+            return L("Các nguồn được hỏi song song; app chọn bản tốt nhất (đồng bộ từng chữ > từng dòng > lời thường), ngang chất lượng thì ưu tiên Apple Music (tài khoản, cần liên kết Apple Music ở Cài đặt › Tài khoản). Các nguồn còn lại không cần tài khoản; vài nguồn (Apple Music proxy, BetterLyrics) đi qua máy chủ trung gian của bên thứ ba nên có thể ngừng hoạt động bất cứ lúc nào. Tắt nguồn nào thì app không hỏi nguồn đó nữa.")
         }
         return L("Dùng khi tìm ảnh bìa playlist và để lấy ảnh nghệ sĩ. Không có ảnh từ các nguồn này thì dùng ảnh của YouTube như trước.")
     }
@@ -91,7 +92,7 @@ final class SourceSwitchesViewController: UITableViewController {
         let it = item(indexPath)
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         cell.backgroundColor = Theme.card
-        cell.textLabel?.text = it.name
+        cell.textLabel?.text = L(it.name)
         cell.textLabel?.textColor = Theme.primaryText
         cell.detailTextLabel?.text = L(it.note)
         cell.detailTextLabel?.textColor = Theme.secondaryText

@@ -138,6 +138,8 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mochy dùng micro để nghe và nhận diện bài hát đang phát xung quanh bạn.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Mochy cần quyền Phương tiện &amp; Apple Music để phát nhạc Apple Music (kể cả Lossless) bằng gói đăng ký của bạn.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

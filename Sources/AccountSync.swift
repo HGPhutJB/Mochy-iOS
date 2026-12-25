@@ -180,7 +180,10 @@ final class AccountSync {
         case .spotify: break   // giữ cookie sp_dc cho video Canvas
         case .deezer: Keychain.set(nil, for: "deezer.arl")
         case .soundCloud: Keychain.set(nil, for: "soundcloud.token")
-        case .appleMusic: Keychain.set(nil, for: "apple.mut")
+        case .appleMusic:
+            Keychain.set(nil, for: "apple.mut")
+            AppleMusicAPI.shared.resetStorefront()
+            LyricsService.shared.forgetMisses()
         case .youtubeMusic: Keychain.set(nil, for: "youtube.cookie")
         }
     }
@@ -296,6 +299,8 @@ final class AccountSync {
             finish(.failure(UpdateError(L("Không đọc được thư viện Apple Music (cần gói đăng ký còn hiệu lực)."))))
             return
         }
+        AppleMusicAPI.shared.resetStorefront()
+        LyricsService.shared.forgetMisses()   // có tài khoản rồi: hỏi lại lời của các bài trước đó chưa có
         setAccount(.appleMusic, name: L("Đã đăng nhập"))
         finish(.success("Apple Music"))
     }
@@ -350,6 +355,12 @@ final class AccountSync {
     private func dzToken() -> String? {
         guard let r = dzGW("deezer.getUserData", token: "", body: [:]) else { return nil }
         return r["checkForm"] as? String
+    }
+
+    /// Token nhà phát triển của trình phát web Apple Music (dùng chung cho tìm kiếm, lời, thư viện). forceRefresh = bỏ token đã nhớ rồi lấy lại.
+    func appleDeveloperToken(forceRefresh: Bool = false) -> String? {
+        if forceRefresh { defaults.removeObject(forKey: "acct.apple.dev") }
+        return appleDevToken()
     }
 
     // Apple Music: token nhà phát triển lấy từ trang web + cookie media-user-token.
@@ -601,7 +612,25 @@ final class AccountSync {
         return SyncTrack(key: "ap:" + id, track: ImportedTrack(title: name, artist: (a["artistName"] as? String) ?? "", duration: ms > 0 ? ms / 1000 : nil))
     }
 
+    /// Thư viện + playlist Apple Music dưới dạng bài Apple Music thật (phát bằng bộ phát iOS, có huy hiệu Lossless), không ghép sang YouTube.
+    private func appleNativeLists() -> [SyncList] {
+        let api = AppleMusicAPI.shared
+        var lists: [SyncList] = []
+        let library = api.librarySongs(limit: 1000)
+        if !library.isEmpty {
+            lists.append(SyncList(key: "acct:appleMusic:native:library", name: L("Apple Music · Thư viện"), tracks: [], directSongs: library))
+        }
+        for p in api.libraryPlaylists().prefix(40) {
+            let songs = api.playlistSongs(id: p.id, limit: 500)
+            if !songs.isEmpty {
+                lists.append(SyncList(key: "acct:appleMusic:native:playlist:\(p.id)", name: "Apple Music · \(p.name)", tracks: [], directSongs: songs))
+            }
+        }
+        return lists
+    }
+
     private func appleLists() -> [SyncList] {
+        if AppSettings.appleNativeSync { return appleNativeLists() }
         var lists: [SyncList] = []
         var songs: [SyncTrack] = []
         var offset = 0

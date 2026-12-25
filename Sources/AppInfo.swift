@@ -137,10 +137,34 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "player.poster.visualizer") }
     }
 
-    /// Nguồn tìm nhạc ở tab Tìm kiếm: 0 = YouTube Music, 1 = SoundCloud.
+    /// Nguồn tìm nhạc ở tab Tìm kiếm: 0 = YouTube Music, 1 = SoundCloud, 2 = Apple Music.
     static var searchSource: Int {
-        get { return min(max(defaults.integer(forKey: "search.source"), 0), 1) }
-        set { defaults.set(min(max(newValue, 0), 1), forKey: "search.source") }
+        get { return min(max(defaults.integer(forKey: "search.source"), 0), 2) }
+        set { defaults.set(min(max(newValue, 0), 2), forKey: "search.source") }
+    }
+
+    /// Bộ phát cho bài Apple Music: 0 = bộ phát riêng trong app (mặc định), 1 = bộ phát của hệ thống (app Nhạc).
+    static var applePlayer: Int {
+        get { return min(max(defaults.integer(forKey: "am.player"), 0), 1) }
+        set { defaults.set(min(max(newValue, 0), 1), forKey: "am.player") }
+    }
+
+    /// Phụ đề của Apple dưới lời bài hát: 0 = tắt, 1 = bản dịch (mặc định), 2 = phiên âm.
+    static var appleSubLines: Int {
+        get {
+            if defaults.object(forKey: "am.sublines") == nil { return 1 }
+            return min(max(defaults.integer(forKey: "am.sublines"), 0), 2)
+        }
+        set { defaults.set(min(max(newValue, 0), 2), forKey: "am.sublines") }
+    }
+
+    /// Đồng bộ thư viện/playlist Apple Music thành bài Apple Music gốc (phát được Lossless) thay vì ghép sang YouTube.
+    static var appleNativeSync: Bool {
+        get {
+            if defaults.object(forKey: "am.nativeSync") == nil { return true }
+            return defaults.bool(forKey: "am.nativeSync")
+        }
+        set { defaults.set(newValue, forKey: "am.nativeSync") }
     }
 
     /// Căn nhịp sóng âm (mili giây), cộng thêm vào độ trễ loa mà app tự trừ: dương = sóng chạy trễ hơn (khi thấy sóng nhảy trước tiếng), âm = sớm hơn.

@@ -43,6 +43,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case sourceSwitches
         case audioLab
         case streamSources
+        case appleMusic
         case importList
         case recap
         case credits
@@ -164,9 +165,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối. Liquid Glass tự bật trên iOS 17 trở lên (dưới iOS 17 dùng kính mờ cũ) và tắt khi bật lời bài hát hoặc Chế độ nguồn điện thấp."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .baseAccent, .font, .appIcon, .snow, .lights, .deco, .bell, .liquidGlass, .language]),
-            Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên Mochy không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp."),
+            Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên Mochy không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp. Bài Apple Music (chọn nguồn Apple Music ở tab Tìm kiếm) do iOS phát nên có thể là Lossless hoặc Dolby Atmos: xem Tính năng › Apple Music."),
                     rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop, .tasteAutoplay]),
-            Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .audioLab, .streamSources, .sourceSwitches, .advanced]),
+            Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .appleMusic, .audioLab, .streamSources, .sourceSwitches, .advanced]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
             Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ Mochy ▸ MochyBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở và trước khi cập nhật."),
                     rows: [.backup, .restore]),
@@ -322,9 +323,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
             cell.textLabel?.textColor = Theme.accent
 
-        case .accounts, .mochyAccount, .premium, .recap, .importList, .lastfm, .advanced, .sourceSwitches, .audioLab, .streamSources:
+        case .accounts, .mochyAccount, .premium, .recap, .importList, .lastfm, .advanced, .sourceSwitches, .audioLab, .streamSources, .appleMusic:
             cell = M3Cell(style: .value1, reuseIdentifier: nil)
             switch row {
+            case .appleMusic:
+                cell.textLabel?.text = "Apple Music"
+                cell.detailTextLabel?.text = AppleMusicAPI.shared.hasAccount ? L("Đã liên kết") : L("Lossless, lời, thư viện")
             case .accounts:
                 cell.textLabel?.text = L("Tài khoản nhạc (đồng bộ playlist)")
                 let n = AccountSync.shared.linkedServices.count
@@ -555,6 +559,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             navigationController?.pushViewController(AudioLabViewController(), animated: true)
         case .streamSources:
             navigationController?.pushViewController(StreamSourcesViewController(), animated: true)
+        case .appleMusic:
+            navigationController?.pushViewController(AppleMusicSettingsViewController(), animated: true)
         case .lastfm:
             navigationController?.pushViewController(LastFMViewController(), animated: true)
         case .credits:

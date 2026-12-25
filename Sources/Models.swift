@@ -18,10 +18,17 @@ struct Song: Codable, Hashable {
     let thumbnailURL: URL?
     var explicit: Bool? = nil
     var artistId: String? = nil   // browseId của nghệ sĩ trên YouTube Music (nếu biết)
+    var audioTraits: [String]? = nil   // Apple Music: "lossless", "atmos", "lossy-stereo"… (chỉ bài Apple Music)
 
     /// Ảnh bìa lớn hơn (dùng cho màn hình đang phát).
     var largeThumbnailURL: URL? {
         guard let url = thumbnailURL else { return nil }
+        // Ảnh Apple Music (mzstatic.com): đuôi "400x400bb.jpg" đổi sang 1200 px.
+        if url.host?.hasSuffix("mzstatic.com") == true {
+            let upgraded = url.absoluteString.replacingOccurrences(of: "/[0-9]+x[0-9]+(bb|cc|sr)?\\.(jpg|jpeg|png|webp)$",
+                                                                   with: "/1200x1200$1.$2", options: .regularExpression)
+            return URL(string: upgraded) ?? url
+        }
         // Ảnh Spotify (i.scdn.co): đổi mã ảnh 300 px sang 640 px.
         let big = url.absoluteString.replacingOccurrences(of: "=w226-h226", with: "=w544-h544")
             .replacingOccurrences(of: "ab67616d00001e02", with: "ab67616d0000b273")

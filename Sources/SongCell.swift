@@ -15,6 +15,7 @@ final class SongCell: UITableViewCell {
     private let thumb = UIImageView()
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
+    private let qualityLabel = UILabel()   // huy hiệu chất lượng Apple Music (Lossless / Dolby Atmos), ẩn khi không có
     private let downloadedIcon = UIImageView()
     private let moreButton = ControlButton(type: .custom)
     private var representedURL: URL?
@@ -37,8 +38,11 @@ final class SongCell: UITableViewCell {
         titleLabel.textColor = Theme.primaryText
         subtitleLabel.font = Theme.regular(14)
         subtitleLabel.textColor = Theme.secondaryText
+        qualityLabel.font = Theme.bold(11)
+        qualityLabel.textColor = Theme.accent
+        qualityLabel.isHidden = true
 
-        let stack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+        let stack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel, qualityLabel])
         stack.axis = .vertical
         stack.spacing = 2
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -106,6 +110,10 @@ final class SongCell: UITableViewCell {
         downloadedIcon.tintColor = Theme.accent
         titleLabel.textColor = isCurrent ? Theme.accent : Theme.primaryText
         subtitleLabel.text = song.subtitle.isEmpty ? song.artist : song.subtitle
+        let badge = song.appleBadge
+        qualityLabel.text = badge
+        qualityLabel.textColor = Theme.accent
+        qualityLabel.isHidden = badge == nil
         downloadedIcon.isHidden = !Library.shared.isDownloaded(song)
         moreButton.isHidden = !showMore
         representedURL = song.thumbnailURL

@@ -477,9 +477,9 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         present(sheet, animated: true, completion: nil)
     }
 
-    /// Các bài tải xuống được (bài SoundCloud chỉ nghe trực tuyến nên không tính).
+    /// Các bài tải xuống được (bài SoundCloud / Apple Music chỉ nghe trực tuyến nên không tính).
     private var downloadable: [Song] {
-        return songs.filter { !SoundCloud.isTrack($0.videoId) }
+        return songs.filter { !$0.isStreamOnly }
     }
 
     @objc private func downloadTapped() {

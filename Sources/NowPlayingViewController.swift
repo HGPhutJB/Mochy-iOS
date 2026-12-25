@@ -218,6 +218,7 @@ final class NowPlayingViewController: UIViewController {
     private var shownVideoId: String?
     private var shownArtwork: UIImage?
     private var lyricsVideoId: String?
+    private var shownLyrics: LyricsResult?   // lời đang hiện (để xin bản dịch / phiên âm của Apple nếu lời lấy từ tài khoản Apple Music)
     private var idleTimer: Timer?
     private var posterTopTimer: Timer?
     private var posterTopHidden = false
@@ -432,7 +433,7 @@ final class NowPlayingViewController: UIViewController {
         posterOverlay.isHidden = !active
         for g in [chevron, contextPill, moreGlass] { g.softness = active ? 0.5 : 1 }
         posterRing.isHidden = !active
-        let spectrumOn = active && AppSettings.posterVisualizer
+        let spectrumOn = active && AppSettings.posterVisualizer && PlayerEngine.shared.currentSong?.isAppleMusic != true   // bài Apple Music do iOS phát: không lấy được phổ
         posterRing.visualizerOn = spectrumOn
         posterOverlay.visualizerRoom = spectrumOn ? PosterGeometry.bandReach : 0
         setSpectrum(spectrumOn)
@@ -936,7 +937,7 @@ final class NowPlayingViewController: UIViewController {
     private func syncStage() {
         let engine = PlayerEngine.shared
         guard let song = engine.currentSong else { return }
-        stage.set(title: song.title, artist: song.artist, image: engine.artwork)
+        stage.set(title: song.title, artist: artistLine(song), image: engine.artwork)
         stage.setPlaying(engine.isPlaying || engine.isLoading)
         stage.reverb.tintColor = ReverbSettings.enabled ? NowPlayingViewController.green : .white
         stage.translate.setImage(InfoRow.translateImage(on: TranslateSettings.enabled), for: .normal)
@@ -1033,15 +1034,16 @@ final class NowPlayingViewController: UIViewController {
             infoA.thumb.image = nil
             infoB.thumb.image = nil
             lyricsVideoId = nil
+            shownLyrics = nil
             video.stop()
             if mode != .cover || posterOn { loadLyrics() }
         }
         let liked = Library.shared.isLiked(song)
         let explicit = song.explicit ?? false
-        infoA.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
-        infoB.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
+        infoA.set(title: song.title, artist: artistLine(song), explicit: explicit, liked: liked)
+        infoB.set(title: song.title, artist: artistLine(song), explicit: explicit, liked: liked)
         posterWasPlaying = false   // bài mới: cho thanh thời lượng nở ra lại
-        posterOverlay.set(title: song.title, artist: song.artist, liked: liked)
+        posterOverlay.set(title: song.title, artist: artistLine(song), liked: liked)
 
         let context = engine.contextTitle ?? L("Đang phát")
         if contextPill.titleLabel.text != context {
@@ -1146,9 +1148,15 @@ final class NowPlayingViewController: UIViewController {
         guard let song = PlayerEngine.shared.currentSong else { return }
         let liked = Library.shared.isLiked(song)
         let explicit = song.explicit ?? false
-        infoA.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
-        infoB.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
-        posterOverlay.set(title: song.title, artist: song.artist, liked: liked)
+        infoA.set(title: song.title, artist: artistLine(song), explicit: explicit, liked: liked)
+        infoB.set(title: song.title, artist: artistLine(song), explicit: explicit, liked: liked)
+        posterOverlay.set(title: song.title, artist: artistLine(song), liked: liked)
+    }
+
+    /// Dòng nghệ sĩ ở màn hình đang phát: bài Apple Music có huy hiệu chất lượng (Lossless / Dolby Atmos) nối phía sau.
+    private func artistLine(_ song: Song) -> String {
+        guard let badge = song.appleBadge else { return song.artist }
+        return song.artist + "  ·  " + badge
     }
 
     @objc private func timeChanged() {
@@ -1227,6 +1235,7 @@ final class NowPlayingViewController: UIViewController {
         lyricsView.showLoading()
         LyricsService.shared.lyrics(for: song, durationHint: engine.duration) { [weak self] result in
             guard let self = self, self.lyricsVideoId == song.videoId else { return }
+            self.shownLyrics = result
             self.lyricsView.show(result)
             self.lyricsView.update(time: PlayerEngine.shared.livePosition)
             self.applyTranslation(manual: false)
@@ -1254,6 +1263,24 @@ final class NowPlayingViewController: UIViewController {
             if manual { Toast.show(L("Bài này chưa có lời đồng bộ theo dòng để dịch")) }
             return
         }
+        // Lời lấy từ tài khoản Apple Music: ưu tiên bản dịch / phiên âm chính thức của Apple nếu bài có, không thì dịch máy như thường.
+        if AppSettings.appleSubLines != 0, let shown = shownLyrics, shown.appleID != nil {
+            LyricsService.appleSubLines(for: shown) { [weak self] subs in
+                guard let self = self, TranslateSettings.enabled, self.lyricsVideoId == song.videoId else { return }
+                let preferRoman = AppSettings.appleSubLines == 2
+                let official = preferRoman ? (subs?.transliteration ?? subs?.translation) : (subs?.translation ?? subs?.transliteration)
+                if let official = official, official.count == self.lyricsView.lineTexts.count {
+                    self.lyricsView.setTranslations(official)
+                } else {
+                    self.machineTranslate(song: song, texts: texts, manual: manual)
+                }
+            }
+            return
+        }
+        machineTranslate(song: song, texts: texts, manual: manual)
+    }
+
+    private func machineTranslate(song: Song, texts: [String], manual: Bool) {
         let target = TranslateSettings.target
         if let hit = LyricTranslator.shared.cached(videoId: song.videoId, target: target, count: texts.count) {
             lyricsView.setTranslations(hit)
@@ -1394,7 +1421,7 @@ final class NowPlayingViewController: UIViewController {
         let manager = DownloadManager.shared
         if manager.isActive(song.videoId) {
             items.append(.row(icon: Icons.download(22), title: L("Huỷ tải xuống"), detail: nil, action: { [weak sheet] in manager.cancel(song.videoId); sheet?.close() }))
-        } else if !Library.shared.isDownloaded(song) && !SoundCloud.isTrack(song.videoId) {
+        } else if !Library.shared.isDownloaded(song) && !song.isStreamOnly {
             items.append(.row(icon: Icons.download(22), title: L("Tải xuống"), detail: nil, action: { [weak sheet] in
                 manager.start(song); Toast.show(L("Đang tải xuống…")); sheet?.close()
             }))
@@ -1446,7 +1473,11 @@ final class NowPlayingViewController: UIViewController {
         items.append(.row(icon: Icons.wave(22, phase: 0), title: L("Làm mờ nền"), detail: AppSettings.playerBlur.title, action: { [weak sheet, weak self] in
             sheet?.push { self?.blurPage(sheet) ?? PlayerMenuSheet.Page(title: "", items: []) }
         }))
-        if let stream = engine.streamInfo { items.append(.note(stream.badge)) }
+        if let stream = engine.streamInfo {
+            items.append(.note(stream.badge))
+        } else if song.isAppleMusic {
+            items.append(.note(AppleMusic.playerNote(for: song)))
+        }
         return PlayerMenuSheet.Page(title: song.title, items: items)
     }
 

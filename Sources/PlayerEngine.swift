@@ -60,6 +60,22 @@ final class PlayerEngine: NSObject {
     private var recoveries = 0
     private var pendingSeek: Double = 0
 
+    // Apple Music: bài do bộ phát của iOS phát (không qua AVPlayer của Mochy). Mochy nạp một dãy bài Apple Music liên tiếp rồi theo dõi.
+    private var appleActive = false
+    private var appleTimer: Timer?
+    private var appleRunStart = 0              // chỉ số trong `queue` của bài đầu tiên đã nạp vào bộ phát iOS
+    private var appleRunIDs: [String] = []     // mã danh mục của các bài đã nạp, đúng thứ tự
+    private var appleStale = false             // hàng đợi bị đổi thứ tự khi đang phát: dãy nạp sẵn không còn đúng
+    private var appleStartedAt = Date.distantFuture
+    private var appleLastTickAt = Date()
+    private var appleLastPos: Double = 0
+    private var appleBasePos: Double = 0
+    private var appleBaseStamp = Date()
+    private var appleStateDiff = 0             // số nhịp liên tiếp mà trạng thái bộ phát khác trạng thái app
+    private var appleTrackDiff = 0             // số nhịp liên tiếp mà bài bộ phát đang phát khác bài app đang hiển thị
+    private var appleResumeSeek: Double = 0    // phát lại từ vị trí này sau khi nạp lại
+    private var appleResumed = false           // lần nạp này chỉ để phát tiếp: không ghi lịch sử lần nữa
+
     private override init() {
         super.init()
         configureAudioSession()
@@ -121,6 +137,7 @@ final class PlayerEngine: NSObject {
         if on && index >= 0 && index < queue.count {
             let rest = TasteProfile.shared.weightedShuffle(Array(queue[(index + 1)...]))
             queue = Array(queue[0...index]) + rest
+            if appleActive { appleStale = true }
         }
         postState()
     }
@@ -131,6 +148,8 @@ final class PlayerEngine: NSObject {
         case .all: repeatMode = .one
         case .one: repeatMode = .off
         }
+        // Lặp một bài: để chính bộ phát iOS lặp bài hiện tại cho liền mạch.
+        if appleActive { AppleMusicPlayback.shared.setRepeatOne(repeatMode == .one) }
         postState()
     }
 
@@ -140,6 +159,7 @@ final class PlayerEngine: NSObject {
             return
         }
         queue.insert(song, at: index + 1)
+        if appleActive { appleStale = true }
         postState()
     }
 
@@ -161,6 +181,15 @@ final class PlayerEngine: NSObject {
     func removeFromQueue(at position: Int) {
         guard position >= 0 && position < queue.count else { return }
         queue.remove(at: position)
+        if appleActive {
+            // Giữ phép ánh xạ giữa hàng đợi và dãy bài đã nạp cho bộ phát iOS.
+            let k = position - appleRunStart
+            if k < 0 {
+                appleRunStart -= 1
+            } else if k < appleRunIDs.count {
+                if position < index { appleRunIDs.remove(at: k) } else if position > index { appleStale = true }
+            }
+        }
         if queue.isEmpty {
             clear()
         } else if position < index {
@@ -178,6 +207,7 @@ final class PlayerEngine: NSObject {
         guard from >= 0, to >= 0, from < queue.count, to < queue.count, from != to else { return }
         let song = queue.remove(at: from)
         queue.insert(song, at: to)
+        if appleActive { appleStale = true }
         if index == from {
             index = to
         } else if from < index && to >= index {
@@ -236,6 +266,23 @@ final class PlayerEngine: NSObject {
     }
 
     func resume() {
+        if appleActive {
+            guard !isLoading else { return }
+            if AppleMusicPlayback.shared.state == .stopped {
+                // Bộ phát iOS đã dừng hẳn (hết dãy bài, bị hệ thống dừng…): nạp lại bài hiện tại rồi phát tiếp từ vị trí cũ.
+                appleResumeSeek = currentTime
+                appleResumed = true
+                startCurrent(resuming: true)
+                return
+            }
+            activateSession()
+            AppleMusicPlayback.shared.resume()
+            isPlaying = true
+            appleStateDiff = 0
+            postState()
+            updateNowPlayingInfo()
+            return
+        }
         guard let player = player, !isLoading else { return }
         activateSession()
         player.play()
@@ -245,6 +292,15 @@ final class PlayerEngine: NSObject {
     }
 
     func pause() {
+        if appleActive {
+            guard !isLoading else { return }
+            AppleMusicPlayback.shared.pause()
+            isPlaying = false
+            appleStateDiff = 0
+            postState()
+            updateNowPlayingInfo()
+            return
+        }
         guard let player = player else { return }
         finishFade()
         player.pause()
@@ -257,11 +313,21 @@ final class PlayerEngine: NSObject {
         advance()
     }
 
-    private func advance() {
+    private func advance(allowSkip: Bool = true) {
         guard let ni = nextIndexForAdvance() else {
             if AppSettings.tasteAutoplay, !queue.isEmpty { continueWithTaste(); return }
             pause()
             seek(to: 0)
+            return
+        }
+        // Bài kế vẫn nằm trong dãy Apple Music đã nạp: bảo bộ phát iOS nhảy sang bài kế (liền mạch), app tự đồng bộ lại ở nhịp theo dõi.
+        if allowSkip, appleCanSkip(to: ni) {
+            AppleMusicPlayback.shared.skipToNext()
+            AppleMusicPlayback.shared.resume()
+            isPlaying = true
+            appleStateDiff = 0
+            postState()
+            updateNowPlayingInfo()
             return
         }
         // Đã tải sẵn bài kế thì chuyển ngay, không phải chờ lấy link.
@@ -301,6 +367,18 @@ final class PlayerEngine: NSObject {
     }
 
     func seek(to seconds: Double) {
+        if appleActive {
+            guard !isLoading else { return }
+            let target = max(0, seconds)
+            AppleMusicPlayback.shared.seek(to: target)
+            currentTime = target
+            appleBasePos = target
+            appleBaseStamp = Date()
+            appleLastPos = target
+            updateNowPlayingInfo()
+            NotificationCenter.default.post(name: .playerTimeChanged, object: nil)
+            return
+        }
         guard let player = player else { return }
         let target = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
         player.seek(to: target) { [weak self] _ in
@@ -314,8 +392,12 @@ final class PlayerEngine: NSObject {
 
     // MARK: - Nội bộ
 
-    private func startCurrent() {
+    private func startCurrent(resuming: Bool = false) {
         guard let song = currentSong else { return }
+        if !resuming {
+            appleResumed = false
+            appleResumeSeek = 0
+        }
         requestToken += 1
         let token = requestToken
         teardownPlayer()
@@ -331,6 +413,12 @@ final class PlayerEngine: NSObject {
         updateNowPlayingInfo()
         loadArtwork(for: song, token: token)
         streamInfo = nil
+
+        // Bài Apple Music: giao cho bộ phát của iOS (hưởng Lossless / Dolby Atmos theo cài đặt Nhạc của máy).
+        if AppleMusic.isTrack(song.videoId) {
+            startApple(token: token)
+            return
+        }
 
         if let local = Library.shared.localURL(for: song.videoId) {
             isLocal = true
@@ -364,6 +452,10 @@ final class PlayerEngine: NSObject {
 
     /// Lấy link phát của bài: bài SoundCloud (videoId "sc-…") hỏi SoundCloud, còn lại hỏi YouTube Music.
     private func resolveAudio(for song: Song, rotate: Int = 0, forceHLS: Bool = false, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        if AppleMusic.isTrack(song.videoId) {
+            completion(.failure(MochyError.playback(L("Bài Apple Music chỉ phát bằng bộ phát của iOS."))))
+            return
+        }
         if let id = SoundCloud.trackId(of: song.videoId) {
             // Link tải liền bị đứt từ lần thứ hai trở đi thì chuyển sang HLS.
             SoundCloud.shared.resolveStream(trackId: id, preferHLS: forceHLS && rotate >= 2, completion: completion)
@@ -376,6 +468,11 @@ final class PlayerEngine: NSObject {
 
     /// Vị trí phát chính xác (cập nhật từng khung hình), dùng cho lời chạy từng từ.
     var livePosition: Double {
+        if appleActive {
+            guard isPlaying, !isLoading else { return currentTime }
+            let t = appleBasePos + Date().timeIntervalSince(appleBaseStamp)
+            return duration > 0 ? min(t, duration) : t
+        }
         guard let p = player else { return currentTime }
         let t = p.currentTime().seconds
         return t.isFinite ? t : currentTime
@@ -525,6 +622,11 @@ final class PlayerEngine: NSObject {
                 self?.refreshReverb()
             }
         }
+        if appleActive {
+            // Bài Apple Music do iOS phát nên Mochy không chen được vào luồng âm thanh.
+            if AudioFX.needsTap { ReverbParams.shared.status = L("Không áp dụng cho bài Apple Music (do iOS phát)") }
+            return
+        }
         guard let item = player?.currentItem else { return }
         guard AudioFX.needsTap else {
             if reverbItem === item { item.audioMix = nil }
@@ -619,6 +721,8 @@ final class PlayerEngine: NSObject {
 
     private func fail(_ error: Error) {
         teardownPlayer()
+        appleResumed = false
+        appleResumeSeek = 0
         isLoading = false
         isPlaying = false
         let message = describe(error)
@@ -666,6 +770,234 @@ final class PlayerEngine: NSObject {
         detachObservers()
         player?.pause()
         player = nil
+        if appleActive {
+            appleTimer?.invalidate()
+            appleTimer = nil
+            appleActive = false
+            AppleMusicPlayback.shared.stop()
+        }
+    }
+
+    // MARK: - Apple Music (bộ phát của iOS)
+
+    /// Nạp một dãy bài Apple Music liên tiếp (từ bài hiện tại) vào bộ phát iOS để nó tự nối bài, kể cả khi app ra nền; rồi theo dõi trạng thái.
+    private func startApple(token: Int) {
+        var ids: [String] = []
+        var i = index
+        while i < queue.count, ids.count < 80, let sid = AppleMusic.storeID(of: queue[i].videoId) {
+            ids.append(sid)
+            i += 1
+        }
+        guard !ids.isEmpty else {
+            fail(MochyError.playback(L("Không đọc được mã bài Apple Music.")))
+            return
+        }
+        isLocal = false
+        appleActive = true
+        appleRunStart = index
+        appleRunIDs = ids
+        appleStale = false
+        appleStartedAt = Date.distantFuture
+        appleLastTickAt = Date()
+        appleLastPos = 0
+        appleBasePos = 0
+        appleBaseStamp = Date()
+        appleStateDiff = 0
+        appleTrackDiff = 0
+        activateSession()
+        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.appleTick() }
+        RunLoop.main.add(timer, forMode: .common)
+        appleTimer = timer
+        AppleMusicPlayback.shared.start(storeIDs: ids, repeatOne: repeatMode == .one) { [weak self] error in
+            guard let self = self, token == self.requestToken, self.appleActive else { return }
+            if let error = error {
+                self.fail(error)
+            } else {
+                self.appleStartedAt = Date()
+            }
+        }
+    }
+
+    private func appleExpectedID() -> String? {
+        guard index >= 0, index < queue.count else { return nil }
+        return AppleMusic.storeID(of: queue[index].videoId)
+    }
+
+    /// Bài kế (chỉ số `ni`) có nằm ngay sau bài hiện tại trong dãy đã nạp và bộ phát iOS còn sống không (để nhảy bài liền mạch).
+    private func appleCanSkip(to ni: Int) -> Bool {
+        guard appleActive, !isLoading, !appleStale, ni == index + 1, ni < queue.count else { return false }
+        let k = ni - appleRunStart
+        guard k >= 1, k < appleRunIDs.count else { return false }
+        guard AppleMusic.storeID(of: queue[ni].videoId) == appleRunIDs[k] else { return false }
+        return AppleMusicPlayback.shared.state != .stopped
+    }
+
+    /// Nhịp theo dõi (0,25 giây): đưa trạng thái app khớp với bộ phát iOS (phát/dừng, bài, vị trí, hết bài).
+    private func appleTick() {
+        guard appleActive else { return }
+        let ap = AppleMusicPlayback.shared
+        let now = Date()
+        let gap = now.timeIntervalSince(appleLastTickAt)
+        appleLastTickAt = now
+        let state = ap.state
+        let pos = ap.position
+
+        // Đang chờ bài lên sóng.
+        if isLoading {
+            if state == .playing {
+                appleBecameReady(position: pos)
+            } else if now.timeIntervalSince(appleStartedAt) > 15 {
+                let detail = ap.lastErrorText.map { "\n" + $0 } ?? ""
+                fail(MochyError.playback(L("Apple Music không phát được bài này (quá thời gian chờ). Hãy kiểm tra gói đăng ký, kết nối mạng và quyền Phương tiện & Apple Music trong Cài đặt.") + detail))
+            }
+            return
+        }
+
+        // Bộ phát đã dừng hẳn.
+        if state == .stopped {
+            guard isPlaying else { return }
+            appleStateDiff += 1
+            guard appleStateDiff >= 2 else { return }
+            appleStateDiff = 0
+            appleHandleFinished(suspendedMeanwhile: gap > 3)
+            return
+        }
+
+        // Bài bộ phát đang phát khác bài app hiển thị (nó đã tự nối sang bài kế, hoặc người dùng đổi từ ngoài).
+        if state == .playing, let sid = ap.currentStoreID, let expected = appleExpectedID(), sid != expected {
+            appleTrackDiff += 1
+            if appleTrackDiff >= 2 {
+                appleTrackDiff = 0
+                appleFollowPlayer(storeID: sid)
+                return
+            }
+        } else {
+            appleTrackDiff = 0
+        }
+
+        // Phát / tạm dừng do bên ngoài (Trung tâm điều khiển, tai nghe…): đồng bộ lại nút.
+        let playerPlaying = (state == .playing)
+        if playerPlaying != isPlaying {
+            appleStateDiff += 1
+            if appleStateDiff >= 2 {
+                appleStateDiff = 0
+                // Về đầu bài sau khi chạm cuối bài thì là hết bài, không phải tạm dừng.
+                if !playerPlaying, pos < 1, duration > 8, appleLastPos >= duration - 4 {
+                    appleHandleFinished(suspendedMeanwhile: gap > 3)
+                    return
+                }
+                isPlaying = playerPlaying
+                postState()
+                updateNowPlayingInfo()
+            }
+        } else {
+            appleStateDiff = 0
+        }
+
+        if playerPlaying {
+            currentTime = pos
+            appleBasePos = pos
+            appleBaseStamp = now
+            appleLastPos = pos
+            if let expected = appleExpectedID(), ap.currentStoreID == expected {
+                let d = ap.itemDuration
+                if d > 0, abs(d - duration) > 1.5 {
+                    duration = d
+                    updateNowPlayingInfo()
+                }
+            }
+            NotificationCenter.default.post(name: .playerTimeChanged, object: nil)
+        }
+    }
+
+    /// Bài đã thật sự phát: lấy độ dài, ghi lịch sử, cập nhật giao diện.
+    private func appleBecameReady(position pos: Double) {
+        guard let song = currentSong else { return }
+        let ap = AppleMusicPlayback.shared
+        var d = ap.itemDuration
+        if d <= 0 { d = AppleMusic.seconds(of: song) }
+        duration = d
+        isLoading = false
+        isPlaying = true
+        appleStateDiff = 0
+        appleTrackDiff = 0
+        var start = pos
+        if appleResumeSeek > 1 {
+            start = appleResumeSeek
+            ap.seek(to: start)
+        }
+        appleResumeSeek = 0
+        currentTime = start
+        appleBasePos = start
+        appleBaseStamp = Date()
+        appleLastPos = start
+        if !appleResumed { Library.shared.addHistory(song); PlayLog.shared.record(song) }
+        appleResumed = false
+        postState()
+        updateNowPlayingInfo()
+    }
+
+    /// Bộ phát iOS đã tự chuyển sang bài `storeID`: đưa `index` về đúng bài đó.
+    private func appleFollowPlayer(storeID sid: String) {
+        if appleStale {
+            // Hàng đợi đã đổi thứ tự khi đang phát: bỏ dãy cũ, phát bài kế theo thứ tự mới.
+            appleStale = false
+            advance(allowSkip: false)
+            return
+        }
+        let rel = index - appleRunStart
+        let title = AppleMusicPlayback.shared.currentTitle
+        func norm(_ s: String) -> String { return s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        func find(_ matches: (Int) -> Bool) -> Int? {
+            var k = rel + 1
+            while k < appleRunIDs.count { if matches(k) { return k }; k += 1 }
+            k = min(rel, appleRunIDs.count) - 1
+            while k >= 0 { if matches(k) { return k }; k -= 1 }
+            return nil
+        }
+        var found = find { appleRunIDs[$0] == sid }
+        if found == nil, let title = title, !title.isEmpty {
+            // iOS đôi khi đổi sang bản khác của cùng bài (mã khác): so theo tên bài.
+            found = find { k in
+                let q = appleRunStart + k
+                return q >= 0 && q < queue.count && norm(queue[q].title) == norm(title)
+            }
+        }
+        guard let k = found else { return }
+        let ni = appleRunStart + k
+        guard ni >= 0, ni < queue.count, ni != index else { return }
+        index = ni
+        requestToken += 1
+        lastError = nil
+        let song = queue[ni]
+        var d = AppleMusicPlayback.shared.itemDuration
+        if d <= 0 { d = AppleMusic.seconds(of: song) }
+        duration = d
+        currentTime = 0
+        appleBasePos = 0
+        appleBaseStamp = Date()
+        appleLastPos = 0
+        artwork = nil
+        loadArtwork(for: song, token: requestToken)
+        Library.shared.addHistory(song)
+        PlayLog.shared.record(song)
+        postState()
+        updateNowPlayingInfo()
+    }
+
+    /// Bộ phát iOS dừng hẳn khi app tưởng đang phát: hết dãy bài đã nạp (hoặc iOS tự dừng). Phát tiếp theo hàng đợi của app.
+    private func appleHandleFinished(suspendedMeanwhile: Bool) {
+        if suspendedMeanwhile && !appleStale && !appleRunIDs.isEmpty {
+            // App bị treo ở nền trong lúc iOS phát hết dãy bài: coi như đã phát tới bài cuối của dãy.
+            index = min(appleRunStart + appleRunIDs.count - 1, queue.count - 1)
+        }
+        if repeatMode == .one {
+            appleResumeSeek = 0
+            appleResumed = true
+            startCurrent(resuming: true)
+        } else {
+            advance(allowSkip: false)
+        }
     }
 
     // MARK: - Chuyển bài mượt (tải sẵn bài kế + hoà vào nhau)
@@ -715,8 +1047,11 @@ final class PlayerEngine: NSObject {
 
     /// Gần hết bài thì tải sẵn bài kế (lấy link, dựng player, nạp đệm) để chuyển không bị khựng.
     private func prepareNextIfNeeded() {
+        if appleActive { return }
         let upcoming: Int? = {
             guard repeatMode != .one, let n = nextIndexForAdvance(), n != index else { return nil }
+            // Bài Apple Music do bộ phát iOS dựng khi tới lượt, không tải sẵn bằng AVPlayer.
+            if AppleMusic.isTrack(queue[n].videoId) { return nil }
             return n
         }()
         if let pr = prepared, upcoming == nil || queue[upcoming!].videoId != pr.song.videoId { discardPrepared() }

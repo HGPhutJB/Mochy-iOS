@@ -48,7 +48,7 @@ final class AndroidSettingsHubViewController: UIViewController, UISearchBarDeleg
                   open: section(L("Giao diện"), [L("Giao diện")])),
             Entry(title: L("Bộ nhớ"), icon: Icons.clock(20), keywords: "storage downloads cache backup tải xuống sao lưu",
                   open: section(L("Bộ nhớ"), [L("Bộ nhớ"), L("Dữ liệu")])),
-            Entry(title: L("Tính năng"), icon: Icons.account(20), keywords: "integrations account lastfm recap import tài khoản",
+            Entry(title: L("Tính năng"), icon: Icons.account(20), keywords: "integrations account lastfm recap import tài khoản apple music lossless atmos lời bản dịch",
                   open: section(L("Tính năng"), [L("Tài khoản"), L("Tính năng")])),
             Entry(title: L("Ứng dụng"), icon: Icons.more(20), keywords: "app behaviour update about version cập nhật giới thiệu",
                   open: section(L("Ứng dụng"), [L("Cập nhật phần mềm"), L("Thông tin bản dựng"), L("Giới thiệu")]))

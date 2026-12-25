@@ -63,6 +63,7 @@ struct LyricsResult {
     var synced: [LyricLine]
     var plain: String?
     var source: String
+    var appleID: String? = nil   // mã bài trong danh mục Apple Music (khi lời lấy từ tài khoản Apple Music), dùng để xin bản dịch/phiên âm
 }
 
 /// Lấy lời bài hát: SimpMusic (theo videoId) → LRCLIB (theo tên bài + nghệ sĩ). Có lời đồng bộ thì dùng, không thì lời thường.
@@ -100,7 +101,10 @@ final class LyricsService {
         DispatchQueue.global(qos: .userInitiated).async {
             let duration = durationHint > 0 ? durationHint : LyricsService.seconds(song.duration)
             // Hỏi song song mọi nguồn đang bật, chọn bản tốt nhất: đồng bộ từng chữ > từng dòng > lời thường.
+            let appleKey = "Apple Music (TK)"
             let sources: [(String, Int, () -> LyricsResult?)] = [
+                // Lời lấy thẳng bằng tài khoản Apple Music của người dùng: thứ tự -1 nên thắng khi ngang chất lượng với các nguồn khác.
+                (appleKey, -1, { self.fromAppleAccount(song, duration: duration) }),
                 ("Spicy Lyrics", 0, { self.fromSpicyLyrics(song, duration: duration) }),
                 ("BiniLyrics", 1, { self.fromBiniLyrics(song, duration: duration) }),
                 ("Musixmatch", 2, { self.fromMusixmatch(song, duration: duration) }),
@@ -119,27 +123,32 @@ final class LyricsService {
                 ("YouTube Lyrics", 15, { self.fromYouTubeLyrics(song) }),
                 ("YouTube Captions", 16, { self.fromYouTubeCaptions(song) })
             ].filter { SourcePrefs.isOn($0.0) }
-            // Bài SoundCloud không có mã YouTube: bỏ các nguồn tra theo mã video.
+            // Bài SoundCloud / Apple Music không có mã YouTube: bỏ các nguồn tra theo mã video.
             let needsVideoId = ["SimpMusic", "YouTube Lyrics", "YouTube Captions"]
-            let usable = sources.filter { !(SoundCloud.isTrack(song.videoId) && needsVideoId.contains($0.0)) }
+            let usable = sources.filter { !(song.isStreamOnly && needsVideoId.contains($0.0)) }
             let resultLock = NSLock()
             var found: [(Int, LyricsResult)] = []
             let group = DispatchGroup()
             let early = DispatchSemaphore(value: 0)
+            let appleDone = DispatchSemaphore(value: 0)
+            let waitsForApple = AppleMusicAPI.shared.hasAccount && usable.contains { $0.0 == appleKey }
             let queue = DispatchQueue(label: "mochyios.lyrics.fetch", attributes: .concurrent)
-            for (_, order, run) in usable {
+            for (name, order, run) in usable {
                 group.enter()
                 queue.async {
                     if let r = run() {
                         resultLock.lock(); found.append((order, r)); resultLock.unlock()
                         if r.synced.contains(where: { !$0.words.isEmpty }) { early.signal() }
                     }
+                    if name == appleKey { appleDone.signal() }
                     group.leave()
                 }
             }
             group.notify(queue: queue) { early.signal() }
             // Có bản đồng bộ từng chữ thì dừng đợi ngay; không thì đợi đủ các nguồn (tối đa 16 giây).
             _ = early.wait(timeout: .now() + 16)
+            // Nguồn tài khoản Apple Music được ưu tiên: nếu nguồn khác về trước thì chờ thêm tối đa 4,5 giây cho nó.
+            if waitsForApple { _ = appleDone.wait(timeout: .now() + 4.5) }
             resultLock.lock()
             var snapshot = found
             resultLock.unlock()
