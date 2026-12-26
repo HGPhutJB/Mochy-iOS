@@ -89,6 +89,11 @@ final class SoundCloud {
         request.setValue("https://soundcloud.com", forHTTPHeaderField: "Origin")
         request.setValue("https://soundcloud.com/", forHTTPHeaderField: "Referer")
         request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        if let passed = HumanCheck.cookie(for: .soundCloud) {
+            request.setValue(HumanCheck.browserUA, forHTTPHeaderField: "User-Agent")
+            request.setValue(passed, forHTTPHeaderField: "Cookie")
+            request.httpShouldHandleCookies = false
+        }
         let sem = DispatchSemaphore(value: 0)
         var reply = Reply()
         session.dataTask(with: request) { data, response, _ in
@@ -97,6 +102,12 @@ final class SoundCloud {
             sem.signal()
         }.resume()
         sem.wait()
+        // DataDome chặn: trả 403 kèm link trang captcha.
+        if reply.status == 403, let data = reply.data,
+           let object = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any],
+           let link = object["url"] as? String, let captcha = URL(string: link), (captcha.host ?? "").hasSuffix(".captcha-delivery.com") {
+            HumanCheck.report(.soundCloud, url: captcha)
+        }
         return reply
     }
 

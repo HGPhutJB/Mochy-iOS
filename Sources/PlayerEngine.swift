@@ -743,7 +743,14 @@ final class PlayerEngine: NSObject {
         lastError = message
         postState()
         updateNowPlayingInfo()
+        if InnerTube.isBotCheck(error.localizedDescription) { HumanCheck.report(.youtube) }
         NotificationCenter.default.post(name: .playerFailed, object: nil, userInfo: ["message": message])
+    }
+
+    /// Vừa xác minh con người xong: phát lại bài đã lỗi.
+    func retryAfterHumanCheck() {
+        guard lastError != nil, !isLoading, !isPlaying, currentSong != nil else { return }
+        startCurrent()
     }
 
     private func describe(_ error: Error) -> String {

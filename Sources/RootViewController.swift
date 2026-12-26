@@ -215,6 +215,8 @@ final class RootViewController: UIViewController {
         center.addObserver(self, selector: #selector(accentChanged), name: .accentChanged, object: nil)
         center.addObserver(self, selector: #selector(playbackFailed(_:)), name: .playerFailed, object: nil)
         center.addObserver(self, selector: #selector(downloadFailed(_:)), name: .downloadFailed, object: nil)
+        center.addObserver(self, selector: #selector(humanCheckNeeded), name: .humanCheckNeeded, object: nil)
+        center.addObserver(self, selector: #selector(humanCheckDone), name: .humanCheckDone, object: nil)
         center.addObserver(self, selector: #selector(handleUpdateState), name: .updateStateChanged, object: nil)
         playerChanged()
         refreshAmbient()
@@ -628,8 +630,19 @@ final class RootViewController: UIViewController {
 
     @objc private func playbackFailed(_ notification: Notification) {
         let message = (notification.userInfo?["message"] as? String) ?? L("Lỗi không rõ")
+        if HumanCheck.promptIfNeeded(from: self, detail: message) { return }
         showAlert(title: L("Không phát được"), message: message)
     }
+
+    @objc private func humanCheckNeeded() {
+        // Chờ một nhịp: nếu là lỗi phát nhạc thì `playbackFailed` hỏi trước, kèm chi tiết lỗi.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self = self, self.view.window != nil else { return }
+            HumanCheck.promptIfNeeded(from: self)
+        }
+    }
+
+    @objc private func humanCheckDone() { PlayerEngine.shared.retryAfterHumanCheck() }
 
     @objc private func downloadFailed(_ notification: Notification) {
         let message = (notification.userInfo?["message"] as? String) ?? L("Lỗi không rõ")

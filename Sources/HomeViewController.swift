@@ -643,6 +643,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(recentChanged), name: .libraryChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(humanCheckDone), name: .humanCheckDone, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(playerStateForHero), name: .playerStateChanged, object: nil)
         title = greetingText()
         if Mat.active {
@@ -883,6 +884,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         }
         TasteProfile.shared.refreshForYou { [weak self] in self?.reload(animated: false) }
     }
+
+    @objc private func humanCheckDone() { load(force: true) }
 
     @objc private func pulledToRefresh(_ sender: UIRefreshControl) {
         load(force: true)

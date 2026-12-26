@@ -121,6 +121,11 @@ final class InnerTube {
         for (key, value) in headers {
             request.setValue(value, forHTTPHeaderField: key)
         }
+        // Đã từng giải captcha của Google: gửi kèm cookie "miễn chặn".
+        if (url.host ?? "").hasSuffix("youtube.com"), let passed = HumanCheck.cookie(for: .youtube) {
+            let existing = request.value(forHTTPHeaderField: "Cookie").map { $0 + "; " } ?? ""
+            request.setValue(existing + passed, forHTTPHeaderField: "Cookie")
+        }
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
         } catch {
@@ -133,6 +138,8 @@ final class InnerTube {
                 return
             }
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let sorry = response?.url?.path.hasPrefix("/sorry") == true
+            if code == 429 || sorry { HumanCheck.report(.youtube, url: sorry ? response?.url : nil) }
             guard let data = data else {
                 completion(.failure(MochyError.badResponse(L("không có dữ liệu"))))
                 return
@@ -395,6 +402,10 @@ final class InnerTube {
             "User-Agent": client.userAgent
         ]
         if let v = visitor { headers["X-Goog-Visitor-Id"] = v }
+        // Client web: gửi kèm đăng nhập (nếu có) để qua được "Sign in to confirm you're not a bot".
+        if client.name == "WEB", let auth = authHeaders(origin: client.origin) {
+            headers.merge(auth) { _, new in new }
+        }
         let url = client.origin + "/youtubei/v1/player?prettyPrint=false"
         postJSON(url, headers: headers, body: body) { result in
             var next = notes

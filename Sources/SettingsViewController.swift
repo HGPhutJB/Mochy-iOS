@@ -25,6 +25,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case dynamicAccent
         case baseAccent
         case liquidGlass
+        case humanCheck
         case downloadsInfo
         case clearDownloads
         case clearHistory
@@ -162,7 +163,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                     rows: [.theme, .uiStyle, .dynamicAccent, .baseAccent, .font, .liquidGlass, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên Mochy không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp. Bài Apple Music (chọn nguồn Apple Music ở tab Tìm kiếm) do iOS phát nên có thể là Lossless hoặc Dolby Atmos: xem Tính năng › Apple Music."),
                     rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop, .tasteAutoplay]),
-            Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .appleMusic, .audioLab, .streamSources, .sourceSwitches, .advanced]),
+            Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .appleMusic, .audioLab, .streamSources, .sourceSwitches, .advanced, .humanCheck]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
             Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ Mochy ▸ MochyBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở và trước khi cập nhật."),
                     rows: [.backup, .restore]),
@@ -339,6 +340,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 cell.textLabel?.text = L("Nguồn lời & ảnh")
                 cell.detailTextLabel?.text = Lf("%@ nguồn lời bật", SourcePrefs.enabledLyricCount)
             case .recap: cell.textLabel?.text = "Recap"
+            case .humanCheck:
+                cell.textLabel?.text = L("Xác minh con người")
+                cell.detailTextLabel?.text = "YouTube, SoundCloud"
             case .importList: cell.textLabel?.text = L("Nhập playlist từ link")
             default:
                 cell.textLabel?.text = "Last.fm"
@@ -511,6 +515,17 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             navigationController?.pushViewController(ImportViewController(), animated: true)
         case .advanced:
             navigationController?.pushViewController(SourcesViewController(), animated: true)
+        case .humanCheck:
+            let sheet = UIAlertController(title: L("Xác minh con người"), message: nil, preferredStyle: .actionSheet)
+            for service in [HumanCheck.Service.youtube, .soundCloud] {
+                sheet.addAction(UIAlertAction(title: service.title, style: .default) { [weak self] _ in
+                    if let self = self { HumanCheck.open(service, from: self) }
+                })
+            }
+            sheet.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
+            sheet.popoverPresentationController?.sourceView = tableView.cellForRow(at: indexPath) ?? view
+            sheet.popoverPresentationController?.sourceRect = (tableView.cellForRow(at: indexPath) ?? view).bounds
+            present(sheet, animated: true, completion: nil)
         case .sourceSwitches:
             navigationController?.pushViewController(SourceSwitchesViewController(), animated: true)
         case .audioLab:
