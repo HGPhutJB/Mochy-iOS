@@ -1,4 +1,4 @@
-Version 0.20.7-114, package version 0.20.7-114.396, build 396, channel dev, commit 2c7e143
+Version 0.20.7-116, package version 0.20.7-116.398, build 398, channel dev, commit 7c75591
 SDK: /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk
 swift-driver version: 1.120.5 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.1.2 (swiftlang-6.1.2.1.2 clang-1700.0.13.5)
@@ -50,6 +50,7 @@ build/pkg/Applications/MochyiOS.app/MochyiOS:
 	/System/Library/Frameworks/PDFKit.framework/PDFKit (compatibility version 1.0.0, current version 1.0.0)
 	/System/Library/Frameworks/QuartzCore.framework/QuartzCore (compatibility version 1.2.0, current version 1.11.0)
 	/System/Library/Frameworks/Security.framework/Security (compatibility version 1.0.0, current version 61439.122.1)
+	/System/Library/Frameworks/StoreKit.framework/StoreKit (compatibility version 1.0.0, current version 1.0.0)
 	/System/Library/Frameworks/UIKit.framework/UIKit (compatibility version 1.0.0, current version 8506.1.101)
 	/System/Library/Frameworks/WebKit.framework/WebKit (compatibility version 1.0.0, current version 621.2.5)
 	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1900.180.0)
@@ -60,12 +61,11 @@ build/pkg/Applications/MochyiOS.app/MochyiOS:
 	/usr/lib/swift/libswiftCompression.dylib (compatibility version 1.0.0, current version 8.0.0, weak)
 	/usr/lib/swift/libswiftCore.dylib (compatibility version 1.0.0, current version 0.0.0)
 	/usr/lib/swift/libswiftCoreAudio.dylib (compatibility version 1.0.0, current version 328.255.30)
-	/usr/lib/swift/libswiftCoreFoundation.dylib (compatibility version 1.0.0, current version 120.100.0, weak)
           cmd LC_RPATH
       cmdsize 32
          path /usr/lib/swift (offset 12)
 ==> Assembling bundle
-==> BuildGuard: origin=HGPhutJB/Mochy-iOS version=0.20.7-114 seal=bf816e35875c
+==> BuildGuard: origin=HGPhutJB/Mochy-iOS version=0.20.7-116 seal=099dcaa1bcf0
 ==> Compiling Metal shader (Liquid Glass)
 LiquidGlass.metallib OK
 ==> Compiling Metal shader (nền động)
@@ -75,20 +75,20 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.7-114.396_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.puc.mochyios' in 'dist/com.puc.mochyios_0.20.7-116.398_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
-total 16208
--rw-r--r--  1 runner  staff  4134056 Dec 24 12:45 com.puc.mochyios_0.20.7-114.396_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  4157563 Dec 24 12:45 MochyiOS_0.20.7-114.396.ipa
+total 16496
+-rw-r--r--  1 runner  staff  4209470 Dec 26 05:09 com.puc.mochyios_0.20.7-116.398_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  4233795 Dec 26 05:09 MochyiOS_0.20.7-116.398.ipa
  new Debian package, version 2.0.
- size 4134056 bytes: control archive=619 bytes.
+ size 4209470 bytes: control archive=621 bytes.
      455 bytes,    10 lines      control
      183 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.puc.mochyios
  Name: Mochy Remake
- Version: 0.20.7-114.396
+ Version: 0.20.7-116.398
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
