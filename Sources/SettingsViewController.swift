@@ -313,7 +313,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
             cell.textLabel?.textColor = Theme.accent
 
-        case .accounts, .mochyAccount, .premium, .recap, .importList, .lastfm, .advanced, .sourceSwitches, .audioLab, .streamSources, .appleMusic:
+        case .accounts, .mochyAccount, .premium, .recap, .importList, .lastfm, .advanced, .sourceSwitches, .audioLab, .streamSources, .appleMusic, .humanCheck:
             cell = M3Cell(style: .value1, reuseIdentifier: nil)
             switch row {
             case .appleMusic:
