@@ -58,6 +58,7 @@ final class PlayerEngine: NSObject {
     private var stallSeconds = 0
     private var lastWatchTime: Double = -1
     private var recoveries = 0
+    private var historyLogged = false
     private var pendingSeek: Double = 0
 
     // Apple Music: bài do bộ phát của iOS phát (không qua AVPlayer của Mochy). Mochy nạp một dãy bài Apple Music liên tiếp rồi theo dõi.
@@ -402,6 +403,7 @@ final class PlayerEngine: NSObject {
         let token = requestToken
         teardownPlayer()
         recoveries = 0
+        historyLogged = false
         pendingSeek = 0
         isLoading = true
         isPlaying = false
@@ -432,7 +434,7 @@ final class PlayerEngine: NSObject {
             switch result {
             case .success(let info):
                 self.streamInfo = info
-                self.begin(url: info.url, headers: ["User-Agent": info.userAgent])
+                self.begin(url: info.url, headers: ["User-Agent": info.userAgent], stream: GoogleTrust.preferOwnLoader ? info : nil)
             case .failure(let error):
                 guard InnerTube.isBotCheck(error.localizedDescription) else { self.fail(error); return }
                 // Bản video này bị đòi đăng nhập (thường giới hạn độ tuổi): thử bản khác của cùng bài.
@@ -441,7 +443,7 @@ final class PlayerEngine: NSObject {
                     switch alt {
                     case .success(let info):
                         self.streamInfo = info
-                        self.begin(url: info.url, headers: ["User-Agent": info.userAgent])
+                        self.begin(url: info.url, headers: ["User-Agent": info.userAgent], stream: GoogleTrust.preferOwnLoader ? info : nil)
                     case .failure(let original):
                         self.fail(original)
                     }
@@ -532,14 +534,14 @@ final class PlayerEngine: NSObject {
             guard let self = self else { return }
             let error = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)
                 ?? MochyError.playback(L("Luồng nhạc bị ngắt giữa chừng"))
-            if !self.recover() { self.fail(error) }
+            self.handleStreamFailure(error)
         }
         startWatchdog()
     }
 
     /// Phát lại từ vị trí hiện tại bằng link mới khi luồng bị đứt / hết hạn / kẹt. Trả về false nếu đã thử quá 3 lần.
     @discardableResult
-    private func recover() -> Bool {
+    private func recover(trustFailure: Bool = false) -> Bool {
         guard let song = currentSong, recoveries < 5 else { return false }
         recoveries += 1
         let resumeAt = currentTime
@@ -555,14 +557,15 @@ final class PlayerEngine: NSObject {
             return true
         }
         // Link bị kẹt giữa chừng (thường do YouTube cắt link trực tiếp ở ~1 MiB): lần phát lại dùng HLS nếu có.
-        resolveAudio(for: song, rotate: recoveries, forceHLS: true) { [weak self] result in
+        // Lỗi chứng chỉ: HLS do AVPlayer tự tải nên không dùng được, lấy link tải liền để đi qua bộ nạp riêng.
+        resolveAudio(for: song, rotate: recoveries, forceHLS: !trustFailure) { [weak self] result in
             guard let self = self, token == self.requestToken else { return }
             switch result {
             case .success(let info):
                 self.streamInfo = info
                 self.pendingSeek = resumeAt
                 // Link bị 403 ở lần thử đầu: các lần sau tải qua bộ nạp từng đoạn (cùng đường mạng với bước kiểm tra link) thay vì để AVPlayer tự tải.
-                self.begin(url: info.url, headers: ["User-Agent": info.userAgent], stream: self.recoveries >= 2 ? info : nil)
+                self.begin(url: info.url, headers: ["User-Agent": info.userAgent], stream: (self.recoveries >= 2 || GoogleTrust.preferOwnLoader) ? info : nil)
             case .failure(let error):
                 self.fail(error)
             }
@@ -658,10 +661,17 @@ final class PlayerEngine: NSObject {
             handleReady(item)
         case .failed:
             let error: Error = item.error ?? MochyError.playback(L("AVPlayer báo lỗi không rõ"))
-            if !recover() { fail(error) }
+            handleStreamFailure(error)
         default:
             break
         }
+    }
+
+    /// Luồng phát lỗi: nếu máy không tin chứng chỉ máy chủ thì chuyển sang bộ nạp riêng (có thêm gốc Google) rồi thử lại.
+    private func handleStreamFailure(_ error: Error) {
+        let trust = !isLocal && GoogleTrust.isTrustError(error)
+        if trust { GoogleTrust.preferOwnLoader = true }
+        if !recover(trustFailure: trust) { fail(error) }
     }
 
     /// Bài đã sẵn sàng phát: lấy độ dài, ghi lịch sử, gắn reverb, cập nhật giao diện.
@@ -686,7 +696,11 @@ final class PlayerEngine: NSObject {
                 player?.seek(to: CMTime(seconds: target, preferredTimescale: 600))
                 currentTime = target
             }
-            if recoveries == 0, let song = currentSong { Library.shared.addHistory(song); PlayLog.shared.record(song) }
+            if !historyLogged, let song = currentSong {
+                historyLogged = true
+                Library.shared.addHistory(song)
+                PlayLog.shared.record(song)
+            }
             postState()
             updateNowPlayingInfo()
         }
@@ -738,6 +752,10 @@ final class PlayerEngine: NSObject {
         }
         let ns = error as NSError
         var text = "\(ns.localizedDescription) [\(ns.domain) \(ns.code)]"
+        if GoogleTrust.isTrustError(error) {
+            text = L("Máy không tin chứng chỉ của máy chủ nhạc. Hãy thử đổi Wi‑Fi/4G, tắt VPN hoặc DNS chặn quảng cáo và kiểm tra ngày giờ máy.") + "\n" + text
+            if let report = GoogleTrust.lastReport { text += "\n" + report }
+        }
         if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
             text += "\n↳ \(underlying.localizedDescription) [\(underlying.domain) \(underlying.code)]"
         }
@@ -1011,6 +1029,7 @@ final class PlayerEngine: NSObject {
         let player: AVPlayer
         let item: AVPlayerItem
         let stream: StreamInfo?
+        let loader: ChunkedLoader?
         let local: Bool
         let realDuration: Double
         var ready: Bool
@@ -1070,10 +1089,17 @@ final class PlayerEngine: NSObject {
             guard token == self.requestToken, self.preparing == song.videoId else { return }
             var options: [String: Any]? = nil
             if let headers = headers { options = ["AVURLAssetHTTPHeaderFieldsKey": headers] }
-            let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+            var asset = AVURLAsset(url: url, options: options)
+            var loader: ChunkedLoader?
+            if GoogleTrust.preferOwnLoader, let stream = stream, let own = ChunkedLoader(stream: stream) {
+                loader = own
+                asset = AVURLAsset(url: own.assetURL, options: nil)
+                asset.resourceLoader.setDelegate(own, queue: own.delegateQueue)
+            }
+            let item = AVPlayerItem(asset: asset)
             let p = AVPlayer(playerItem: item)
             p.volume = 0
-            self.prepared = PreparedTrack(song: song, player: p, item: item, stream: stream, local: local, realDuration: real, ready: false)
+            self.prepared = PreparedTrack(song: song, player: p, item: item, stream: stream, loader: loader, local: local, realDuration: real, ready: false)
             self.preparing = nil
             self.preparedObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
                 DispatchQueue.main.async {
@@ -1083,6 +1109,7 @@ final class PlayerEngine: NSObject {
                         self.prepared = pr
                         pr.player.preroll(atRate: 1.0, completionHandler: nil)
                     } else if observed.status == .failed {
+                        if let error = observed.error, GoogleTrust.isTrustError(error) { GoogleTrust.preferOwnLoader = true }
                         self.discardPrepared()
                         self.prepareFailedKey = key
                     }
@@ -1120,11 +1147,13 @@ final class PlayerEngine: NSObject {
         index = ni
         requestToken += 1
         recoveries = 0
+        historyLogged = false
         pendingSeek = 0
         lastError = nil
         isLocal = pr.local
         localRealDuration = pr.realDuration
         streamInfo = pr.stream
+        chunkLoader = pr.loader
         artwork = nil
         currentTime = 0
         loadArtwork(for: pr.song, token: requestToken)

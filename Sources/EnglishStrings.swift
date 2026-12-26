@@ -18,6 +18,7 @@ enum EnglishStrings {
 
     private static let json = #"""
 {
+ "Máy không tin chứng chỉ của máy chủ nhạc. Hãy thử đổi Wi‑Fi/4G, tắt VPN hoặc DNS chặn quảng cáo và kiểm tra ngày giờ máy.": "This device does not trust the music server's certificate. Try switching Wi‑Fi/cellular, turning off VPN or ad-blocking DNS, and checking the device date and time.",
  "Apple Music · phát bằng bộ phát của iOS": "Apple Music · played by the iOS player",
  "Lossless chỉ phát khi: iOS 14.6 trở lên, bật ở Cài đặt › Nhạc › Chất lượng âm thanh › Chất lượng phát trực tuyến = Lossless, bài hát có huy hiệu Lossless và âm thanh ra loa/tai nghe có dây hoặc DAC. Tai nghe Bluetooth (AAC) và AirPlay phần lớn vẫn bị nén. Bộ cân bằng/âm vang/sóng nhạc của Mochy không áp dụng cho bài Apple Music vì âm thanh do iOS phát.": "Lossless plays only when: iOS 14.6 or later, Settings › Music › Audio Quality › Lossless Audio is on and Streaming is set to Lossless, the track has the Lossless badge, and the sound goes to the speaker, wired headphones or a DAC. Bluetooth headphones (AAC) and most AirPlay output stay compressed. Mochy's equalizer, reverb and visualizer do not apply to Apple Music tracks because iOS plays the audio.",
  "không kết nối được mạng": "cannot connect to the network",

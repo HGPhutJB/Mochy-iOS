@@ -26,7 +26,7 @@ final class DownloadManager {
     private init() {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
-        session = URLSession(configuration: config)
+        session = URLSession(configuration: config, delegate: GoogleTrustDelegate(), delegateQueue: nil)
     }
 
     func isActive(_ videoId: String) -> Bool {

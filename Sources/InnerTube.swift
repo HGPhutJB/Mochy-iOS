@@ -449,7 +449,7 @@ final class InnerTube {
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var text = ""
-        URLSession.shared.dataTask(with: req) { data, response, _ in
+        GoogleTrust.session.dataTask(with: req) { data, response, _ in
             if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), let data = data {
                 text = String(data: data, encoding: .utf8) ?? ""
             }
@@ -479,7 +479,7 @@ final class InnerTube {
         req.setValue("bytes=\(info.contentLength - 1)-\(info.contentLength - 1)", forHTTPHeaderField: "Range")
         let sem = DispatchSemaphore(value: 0)
         var ok = true
-        URLSession.shared.dataTask(with: req) { _, response, error in
+        GoogleTrust.session.dataTask(with: req) { _, response, error in
             if let http = response as? HTTPURLResponse {
                 ok = (200..<300).contains(http.statusCode)
             } else if error != nil {
