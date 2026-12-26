@@ -844,8 +844,12 @@ final class PlayerEngine: NSObject {
 
         // Đang chờ bài lên sóng.
         if isLoading {
-            if state == .playing {
-                appleBecameReady(position: pos)
+            if state == .playing, appleStartedAt != Date.distantFuture {
+                // Phải là bài vừa nạp (tránh nhầm với bài cũ chưa kịp dừng). Mã khác quá 2 giây vẫn nhận: iOS có thể đổi sang bản khác của cùng bài.
+                let sid = ap.currentStoreID
+                if sid == nil || sid == appleExpectedID() || now.timeIntervalSince(appleStartedAt) > 2 {
+                    appleBecameReady(position: pos)
+                }
             } else if now.timeIntervalSince(appleStartedAt) > 15 {
                 let detail = ap.lastErrorText.map { "\n" + $0 } ?? ""
                 fail(MochyError.playback(L("Apple Music không phát được bài này (quá thời gian chờ). Hãy kiểm tra gói đăng ký, kết nối mạng và quyền Phương tiện & Apple Music trong Cài đặt.") + detail))
@@ -858,7 +862,7 @@ final class PlayerEngine: NSObject {
             guard isPlaying else { return }
             appleStateDiff += 1
             guard appleStateDiff >= 2 else { return }
-            appleStateDiff = 0
+            appleStateDiff = -40   // xử lý một lần rồi nghỉ ~10 giây (lấy bài gợi ý tiếp theo có thể mất vài giây)
             appleHandleFinished(suspendedMeanwhile: gap > 3)
             return
         }
