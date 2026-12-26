@@ -204,7 +204,6 @@ final class RootViewController: UIViewController {
                 miniHeight
             ] + miniExpanded)
         }
-        installSnow()
         tabBar.backdrop = contentView
         tabBar.onTapWhileCollapsed = { [weak self] in self?.setCompact(false) }
         tabBar.select(RootViewController.barIndex(for: selectedIndex), animated: false)
@@ -237,9 +236,11 @@ final class RootViewController: UIViewController {
         super.viewDidAppear(animated)
         BuildGuard.enforce(over: self)   // điểm kiểm tra thứ hai của BuildGuard, đừng gỡ (xem AGENTS.md)
         presentOnboardingIfNeeded()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-            guard let self = self, self.presentedViewController == nil, self.view.window != nil else { return }
-            XmasRelease.presentIfNeeded(from: self)
+        // Bản trước có thể đã đổi sang biểu tượng Giáng sinh (đã gỡ): trả về biểu tượng gốc.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            if UIApplication.shared.supportsAlternateIcons, UIApplication.shared.alternateIconName != nil {
+                UIApplication.shared.setAlternateIconName(nil, completionHandler: nil)
+            }
         }
         tabBar.adaptToBackdrop()
         adaptTimer?.invalidate()
@@ -366,7 +367,6 @@ final class RootViewController: UIViewController {
 
     @objc private func searchCircleTapped() {
         Haptics.tap()
-        snow.shake(surfaceId: 2)   // tuyết đọng trên nút tìm kiếm rơi xuống
         setCompact(false)
         select(RootViewController.searchIndex, animated: true)
     }
@@ -545,44 +545,6 @@ final class RootViewController: UIViewController {
                 UIView.animate(withDuration: Theme.accentFade) { self.ambient.alpha = 1 }
             }
         }
-    }
-
-    private let snow = SnowOverlayView()
-    private let lights = XmasLightsView()
-
-    /// Các mặt phẳng tuyết đọng / treo đèn (thanh tab, nút tìm kiếm, mini player) theo tọa độ của `target`.
-    private func snowSurfaces(in target: UIView) -> [SnowSurface] {
-        guard view.window != nil else { return [] }
-        var list: [SnowSurface] = []
-        func add(_ id: Int, _ v: UIView, radius: CGFloat, maxHeight: CGFloat) {
-            guard !v.isHidden, v.alpha > 0.3 else { return }
-            let f = target.convert(v.bounds, from: v)
-            guard f.width > 20, f.height > 10 else { return }
-            list.append(SnowSurface(id: id, frame: f, radius: radius, maxHeight: maxHeight))
-        }
-        add(1, tabBar, radius: Mat.active ? 0 : tabBar.bounds.height / 2, maxHeight: 14)
-        add(2, searchCircle, radius: searchCircle.bounds.height / 2, maxHeight: 9)
-        add(2, shazamCircle, radius: shazamCircle.bounds.height / 2, maxHeight: 9)   // chỉ một trong hai nút hiện tại mỗi lúc
-        add(3, mini, radius: Mat.active ? min(24, mini.bounds.height / 2) : mini.bounds.height / 2, maxHeight: 9)   // bo góc thật nằm ở lớp mờ bên trong (layer của mini luôn 0) nên phải tính đúng như MiniPlayerView.layoutSubviews
-        return list
-    }
-
-    /// Tuyết rơi trên mọi màn hình, đọng lại trên thanh tab, nút tìm kiếm tròn và mini player.
-    private func installSnow() {
-        snow.frame = view.bounds
-        snow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        lights.frame = view.bounds
-        lights.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        lights.surfacesProvider = { [weak self] target in self?.snowSurfaces(in: target) ?? [] }
-        view.addSubview(lights)
-        view.addSubview(snow)
-        LiquidGlassEngine.shared.excludeFromCapture(lights)
-        LiquidGlassEngine.shared.excludeFromCapture(snow)
-        snow.surfacesProvider = { [weak self] in
-            guard let self = self else { return [] }
-            return self.snowSurfaces(in: self.snow)
-        }
-        snow.lensProvider = { [weak self] in (self?.tabBar as? FloatingTabBar)?.snowLens }
     }
 
     @objc private func accentChanged() {

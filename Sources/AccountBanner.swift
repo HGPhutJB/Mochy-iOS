@@ -160,7 +160,6 @@ final class AccountBannerControl: UIControl {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(refresh), name: .cloudStateChanged, object: nil)
         center.addObserver(self, selector: #selector(refresh), name: PremiumGate.changed, object: nil)
-        center.addObserver(self, selector: #selector(refresh), name: XmasFun.changed, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
@@ -186,8 +185,7 @@ final class AccountBannerControl: UIControl {
     @objc private func refresh() {
         let cloud = MochyCloud.shared
         let letter = cloud.isLoggedIn ? String((cloud.username ?? "?").prefix(1)).uppercased() : nil
-        var image = AccountAvatarButton.render(letter: letter, photo: cloud.avatarImage, side: 60)
-        if XmasFun.decoActive { image = XmasHat.overlay(on: image) }   // mũ ông già Noel trong mùa Giáng sinh, giống nút tài khoản cũ
+        let image = AccountAvatarButton.render(letter: letter, photo: cloud.avatarImage, side: 60)
         avatarView.image = image
         if cloud.isLoggedIn {
             nameLabel.text = cloud.username ?? L("Tài khoản Mochy")

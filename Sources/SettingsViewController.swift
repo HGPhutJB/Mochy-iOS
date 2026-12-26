@@ -25,11 +25,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case dynamicAccent
         case baseAccent
         case liquidGlass
-        case appIcon
-        case snow
-        case lights
-        case deco
-        case bell
         case downloadsInfo
         case clearDownloads
         case clearHistory
@@ -164,7 +159,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         }
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối. Liquid Glass tự bật trên iOS 17 trở lên (dưới iOS 17 dùng kính mờ cũ) và tắt khi bật lời bài hát hoặc Chế độ nguồn điện thấp."),
-                    rows: [.theme, .uiStyle, .dynamicAccent, .baseAccent, .font, .appIcon, .snow, .lights, .deco, .bell, .liquidGlass, .language]),
+                    rows: [.theme, .uiStyle, .dynamicAccent, .baseAccent, .font, .liquidGlass, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên Mochy không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp. Bài Apple Music (chọn nguồn Apple Music ở tab Tìm kiếm) do iOS phát nên có thể là Lossless hoặc Dolby Atmos: xem Tính năng › Apple Music."),
                     rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop, .tasteAutoplay]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .appleMusic, .audioLab, .streamSources, .sourceSwitches, .advanced]),
@@ -284,12 +279,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.detailTextLabel?.text = SettingsViewController.hidePastTitle(AppSettings.hidePastLyrics)
             cell.accessoryType = .disclosureIndicator
 
-        case .appIcon:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
-            cell.textLabel?.text = L("Biểu tượng ứng dụng")
-            cell.detailTextLabel?.text = AppIconViewController.currentName
-            cell.accessoryType = .disclosureIndicator
-
         case .translateLang:
             cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Dịch lời sang")
@@ -394,35 +383,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             dot.layer.cornerRadius = 13
             cell.accessoryView = dot
             cell.accessoryType = .none
-
-        case .snow:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
-            cell.textLabel?.text = L("Tuyết rơi Giáng sinh")
-            let toggle = M3Switch()
-            toggle.isOn = SnowSettings.enabled
-            toggle.addTarget(self, action: #selector(snowChanged(_:)), for: .valueChanged)
-            cell.accessoryView = toggle
-            cell.selectionStyle = .none
-
-        case .lights, .deco, .bell:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
-            let toggle = M3Switch()
-            switch row {
-            case .lights:
-                cell.textLabel?.text = L("Dây đèn Giáng sinh")
-                toggle.isOn = XmasFun.lights
-                toggle.addTarget(self, action: #selector(lightsChanged(_:)), for: .valueChanged)
-            case .deco:
-                cell.textLabel?.text = L("Trang trí Giáng sinh (mũ, đếm ngược, màn Đang phát)")
-                toggle.isOn = XmasFun.deco
-                toggle.addTarget(self, action: #selector(decoChanged(_:)), for: .valueChanged)
-            default:
-                cell.textLabel?.text = L("Chuông leng keng khi bấm nút")
-                toggle.isOn = XmasFun.bell
-                toggle.addTarget(self, action: #selector(bellChanged(_:)), for: .valueChanged)
-            }
-            cell.accessoryView = toggle
-            cell.selectionStyle = .none
 
         case .liquidGlass:
             cell = M3Cell(style: .default, reuseIdentifier: nil)
@@ -535,8 +495,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             ReverbPanelViewController.present(from: self)
         case .uiStyle:
             navigationController?.pushViewController(SkinStudioViewController(), animated: true)
-        case .appIcon:
-            navigationController?.pushViewController(AppIconViewController(), animated: true)
         case .translateLang:
             chooseTranslateLanguage()
         case .crossfade:
@@ -693,17 +651,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     @objc private func dynamicAccentChanged(_ sender: M3Switch) {
         AppSettings.dynamicAccent = sender.isOn
         NotificationCenter.default.post(name: .accentChanged, object: nil)
-    }
-
-    @objc private func snowChanged(_ sender: M3Switch) {
-        SnowSettings.enabled = sender.isOn
-    }
-
-    @objc private func lightsChanged(_ sender: M3Switch) { XmasFun.lights = sender.isOn }
-    @objc private func decoChanged(_ sender: M3Switch) { XmasFun.deco = sender.isOn }
-    @objc private func bellChanged(_ sender: M3Switch) {
-        XmasFun.bell = sender.isOn
-        if sender.isOn { XmasBell.ring() }   // nghe thử
     }
 
     @objc private func liquidGlassChanged(_ sender: M3Switch) {

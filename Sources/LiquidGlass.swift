@@ -345,7 +345,7 @@ final class LiquidGlassEngine {
     /// Đặt true khi nền phía sau khối kính đổi liên tục nhưng không cần theo kịp (vd. đang chạy lời bài hát): giảm chụp nền xuống ~8 lần/giây.
     var lowRate = false
 
-    /// Lớp chuyển động liên tục nằm TRÊN kính (tuyết, đèn Noel): không cần có trong ảnh nền chụp cho kính.
+    /// Lớp chuyển động liên tục nằm TRÊN kính (hiệu ứng phủ): không cần có trong ảnh nền chụp cho kính.
     /// Chụp cả chúng khiến mỗi khung hình đều "nền đã đổi" → máy chụp + vẽ lại liên tục (nguyên nhân giật dưới 10 fps).
     /// Ẩn chúng lúc chụp: nhìn không khác (chúng vẫn hiện bình thường trên màn hình), nhưng nền đứng yên thì kính cũng được nghỉ.
     private let captureExclusions = NSHashTable<UIView>.weakObjects()

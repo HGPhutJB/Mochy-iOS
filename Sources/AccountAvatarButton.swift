@@ -20,7 +20,6 @@ final class AccountAvatarButton: UIButton {
         heightAnchor.constraint(equalToConstant: AccountAvatarButton.size).isActive = true
         refresh()
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .cloudStateChanged, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: XmasFun.changed, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
@@ -30,8 +29,7 @@ final class AccountAvatarButton: UIButton {
     @objc func refresh() {
         let cloud = MochyCloud.shared
         let letter = cloud.isLoggedIn ? String((cloud.username ?? "?").prefix(1)).uppercased() : nil
-        var image = AccountAvatarButton.render(letter: letter, photo: cloud.avatarImage)
-        if XmasFun.decoActive { image = XmasHat.overlay(on: image) }   // mũ ông già Noel trong mùa Giáng sinh
+        let image = AccountAvatarButton.render(letter: letter, photo: cloud.avatarImage)
         setImage(image, for: .normal)
     }
 
