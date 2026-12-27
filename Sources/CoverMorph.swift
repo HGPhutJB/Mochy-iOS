@@ -20,7 +20,9 @@ enum CoverMotion {
 
     static func animator(duration: TimeInterval) -> UIViewPropertyAnimator {
         let curve = UICubicTimingParameters(controlPoint1: control1, controlPoint2: control2)
-        return UIViewPropertyAnimator(duration: duration, timingParameters: curve)
+        let animator = UIViewPropertyAnimator(duration: duration, timingParameters: curve)
+        animator.isUserInteractionEnabled = false   // như UIView.animate: đang chuyển cảnh thì không nhận chạm
+        return animator
     }
 }
 
