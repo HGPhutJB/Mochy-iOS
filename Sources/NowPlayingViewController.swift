@@ -38,94 +38,128 @@ final class NowPlayingAnimator: NSObject, UIViewControllerAnimatedTransitioning 
         if let art = RootViewController.shared?.miniArtView, let parent = art.superview {
             return parent.convert(art.frame, to: container)
         }
-        return CGRect(x: 22, y: container.bounds.height - 110, width: 42, height: 42)
+        return CGRect(x: 22, y: container.bounds.height - 110, width: 40, height: 40)
     }
 
+    /// Độ bo của ảnh bìa trên thanh phát nhỏ.
+    private var miniRadius: CGFloat { return RootViewController.shared?.miniArtView.layer.cornerRadius ?? 12 }
+
     func animateTransition(using transitionContext: UIViewControllerContextTransitioning) {
-        let container = transitionContext.containerView
-        let miniArt = RootViewController.shared?.miniArtView
-        let duration = transitionDuration(using: transitionContext)
-
         if presenting {
-            guard let toVC = transitionContext.viewController(forKey: .to) as? NowPlayingViewController,
-                  let toView = transitionContext.view(forKey: .to) else {
-                transitionContext.completeTransition(false)
-                return
-            }
-            toView.frame = container.bounds
-            container.addSubview(toView)
-            toView.layoutIfNeeded()
-
-            let realArt = toVC.artImageView
-            let target = realArt.superview?.convert(realArt.frame, to: container) ?? container.bounds
-            let start = miniArtFrame(in: container)
-
-            // Ảnh bìa "bay" từ thanh phát nhỏ lên vị trí bìa lớn.
-            let flying = UIImageView(image: realArt.image ?? miniArt?.image)
-            flying.contentMode = .scaleAspectFill
-            flying.clipsToBounds = true
-            flying.backgroundColor = UIColor(white: 0.1, alpha: 1)
-            // Bìa bay nằm DƯỚI dải mờ và nền màu (không đè lên hiệu ứng). Nó là con của màn hình đang trượt lên,
-            // nên toạ độ xuất phát lùi đúng bằng quãng trượt để trên màn hình vẫn đi từ thanh phát nhỏ tới bìa lớn.
-            let slide = container.bounds.height
-            flying.frame = start.offsetBy(dx: 0, dy: -slide)
-            flying.layer.cornerRadius = 10
-            toVC.insertBelowBlur(flying)
-            realArt.alpha = 0
-            miniArt?.alpha = 0
-
-            // Không rasterize: các lớp làm mờ (blur) không chụp được, rasterize làm dải mờ biến mất rồi bật lên đột ngột.
-            // Dải mờ trượt lên cùng cả màn hình, luôn hiển thị đủ (không đổi alpha của lớp làm mờ vì iOS 12 vẽ sai).
-            toView.transform = CGAffineTransform(translationX: 0, y: slide)
-            UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 1.0, initialSpringVelocity: 0,
-                           options: [.curveEaseOut], animations: {
-                toView.transform = CGAffineTransform.identity
-                flying.frame = target
-                flying.layer.cornerRadius = 0
-            }, completion: { _ in
-                realArt.alpha = 1
-                UIView.animate(withDuration: 0.18, animations: { flying.alpha = 0 }, completion: { _ in flying.removeFromSuperview() })
-                transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
-            })
-
+            open(transitionContext)
         } else {
-            guard let fromVC = transitionContext.viewController(forKey: .from) as? NowPlayingViewController,
-                  let fromView = transitionContext.view(forKey: .from) else {
-                transitionContext.completeTransition(false)
-                return
-            }
-            let realArt = fromVC.artImageView
-            let start = realArt.superview?.convert(realArt.frame, to: container) ?? container.bounds
-            let end = miniArtFrame(in: container)
-
-            // Ảnh bìa thu nhỏ bay về thanh phát nhỏ.
-            let flying = UIImageView(image: realArt.image ?? miniArt?.image)
-            flying.contentMode = .scaleAspectFill
-            flying.clipsToBounds = true
-            flying.backgroundColor = UIColor(white: 0.1, alpha: 1)
-            flying.frame = start
-            flying.layer.cornerRadius = 0
-            let slide = container.bounds.height
-            if fromVC.isCoverMode {
-                fromVC.insertBelowBlur(flying)
-            } else {
-                // Đang bật lời: nền màu phủ kín nên bìa bay phải nằm trên mới nhìn thấy.
-                container.addSubview(flying)
-            }
-            realArt.alpha = 0
-            miniArt?.alpha = 0
-            UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 1.0, initialSpringVelocity: 0,
-                           options: [.curveEaseInOut], animations: {
-                fromView.transform = CGAffineTransform(translationX: 0, y: slide)
-                flying.frame = flying.superview === container ? end : end.offsetBy(dx: 0, dy: -slide)
-                flying.layer.cornerRadius = 10
-            }, completion: { _ in
-                flying.removeFromSuperview()
-                miniArt?.alpha = 1
-                transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
-                RootViewController.shared?.scheduleWarmNowPlaying()
-            })
+            close(transitionContext)
         }
+    }
+
+    /// Mở: màn hình trượt lên, ảnh bìa bay từ thanh phát nhỏ và uốn dần thành đúng hình bìa lớn.
+    private func open(_ context: UIViewControllerContextTransitioning) {
+        let container = context.containerView
+        guard let toVC = context.viewController(forKey: .to) as? NowPlayingViewController,
+              let toView = context.view(forKey: .to) else {
+            context.completeTransition(false)
+            return
+        }
+        toView.frame = container.bounds
+        container.addSubview(toView)
+        toView.layoutIfNeeded()
+
+        let duration = transitionDuration(using: context)
+        let miniArt = RootViewController.shared?.miniArtView
+        let slide = container.bounds.height
+        // Máy màn bo góc: thẻ giữ bo suốt lúc trượt (tới nơi thì trùng góc màn). Máy màn vuông: bo rồi vuông dần.
+        let rounded = toVC.hasRoundedDisplay
+        let card = toVC.cardRadius
+        toVC.setCard(radius: card, sliding: true)
+
+        let anchor = toVC.coverAnchor(top: rounded ? card : 0)
+        var flying: FlyingCover?
+        var target = CGRect.zero
+        if let anchor = anchor, let parent = anchor.view.superview {
+            target = parent.convert(anchor.view.frame, to: toView)
+            // Bìa bay là con của màn đang trượt lên, nên chỗ xuất phát lùi đúng bằng quãng trượt: trên màn hình nó vẫn đi
+            // từ thanh phát nhỏ tới chỗ bìa lớn. Ở chế độ bìa, nó nằm DƯỚI dải mờ và nền màu (không đè lên hiệu ứng).
+            let start = miniArtFrame(in: container).offsetBy(dx: 0, dy: -slide)
+            let cover = FlyingCover(image: toVC.artImageView.image ?? miniArt?.image, frame: start, shape: .rounded(miniRadius))
+            if anchor.belowBlur { toVC.insertBelowBlur(cover) } else { toView.addSubview(cover) }
+            cover.morph(to: anchor.shape, size: target.size, duration: duration)
+            anchor.view.alpha = 0
+            miniArt?.alpha = 0
+            flying = cover
+        }
+
+        // Không rasterize: các lớp làm mờ (blur) không chụp được, rasterize làm dải mờ biến mất rồi bật lên đột ngột.
+        // Dải mờ trượt lên cùng cả màn hình, luôn hiển thị đủ (không đổi alpha của lớp làm mờ vì iOS 12 vẽ sai).
+        toView.transform = CGAffineTransform(translationX: 0, y: slide)
+        let animator = CoverMotion.animator(duration: duration)
+        animator.addAnimations {
+            toView.transform = .identity
+            flying?.frame = target
+            if !rounded { toVC.setCard(radius: 0, sliding: true) }
+        }
+        animator.addCompletion { _ in
+            toVC.setCard(radius: 0, sliding: false)
+            anchor?.view.alpha = 1
+            if let cover = flying {
+                UIView.animate(withDuration: 0.18, animations: { cover.alpha = 0 }, completion: { _ in cover.removeFromSuperview() })
+            }
+            context.completeTransition(!context.transitionWasCancelled)
+        }
+        animator.startAnimation()
+    }
+
+    /// Thu: màn hình trượt xuống, bìa lớn (hoặc ảnh nhỏ cạnh tên bài khi đang bật lời) bay về thanh phát nhỏ.
+    private func close(_ context: UIViewControllerContextTransitioning) {
+        let container = context.containerView
+        guard let fromVC = context.viewController(forKey: .from) as? NowPlayingViewController,
+              let fromView = context.view(forKey: .from) else {
+            context.completeTransition(false)
+            return
+        }
+        // Kéo để đóng đã bật rasterize; ảnh bay đổi hình bên trong nên giữ rasterize sẽ phải vẽ lại cả màn từng khung hình.
+        fromView.layer.shouldRasterize = false
+
+        let duration = transitionDuration(using: context)
+        let miniArt = RootViewController.shared?.miniArtView
+        let slide = container.bounds.height
+        let rounded = fromVC.hasRoundedDisplay
+        let card = fromVC.cardRadius
+        // Máy màn bo góc: bật bo ngay cũng không thấy vì trùng góc màn. Máy màn vuông: bo dần (đang kéo thì giữ nguyên).
+        let startRadius = rounded ? card : fromVC.currentCardRadius
+        fromVC.setCard(radius: startRadius, sliding: true)
+
+        let anchor = fromVC.coverAnchor(top: startRadius)
+        var flying: FlyingCover?
+        var end = CGRect.zero
+        if let anchor = anchor, let parent = anchor.view.superview {
+            // Tính theo toạ độ của chính màn hình (không kể đoạn đã kéo xuống), nếu không ảnh sẽ nhảy xuống lúc thả tay.
+            let start = parent.convert(anchor.view.frame, to: fromView)
+            end = miniArtFrame(in: container).offsetBy(dx: 0, dy: -slide)
+            let cover = FlyingCover(image: fromVC.artImageView.image ?? miniArt?.image, frame: start, shape: anchor.shape)
+            if anchor.belowBlur { fromVC.insertBelowBlur(cover) } else { fromView.addSubview(cover) }
+            cover.morph(to: .rounded(miniRadius), size: end.size, duration: duration)
+            anchor.view.alpha = 0
+            miniArt?.alpha = 0
+            flying = cover
+        } else {
+            miniArt?.alpha = 1
+        }
+
+        let animator = CoverMotion.animator(duration: duration)
+        animator.addAnimations {
+            fromView.transform = CGAffineTransform(translationX: 0, y: slide)
+            flying?.frame = end
+            fromVC.setCard(radius: card, sliding: true)
+        }
+        animator.addCompletion { _ in
+            flying?.removeFromSuperview()
+            anchor?.view.alpha = 1
+            miniArt?.alpha = 1
+            fromVC.setCard(radius: 0, sliding: false)
+            context.completeTransition(!context.transitionWasCancelled)
+            RootViewController.shared?.scheduleWarmNowPlaying()
+        }
+        animator.startAnimation()
     }
 }
 
@@ -214,6 +248,7 @@ final class NowPlayingViewController: UIViewController {
     private var lyricsTop: NSLayoutConstraint?
     private var lyricsBottom: NSLayoutConstraint?
     private var artPan: UIPanGestureRecognizer?
+    private var pulling = false   // đang kéo xuống để đóng
 
     private var shownVideoId: String?
     private var shownArtwork: UIImage?
@@ -234,27 +269,41 @@ final class NowPlayingViewController: UIViewController {
         view.insertSubview(v, belowSubview: bandBlur)
     }
 
-    var isCoverMode: Bool { return mode == .cover }
+    /// Chỗ ảnh bìa bay đi/đến và hình ở đó: bìa lớn, hoặc ảnh nhỏ cạnh tên bài khi đang bật lời. `top`: độ bo 2 góc trên
+    /// của bìa lớn. nil: không bay (kiểu iPod, xoay ngang, lời phủ toàn màn).
+    func coverAnchor(top: CGFloat) -> CoverAnchor? {
+        guard !isLandscape, !ipodOn else { return nil }
+        switch mode {
+        case .cover:
+            guard artView.layer.mask === posterMask else {
+                return CoverAnchor(view: artView, shape: .faded(top: top), belowBlur: true)
+            }
+            let pu = PosterGeometry.unit(width: view.bounds.width, height: view.bounds.height)
+            let center = CGPoint(x: PosterGeometry.center.x * pu, y: PosterGeometry.center.y * pu)
+            return CoverAnchor(view: artView, shape: .poster(center: center, radius: PosterGeometry.radius * pu, top: top),
+                               belowBlur: true)
+        case .lyrics:
+            return CoverAnchor(view: infoB.thumb, shape: .rounded(infoB.thumb.layer.cornerRadius), belowBlur: false)
+        case .immersive:
+            return nil
+        }
+    }
 
-    /// Bìa lớn co về ảnh nhỏ cạnh tên bài (bật lời) hoặc ngược lại; bay ở dưới lớp nền màu.
-    private func flyCover(toLyrics: Bool) {
-        guard let image = artView.image, !isLandscape, infoB.thumb.superview != nil else { return }
-        view.layoutIfNeeded()
-        let big = mediaView.convert(artView.frame, to: view)
-        let small = infoB.thumb.superview!.convert(infoB.thumb.frame, to: view)
-        let f = UIImageView(image: image)
-        f.contentMode = .scaleAspectFill
-        f.clipsToBounds = true
-        f.frame = toLyrics ? big : small
-        f.layer.cornerRadius = toLyrics ? 0 : 14
-        view.insertSubview(f, belowSubview: bandBlur)
-        UIView.animate(withDuration: 0.55, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-                       options: [.curveEaseInOut], animations: {
-            f.frame = toLyrics ? small : big
-            f.layer.cornerRadius = toLyrics ? 14 : 0
-        }, completion: { _ in
-            UIView.animate(withDuration: 0.2, animations: { f.alpha = 0 }, completion: { _ in f.removeFromSuperview() })
-        })
+    /// Máy có màn bo góc (tai thỏ, Dynamic Island, thanh Home).
+    var hasRoundedDisplay: Bool { return (view.window?.safeAreaInsets.bottom ?? 0) > 0 }
+    /// Độ bo 2 góc trên khi cả màn đang trượt (như Apple Music).
+    var cardRadius: CGFloat { return hasRoundedDisplay ? 39 : 10 }
+    var currentCardRadius: CGFloat { return mediaView.layer.cornerRadius }
+
+    /// Bo 2 góc trên của từng lớp nền. Không cắt view gốc vì ảnh bìa bay có lúc nằm ngoài khung màn.
+    /// `sliding`: đang trượt hoặc kéo, nền gốc phải trong suốt để góc bo lộ màn phía sau.
+    func setCard(radius: CGFloat, sliding: Bool) {
+        view.backgroundColor = sliding ? .clear : .black
+        for layerView in [mediaView, fluidView, topShade, stage, ipodView] as [UIView] {
+            layerView.clipsToBounds = true
+            layerView.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            layerView.layer.cornerRadius = radius
+        }
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { return .lightContent }
@@ -1616,12 +1665,16 @@ final class NowPlayingViewController: UIViewController {
         let height = max(1, view.bounds.height)
         switch gesture.state {
         case .began:
+            pulling = true
             // Chụp sẵn thành một ảnh để kéo mượt (video/làm mờ không phải vẽ lại mỗi khung hình).
             view.layer.shouldRasterize = true
             view.layer.rasterizationScale = UIScreen.main.scale
         case .changed:
+            // Chỉ bo góc khi thật sự kéo xuống (vuốt ngang trên bìa thì không).
+            if translation > 0 && currentCardRadius == 0 { setCard(radius: cardRadius, sliding: true) }
             view.transform = CGAffineTransform(translationX: 0, y: translation)
         case .ended, .cancelled:
+            pulling = false
             let velocity = gesture.velocity(in: space).y
             if translation > height * 0.22 || velocity > 900 {
                 dismiss(animated: true, completion: nil)
@@ -1630,7 +1683,9 @@ final class NowPlayingViewController: UIViewController {
                                options: [], animations: {
                     self.view.transform = CGAffineTransform.identity
                 }, completion: { _ in
+                    guard !self.pulling else { return }   // đã bắt đầu kéo lại: để nguyên
                     self.view.layer.shouldRasterize = false
+                    self.setCard(radius: 0, sliding: false)
                 })
             }
         default:
