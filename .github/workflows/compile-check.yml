@@ -1,0 +1,21 @@
+name: Compile check
+
+on:
+  push:
+    branches: [compile-check]
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Integrity check
+        run: sh tools/check_integrity.sh
+      - name: Type-check Swift
+        run: |
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos swiftc -typecheck -target arm64-apple-ios12.2 -sdk "$SDK" \
+            -swift-version 5 -parse-as-library -module-name MochyiOS Sources/*.swift

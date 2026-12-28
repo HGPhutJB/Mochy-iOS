@@ -12,6 +12,7 @@ import UIKit
 final class MiniPlayerView: UIView {
     private var elastic: ElasticTouch?
     static var height: CGFloat { return UIStyle.android ? 64 : 62 }
+    private static var artSide: CGFloat { return PadLayout.device ? 44 : 40 }
 
     var onTap: (() -> Void)?
 
@@ -151,8 +152,8 @@ final class MiniPlayerView: UIView {
             blur.topAnchor.constraint(equalTo: topAnchor),
             blur.bottomAnchor.constraint(equalTo: bottomAnchor),
             art.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 11),
-            art.widthAnchor.constraint(equalToConstant: 40),
-            art.heightAnchor.constraint(equalToConstant: 40),
+            art.widthAnchor.constraint(equalToConstant: MiniPlayerView.artSide),
+            art.heightAnchor.constraint(equalToConstant: MiniPlayerView.artSide),
             stack.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 10),
             stackToPlay,
             nextButton.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -10),
@@ -263,10 +264,16 @@ final class MiniPlayerView: UIView {
     private var stackToPlay: NSLayoutConstraint!
     private var stackToPrev: NSLayoutConstraint!
 
-    /// `keepTitle`: xoay ngang có đủ chỗ nên giữ tên bài, chỉ thêm nút lùi ở cùng hàng.
+    /// `keepTitle`: xoay ngang (hoặc thanh dưới iPad) có đủ chỗ nên giữ tên bài, chỉ thêm nút lùi ở cùng hàng.
     func setCompact(_ on: Bool, animated: Bool, keepTitle: Bool = false) {
-        stackToPlay.isActive = !(on && keepTitle)
-        stackToPrev.isActive = on && keepTitle
+        // Tắt ràng buộc cũ trước rồi mới bật ràng buộc mới để không có khoảnh khắc cả hai cùng hiệu lực.
+        if on && keepTitle {
+            stackToPlay.isActive = false
+            stackToPrev.isActive = true
+        } else {
+            stackToPrev.isActive = false
+            stackToPlay.isActive = true
+        }
         isCompactMode = on
         let changes = {
             self.stackRef?.alpha = (on && !keepTitle) ? 0 : 1

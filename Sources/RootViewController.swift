@@ -24,8 +24,13 @@ final class RootViewController: UIViewController {
             return MaterialNavBar(icons: [Icons.home(24), Icons.library(24), Icons.book(24), Icons.sliders(24), Icons.search(24)],
                                   titles: [L("Trang chủ"), L("Thư viện"), L("Sách"), L("Cài đặt"), L("Tìm kiếm")])
         }
-        return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.book(25)])
+        // iPad: thanh tab có chữ nằm cạnh biểu tượng như bản demo; iPhone giữ thanh chỉ biểu tượng.
+        return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.book(25)],
+                              titles: PadLayout.device ? [L("Trang chủ"), L("Thư viện"), L("Sách")] : [])
     }()
+    /// iPad: thanh dưới luôn một hàng [thanh tab | thanh phát (kèm nút bài trước) | Tìm kiếm], cuộn không thu gọn.
+    private let padBar = !Mat.active && PadLayout.device
+    private var tabBottom: NSLayoutConstraint?
     /// Nút Tìm kiếm tròn riêng bên phải, luôn hiện (thanh tab | Tìm kiếm; khi thu gọn: Trang chủ tròn | thanh phát | Tìm kiếm).
     static let searchIndex = 4
     /// Màn hình Cài đặt (thứ tự trong `controllers`). Thanh tab nổi không có mục này: mở bằng nút ở Trang chủ (`openSettings`).
@@ -167,19 +172,20 @@ final class RootViewController: UIViewController {
         tabLeading = tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16)
         tabTrailing = tabBar.trailingAnchor.constraint(equalTo: Mat.active ? view.trailingAnchor : searchCircle.leadingAnchor, constant: Mat.active ? 0 : -8)
         tabWidth = tabBar.widthAnchor.constraint(equalToConstant: FloatingTabBar.height)
-        let miniHeight = mini.heightAnchor.constraint(equalToConstant: MiniPlayerView.height)
+        let miniHeight = mini.heightAnchor.constraint(equalToConstant: padBar ? FloatingTabBar.height : MiniPlayerView.height)
         miniExpanded = [
             mini.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
             mini.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
             mini.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -8)
         ]
+        let miniGap = padBar ? PadLayout.barSpacing : 8
         miniCompact = [
-            mini.leadingAnchor.constraint(equalTo: tabBar.trailingAnchor, constant: 8),
-            mini.trailingAnchor.constraint(equalTo: searchCircle.leadingAnchor, constant: -8),
+            mini.leadingAnchor.constraint(equalTo: tabBar.trailingAnchor, constant: miniGap),
+            mini.trailingAnchor.constraint(equalTo: searchCircle.leadingAnchor, constant: -miniGap),
             mini.centerYAnchor.constraint(equalTo: tabBar.centerYAnchor)
         ]
         NSLayoutConstraint.activate([
-            searchCircle.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            searchCircle.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: padBar ? -PadLayout.barMargin : -16),
             searchCircle.centerYAnchor.constraint(equalTo: tabBar.centerYAnchor),
             searchCircle.widthAnchor.constraint(equalToConstant: FloatingTabBar.height),
             searchCircle.heightAnchor.constraint(equalToConstant: FloatingTabBar.height),
@@ -196,6 +202,17 @@ final class RootViewController: UIViewController {
                 tabBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -MaterialNavBar.contentHeight),
                 miniHeight
             ] + miniExpanded)
+        } else if padBar {
+            tabLeading.constant = PadLayout.barMargin
+            tabWidth.constant = PadLayout.tabWidth(screenWidth: view.bounds.width)
+            let bottom = tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -PadLayout.barBottom)
+            tabBottom = bottom
+            NSLayoutConstraint.activate([
+                tabLeading, tabWidth, bottom,
+                tabBar.heightAnchor.constraint(equalToConstant: FloatingTabBar.height),
+                miniHeight
+            ] + miniCompact)
+            mini.setCompact(true, animated: false, keepTitle: true)
         } else {
             NSLayoutConstraint.activate([
                 tabLeading, tabTrailing,
@@ -265,7 +282,7 @@ final class RootViewController: UIViewController {
 
     /// Đổi trạng thái do cuộn: có thời gian nghỉ để hiệu ứng lò xo chạy xong, tránh nhấp nháy.
     private func requestCompact(_ value: Bool) {
-        guard !Mat.active, !landscape, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
+        guard !Mat.active, !padBar, !landscape, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
         lastToggle = Date()
         setCompact(value)
     }
@@ -313,6 +330,10 @@ final class RootViewController: UIViewController {
 
     private func applyRowMode(animated: Bool) {
         guard !Mat.active else { return }
+        if padBar {   // iPad: bố cục thanh dưới cố định, chỉ giữ thanh phát ở dạng có nút bài trước
+            mini.setCompact(true, animated: animated, keepTitle: true)
+            return
+        }
         let row = rowMode
         mini.setCompact(row, animated: animated, keepTitle: landscape && !compact)
         if row {
@@ -351,6 +372,17 @@ final class RootViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         setLandscape(view.bounds.width > view.bounds.height)
+        if padBar {
+            let width = PadLayout.tabWidth(screenWidth: view.bounds.width)
+            if tabWidth.constant != width { tabWidth.constant = width }
+        }
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        guard padBar, let bottom = tabBottom else { return }
+        bottom.constant = -max(PadLayout.barBottom, view.safeAreaInsets.bottom)
+        applyInsets(animated: false)
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
@@ -510,6 +542,8 @@ final class RootViewController: UIViewController {
     private func applyInsets(animated: Bool) {
         var bottom = Mat.active ? MaterialNavBar.contentHeight : FloatingTabBar.height + 16
         if miniVisible && !landscape { bottom += MiniPlayerView.height + 8 }
+        // iPad: thanh phát cùng hàng với thanh tab; chỉ chừa phần thanh dưới chiếm (vùng an toàn đáy đã được tính sẵn).
+        if padBar { bottom = FloatingTabBar.height + 12 + max(0, PadLayout.barBottom - view.safeAreaInsets.bottom) }
         let apply = {
             for nav in self.controllers {
                 nav.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 0, bottom: bottom, right: 0)
