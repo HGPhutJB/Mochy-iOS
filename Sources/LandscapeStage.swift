@@ -27,6 +27,13 @@ final class LandscapeStage: UIView {
     let more = ControlButton(type: .custom)
     /// Bật/tắt lời bài hát khi xoay ngang.
     let lyricsBtn = ControlButton(type: .custom)
+    /// Chỉ iPad (bản demo): ngẫu nhiên, lặp lại cạnh cụm phát và nút tim cạnh tên bài.
+    let shuffleBtn = ControlButton(type: .custom)
+    let repeatBtn = ControlButton(type: .custom)
+    let heartBtn = ControlButton(type: .custom)
+    private let pad = PadLayout.styled
+    /// Cỡ hình phát/tạm dừng: iPad là hình tối trên nút tròn trắng.
+    private var playIconSize: CGFloat { return pad ? 36 : 52 }
     /// Khung tối bo góc sau bìa ở chế độ không lời (bìa vẫn hình vuông, nằm giữa khung).
     private let frameView = UIView()
     /// false: bố cục không lời (bìa trái, thông tin + điều khiển phải); true: bố cục có lời (lời nằm bên phải).
@@ -77,7 +84,7 @@ final class LandscapeStage: UIView {
         nextBtn.setImage(Icons.next(40), for: .normal)
         playBtn.setImage(Icons.pause(52), for: .normal)
         close.setImage(Icons.chevronDown(24), for: .normal)
-        translate.setImage(InfoRow.translateImage(on: TranslateSettings.enabled), for: .normal)
+        setTranslate(on: TranslateSettings.enabled)
         reverb.setImage(Icons.reverb(24), for: .normal)
         queue.setImage(Icons.queue(24), for: .normal)
         more.setImage(Icons.more(24), for: .normal)
@@ -90,6 +97,59 @@ final class LandscapeStage: UIView {
         addSubview(coverShadow)
         [cover, titleLabel, artistLabel].forEach { addSubview($0) }
         controls.forEach { addSubview($0) }
+        if pad { setupPad() }
+    }
+
+    /// iPad: chữ to, nút phát tròn trắng, thêm ngẫu nhiên – lặp lại – tim (theo bản demo đã chốt).
+    private func setupPad() {
+        titleLabel.label.font = AppFont.font(32, .heavy)
+        artistLabel.font = AppFont.font(18, .semibold)
+        artistLabel.textColor = UIColor(white: 1, alpha: 0.76)
+        for l in [elapsed, remaining] {
+            l.font = AppFont.font(14, .bold)
+            l.textColor = UIColor(white: 1, alpha: 0.78)
+        }
+        prevBtn.setImage(Icons.previous(38), for: .normal)
+        nextBtn.setImage(Icons.next(38), for: .normal)
+        playBtn.setImage(Icons.pause(36), for: .normal)
+        playBtn.tintColor = UIColor(red: 0.075, green: 0.137, blue: 0.173, alpha: 1)
+        playBtn.backgroundColor = .white
+        playBtn.layer.cornerRadius = 44
+        shuffleBtn.setImage(Icons.shuffle(26), for: .normal)
+        repeatBtn.setImage(Icons.repeatAll(26), for: .normal)
+        heartBtn.setImage(Icons.heart(26, filled: false), for: .normal)
+        heartBtn.backgroundColor = UIColor(white: 1, alpha: 0.12)
+        heartBtn.layer.cornerRadius = 26
+        for b in [shuffleBtn, repeatBtn] { b.tintColor = UIColor(white: 1, alpha: 0.78) }
+        heartBtn.tintColor = .white
+        shuffleBtn.accessibilityLabel = L("Phát ngẫu nhiên")
+        repeatBtn.accessibilityLabel = L("Lặp lại")
+        heartBtn.accessibilityLabel = L("Yêu thích")
+        // Nút trên cùng thành vòng tròn mờ 48pt (nút dịch tự vẽ vòng tròn của nó).
+        for b in [close, reverb, queue, more, lyricsBtn] {
+            b.backgroundColor = UIColor(white: 1, alpha: 0.12)
+            b.layer.cornerRadius = 24
+        }
+        coverShadow.layer.shadowOpacity = 0.5
+        coverShadow.layer.shadowRadius = 34
+        coverShadow.layer.shadowOffset = CGSize(width: 0, height: 24)
+        [shuffleBtn, repeatBtn, heartBtn].forEach { addSubview($0) }
+    }
+
+    /// Nút dịch lời tự vẽ vòng tròn: iPad to bằng các nút tròn khác.
+    func setTranslate(on: Bool) {
+        translate.setImage(InfoRow.translateImage(on: on, side: pad ? 48 : 38), for: .normal)
+    }
+
+    /// iPad: tim, ngẫu nhiên, lặp lại theo trạng thái hiện tại.
+    func setModes(liked: Bool, shuffle: Bool, repeatOne: Bool, repeating: Bool, accent: UIColor) {
+        guard pad else { return }
+        let off = UIColor(white: 1, alpha: 0.78)
+        heartBtn.setImage(Icons.heart(26, filled: liked), for: .normal)
+        heartBtn.tintColor = liked ? UIColor(red: 1, green: 0.42, blue: 0.49, alpha: 1) : .white
+        shuffleBtn.tintColor = shuffle ? accent : off
+        repeatBtn.setImage(repeatOne ? Icons.repeatOne(26) : Icons.repeatAll(26), for: .normal)
+        repeatBtn.tintColor = repeating ? accent : off
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
@@ -109,7 +169,8 @@ final class LandscapeStage: UIView {
         animatingLayout = false
         let safe = safeAreaInsets
         let w = bounds.width, h = bounds.height
-        titleLabel.centersWhenFits = true
+        titleLabel.centersWhenFits = !pad
+        if pad { layoutPad(w: w, h: h, safe: safe, animate: animate); return }
         if !showsLyrics { layoutPlain(w: w, h: h, safe: safe, animate: animate); return }
         titleLabel.label.textAlignment = .center
         artistLabel.textAlignment = .center
@@ -160,6 +221,58 @@ final class LandscapeStage: UIView {
             rx -= 44
             b.frame = CGRect(x: rx, y: max(safe.top, 8) + 8, width: 44, height: 44)
             rx -= 4
+        }
+    }
+
+    /// iPad theo bản demo: cột gồm bìa, tên bài + nút tim, thanh thời lượng, ngẫu nhiên – lùi – phát – tiến – lặp; lời ở nửa phải
+    /// (NowPlaying đặt). Tắt lời thì cả cột ra giữa màn hình. Khối dưới bìa cao 246pt.
+    private func layoutPad(w: CGFloat, h: CGFloat, safe: UIEdgeInsets, animate: Bool) {
+        let block: CGFloat = 246
+        let minTop = safe.top + 72, bottomEdge = max(safe.bottom, 16)
+        let s = max(200, min(500, (w * 0.37).rounded(), h - block - minTop - bottomEdge - 8))
+        let x = showsLyrics ? (w * 0.07).rounded() : ((w - s) / 2).rounded()
+        let top = max(minTop, min(((h - (s + block)) / 2 - 16).rounded(), h - bottomEdge - s - block))
+
+        let radius = (s * 0.056).rounded()
+        let keepT = cover.transform
+        cover.transform = .identity
+        coverShadow.transform = .identity
+        cover.frame = CGRect(x: x, y: top, width: s, height: s)
+        cover.layer.cornerRadius = radius
+        cover.layer.masksToBounds = true
+        cover.transform = keepT
+        coverShadow.frame = CGRect(x: x, y: top, width: s, height: s)
+        coverShadow.transform = keepT
+        setShadowPath(radius: radius, animate: animate)
+
+        // Tên bài + nghệ sĩ bên trái, nút tim tròn bên phải.
+        let ty = top + s
+        titleLabel.label.textAlignment = .left
+        artistLabel.textAlignment = .left
+        titleLabel.frame = CGRect(x: x, y: ty, width: s - 52 - 16, height: 40)
+        artistLabel.frame = CGRect(x: x, y: ty + 44, width: s - 52 - 16, height: 24)
+        heartBtn.frame = CGRect(x: x + s - 52, y: ty + 8, width: 52, height: 52)
+        // Thanh dày 8 (tâm ở +98), hai số thời gian ngay dưới.
+        progress.frame = CGRect(x: x, y: ty + 82, width: s, height: 32)
+        elapsed.frame = CGRect(x: x, y: ty + 110, width: s / 2, height: 18)
+        remaining.frame = CGRect(x: x + s / 2, y: ty + 110, width: s / 2, height: 18)
+        // Hàng điều khiển canh giữa, tâm ở +202.
+        let buttons: [(UIButton, CGFloat)] = [(shuffleBtn, 52), (prevBtn, 60), (playBtn, 88), (nextBtn, 60), (repeatBtn, 52)]
+        let sizes = buttons.reduce(CGFloat(0)) { $0 + $1.1 }
+        let gap = min(24, max(4, (s - sizes) / 4))
+        var bx = x + (s - sizes - gap * 4) / 2
+        for (b, d) in buttons {
+            b.bounds = CGRect(x: 0, y: 0, width: d, height: d)
+            b.center = CGPoint(x: bx + d / 2, y: ty + 202)
+            bx += d + gap
+        }
+
+        close.frame = CGRect(x: max(safe.left, 12) + 20, y: safe.top + 8, width: 48, height: 48)
+        var rx = w - max(safe.right, 12) - 20
+        for b in [more, queue, reverb, translate, lyricsBtn] {
+            rx -= 48
+            b.frame = CGRect(x: rx, y: safe.top + 8, width: 48, height: 48)
+            rx -= 8
         }
     }
 
@@ -247,7 +360,7 @@ final class LandscapeStage: UIView {
     }
 
     func setPlaying(_ playing: Bool) {
-        playBtn.setImageAnimated(playing ? Icons.pause(52) : Icons.play(52), key: playing ? "pause" : "play")
+        playBtn.setImageAnimated(playing ? Icons.pause(playIconSize) : Icons.play(playIconSize), key: playing ? "pause" : "play")
         // Như video iOS: tạm dừng thì bìa co lại và tối đi, phát thì nở ra có nảy nhẹ.
         let t = playing ? CGAffineTransform.identity : CGAffineTransform(scaleX: 0.84, y: 0.84)
         UIView.animate(withDuration: 0.55, delay: 0, usingSpringWithDamping: playing ? 0.6 : 0.85, initialSpringVelocity: 0.5,

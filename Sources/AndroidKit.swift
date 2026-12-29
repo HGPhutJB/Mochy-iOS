@@ -194,28 +194,40 @@ final class LibraryCategoryCardView: UIControl {
     private let front = UIImageView()
     private let glyph = UIImageView()
     private var urls: [URL] = []
+    private let large: Bool   // iPad: cao 160, chữ 17 / 40, hai bìa 56 và 60
+    private let frontShadow = UIView()
 
-    init(title: String, count: Int, covers: [URL], glyphIcon: UIImage?, tint: UIColor, round: Bool = false) {
+    init(title: String, count: Int, covers: [URL], glyphIcon: UIImage?, tint: UIColor, round: Bool = false, large: Bool = false) {
+        self.large = large
         super.init(frame: .zero)
         backgroundColor = Theme.isDark ? UIColor(red: 0.071, green: 0.071, blue: 0.078, alpha: 1) : UIColor(white: 0.941, alpha: 1)
         clipsToBounds = true
-        titleLabel.attributedText = Theme.tracked(title, font: Theme.bold(15), em: -0.03, color: Theme.primaryText)
-        countLabel.attributedText = Theme.tracked(String(count), font: Theme.bold(34), em: -0.03, color: Theme.secondaryText)
+        titleLabel.attributedText = Theme.tracked(title, font: Theme.bold(large ? 17 : 15), em: -0.03, color: Theme.primaryText)
+        countLabel.attributedText = Theme.tracked(String(count), font: large ? Theme.heavy(40) : Theme.bold(34), em: -0.03, color: Theme.secondaryText)
         let tileColor = Theme.isDark ? UIColor(red: 0.110, green: 0.110, blue: 0.122, alpha: 1) : UIColor(white: 0.88, alpha: 1)
+        if large {
+            frontShadow.isUserInteractionEnabled = false
+            frontShadow.layer.shadowColor = UIColor.black.cgColor
+            frontShadow.layer.shadowOpacity = 0.5
+            frontShadow.layer.shadowRadius = 7
+            frontShadow.layer.shadowOffset = CGSize(width: -6, height: 4)
+        }
         for v in [back, front] {
             v.contentMode = .scaleAspectFill
             v.clipsToBounds = true
             v.backgroundColor = tileColor
+            v.isUserInteractionEnabled = false
             addSubview(v)
         }
-        back.alpha = 0.55
+        if large { insertSubview(frontShadow, belowSubview: front) }
+        back.alpha = large ? 1 : 0.55
         glyph.contentMode = .scaleAspectFit
         glyph.tintColor = tint
         glyph.image = glyphIcon?.withRenderingMode(.alwaysTemplate)
         addSubview(glyph)
         addSubview(titleLabel)
         addSubview(countLabel)
-        addGlassBorder(.smooth(UIStyle.radius(16)))
+        addGlassBorder(.smooth(UIStyle.radius(large ? 18 : 16)))
         urls = covers
         for (i, url) in covers.prefix(2).enumerated() {
             ImageLoader.shared.load(url) { [weak self] image in
@@ -225,6 +237,7 @@ final class LibraryCategoryCardView: UIControl {
         }
         back.isHidden = covers.count < 2
         front.isHidden = covers.isEmpty
+        frontShadow.isHidden = covers.isEmpty
         glyph.isHidden = !covers.isEmpty
         self.round = round
         if UIStyle.android { Press3D.attach(to: self) }
@@ -237,8 +250,32 @@ final class LibraryCategoryCardView: UIControl {
 
     @objc private func touchDown() { Haptics.tap() }
 
+    /// Bố cục iPad theo demo: tên + số ở góc trên trái, hai bìa nghiêng thò ra góc dưới phải 8 / 10pt.
+    private func layoutLarge() {
+        applyCorner(UIStyle.radius(18))
+        titleLabel.frame = CGRect(x: 18, y: 16, width: max(0, bounds.width - 36), height: 22)
+        countLabel.frame = CGRect(x: 18, y: 42, width: bounds.width * 0.6, height: 48)
+        let origin = CGPoint(x: bounds.width + 8 - 96, y: bounds.height + 10 - 76)
+        for v in [front, back, frontShadow] { v.transform = .identity }
+        back.frame = CGRect(x: origin.x + 4, y: origin.y + 16, width: 56, height: 56)
+        front.frame = CGRect(x: origin.x + 34, y: origin.y + 6, width: 60, height: 60)
+        frontShadow.frame = front.frame
+        frontShadow.layer.shadowPath = UIBezierPath(roundedRect: frontShadow.bounds, cornerRadius: round ? 30 : 10).cgPath
+        back.layer.cornerRadius = round ? 28 : 10
+        front.layer.cornerRadius = round ? 30 : 10
+        let turn = CGAffineTransform(rotationAngle: round ? 0 : 9 * .pi / 180)
+        front.transform = turn
+        frontShadow.transform = turn
+        back.transform = CGAffineTransform(rotationAngle: round ? 0 : -12 * .pi / 180)
+        glyph.frame = CGRect(x: bounds.width - 18 - 44, y: bounds.height - 18 - 44, width: 44, height: 44)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        if large {
+            layoutLarge()
+            return
+        }
         applyCorner(UIStyle.radius(16))
         titleLabel.frame = CGRect(x: 14, y: 11, width: bounds.width - 26, height: 18)
         countLabel.frame = CGRect(x: 14, y: 29, width: bounds.width * 0.5, height: 38)

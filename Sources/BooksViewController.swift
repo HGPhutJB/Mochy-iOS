@@ -9,7 +9,8 @@ enum BookItem {
 /// Thẻ sách trong hàng ngang: bìa + tên + tác giả (hoặc % đã đọc).
 final class BookCardCell: UICollectionViewCell {
     static let reuseId = "BookCardCell"
-    static let size = CGSize(width: 118, height: 250)
+    /// iPad: bìa 118×177 như demo, tên một dòng 13 và nguồn 12.
+    static var size: CGSize { return PadLayout.styled ? CGSize(width: 118, height: 220) : CGSize(width: 118, height: 250) }
 
     private let art = UIImageView()
     private let fallback = UILabel()
@@ -40,6 +41,12 @@ final class BookCardCell: UICollectionViewCell {
         detailLabel.font = Theme.regular(12)
         detailLabel.textColor = Theme.secondaryText
         detailLabel.numberOfLines = 1
+        if PadLayout.styled {
+            titleLabel.font = AppFont.font(13, .bold)
+            titleLabel.numberOfLines = 1
+            detailLabel.font = AppFont.font(12, .medium)
+            detailLabel.textColor = Theme.primaryText.withAlphaComponent(0.66)
+        }
         let stack = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
         stack.axis = .vertical
         stack.spacing = 2
@@ -126,8 +133,9 @@ final class BookShelfCell: UITableViewCell, UICollectionViewDataSource, UICollec
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
         layout.itemSize = BookCardCell.size
-        layout.minimumLineSpacing = 14
-        layout.sectionInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        layout.minimumLineSpacing = PadLayout.styled ? 18 : 14
+        let inset: CGFloat = PadLayout.styled ? PadLayout.margin : 16
+        layout.sectionInset = UIEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
@@ -189,16 +197,34 @@ final class CoverView: UIView {
         clipsToBounds = true
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
-        imageView.frame = bounds
-        imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(imageView)
         fallback.numberOfLines = 5
         fallback.textAlignment = .center
         fallback.font = Theme.bold(13)
         fallback.textColor = .white
-        fallback.frame = bounds.insetBy(dx: 6, dy: 6)
-        fallback.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(fallback)
+    }
+
+    private var spine: UIView?
+
+    /// Bìa lớn ở "Bộ sưu tập nổi bật" trên iPad: bo 10, tên 17 và gáy sách tối bên trái.
+    func useFeaturedStyle() {
+        layer.cornerRadius = 10
+        fallback.font = Theme.bold(17)
+        let view = UIView()
+        view.backgroundColor = UIColor(white: 0, alpha: 0.18)
+        view.isUserInteractionEnabled = false
+        insertSubview(view, aboveSubview: imageView)
+        spine = view
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        imageView.frame = bounds
+        spine?.frame = CGRect(x: 0, y: 0, width: 6, height: bounds.height)
+        // Khung quá nhỏ (trước khi có cỡ thật) thì insetBy trả về khung rỗng vô hạn.
+        fallback.frame = bounds.width > 16 && bounds.height > 16 ? bounds.insetBy(dx: 6, dy: 6) : .zero
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
@@ -232,6 +258,7 @@ final class CoverView: UIView {
 /// Thẻ "Bộ sưu tập nổi bật": nhãn nhỏ, tên thể loại, hàng bìa sách.
 final class FeaturedCardCell: UICollectionViewCell {
     static let reuseId = "FeaturedCardCell"
+    static var coverCount: Int { return PadLayout.styled ? 6 : 4 }
     private let kicker = UILabel()
     private let titleLabel = UILabel()
     private let panel = UIView()
@@ -239,22 +266,31 @@ final class FeaturedCardCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        let pad = PadLayout.styled
         kicker.font = AppFont.system(13, .semibold)
         kicker.textColor = Theme.secondaryText
         kicker.text = L("BỘ SƯU TẬP NỔI BẬT")
         titleLabel.font = UIFont(name: "Georgia-Bold", size: 27) ?? Theme.heavy(27)
         titleLabel.textColor = Theme.primaryText
         titleLabel.numberOfLines = 2
-        panel.layer.cornerRadius = Mat.active ? 24 : 16
+        if pad {
+            kicker.attributedText = Theme.tracked(L("BỘ SƯU TẬP NỔI BẬT"), font: AppFont.font(13, .bold), em: 0.04,
+                                                  color: Theme.primaryText.withAlphaComponent(0.66))
+            titleLabel.font = UIFont(name: "Georgia-Bold", size: 32) ?? Theme.heavy(32)
+            titleLabel.numberOfLines = 1
+        }
+        let corner: CGFloat = pad ? 22 : (Mat.active ? 24 : 16)
+        panel.layer.cornerRadius = corner
         panel.clipsToBounds = true
-        panel.backgroundColor = Theme.isDark ? UIColor(white: 1, alpha: 0.10) : UIColor(white: 0, alpha: 0.06)
+        panel.backgroundColor = Theme.isDark ? UIColor(white: 1, alpha: pad ? 0.09 : 0.10) : UIColor(white: 0, alpha: 0.06)
         for v in [kicker, titleLabel, panel] { contentView.addSubview(v) }
-        for _ in 0..<4 {
+        for _ in 0..<FeaturedCardCell.coverCount {
             let c = CoverView(frame: .zero)
+            if pad { c.useFeaturedStyle() }
             panel.addSubview(c)
             covers.append(c)
         }
-        panel.addGlassBorder(.radius(Mat.active ? 24 : 16))
+        panel.addGlassBorder(.radius(corner))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
@@ -262,13 +298,17 @@ final class FeaturedCardCell: UICollectionViewCell {
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = contentView.bounds.width
-        kicker.frame = CGRect(x: 0, y: 0, width: w, height: 18)
-        titleLabel.frame = CGRect(x: 0, y: 22, width: w, height: 66)
-        panel.frame = CGRect(x: 0, y: 96, width: w, height: contentView.bounds.height - 96)
-        let gap: CGFloat = 12, pad: CGFloat = 14
-        let cw = (w - pad * 2 - gap * 3) / 4
+        let isPad = PadLayout.styled
+        kicker.frame = CGRect(x: 0, y: 0, width: w, height: isPad ? 16 : 18)
+        titleLabel.frame = CGRect(x: 0, y: isPad ? 24 : 22, width: w, height: isPad ? 42 : 66)
+        let top: CGFloat = isPad ? 80 : 96
+        panel.frame = CGRect(x: 0, y: top, width: w, height: max(0, contentView.bounds.height - top))
+        let gap: CGFloat = isPad ? 16 : 12, pad: CGFloat = isPad ? 16 : 14
+        let count = CGFloat(covers.count)
+        let cw = max(0, (w - pad * 2 - gap * (count - 1)) / count)
+        let maxHeight = max(0, panel.bounds.height - pad * 2)
         for (i, c) in covers.enumerated() {
-            c.frame = CGRect(x: pad + CGFloat(i) * (cw + gap), y: pad, width: cw, height: min(cw * 1.5, panel.bounds.height - pad * 2))
+            c.frame = CGRect(x: pad + CGFloat(i) * (cw + gap), y: pad, width: cw, height: isPad ? min(200, maxHeight) : min(cw * 1.5, maxHeight))
         }
     }
 
@@ -284,7 +324,8 @@ final class FeaturedCardCell: UICollectionViewCell {
 /// Dòng bảng chứa hàng ngang các thẻ nổi bật (cuộn từng thẻ).
 final class FeaturedShelfCell: UITableViewCell, UICollectionViewDataSource, UICollectionViewDelegate {
     static let reuseId = "FeaturedShelfCell"
-    static let height: CGFloat = 330
+    /// iPad: thẻ 312 (nhãn + tên + khung 232) cộng đệm dưới 12.
+    static var height: CGFloat { return PadLayout.styled ? 324 : 330 }
 
     private let collectionView: UICollectionView
     private var items: [(category: BookSources.Category, books: [OnlineBook])] = []
@@ -294,7 +335,8 @@ final class FeaturedShelfCell: UITableViewCell, UICollectionViewDataSource, UICo
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
         layout.minimumLineSpacing = 16
-        layout.sectionInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        let inset: CGFloat = PadLayout.styled ? PadLayout.margin : 16
+        layout.sectionInset = UIEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
@@ -323,6 +365,9 @@ final class FeaturedShelfCell: UITableViewCell, UICollectionViewDataSource, UICo
     }
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
+        if PadLayout.styled {
+            return CGSize(width: max(240, collectionView.bounds.width - PadLayout.margin * 2), height: FeaturedShelfCell.height - 12)
+        }
         return CGSize(width: max(240, collectionView.bounds.width - 56), height: FeaturedShelfCell.height - 20)
     }
 
@@ -394,9 +439,11 @@ final class BookGridViewController: UIViewController, UICollectionViewDataSource
     init(title: String, books: [OnlineBook]) {
         self.books = books
         let layout = UICollectionViewFlowLayout()
-        layout.minimumInteritemSpacing = 16
-        layout.minimumLineSpacing = 22
-        layout.sectionInset = UIEdgeInsets(top: 12, left: 16, bottom: 120, right: 16)
+        let isPad = PadLayout.styled
+        layout.minimumInteritemSpacing = isPad ? 18 : 16
+        layout.minimumLineSpacing = isPad ? 26 : 22
+        let side: CGFloat = isPad ? PadLayout.margin : 16
+        layout.sectionInset = UIEdgeInsets(top: 12, left: side, bottom: 120, right: side)
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(nibName: nil, bundle: nil)
         self.title = title
@@ -407,6 +454,7 @@ final class BookGridViewController: UIViewController, UICollectionViewDataSource
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.background
+        if PadLayout.styled { navigationItem.largeTitleDisplayMode = .always }
         collectionView.frame = view.bounds
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .clear
@@ -448,6 +496,11 @@ final class BookGridViewController: UIViewController, UICollectionViewDataSource
     }
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
+        if PadLayout.styled {
+            let columns: CGFloat = collectionView.bounds.width >= 1200 ? 6 : 5
+            let w = max(1, floor((collectionView.bounds.width - PadLayout.margin * 2 - 18 * (columns - 1)) / columns))
+            return CGSize(width: w, height: w * 1.5 + 90)
+        }
         let w = floor((collectionView.bounds.width - 16 * 2 - 16) / 2)
         return CGSize(width: w, height: w * 1.5 + 90)
     }
@@ -464,7 +517,10 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
 
     private static let featuredIDs = ["vn-novel", "w-biography", "w-scifi"]
 
-    private let tableView = UITableView(frame: .zero, style: .plain)
+    // iPad dùng kiểu nhóm để tiêu đề mục cuộn theo nội dung (không dính ở đỉnh).
+    private let tableView = UITableView(frame: .zero, style: PadLayout.styled ? .grouped : .plain)
+    private let padHeader = UIView()
+    private let padTitle = UILabel()
     private var recommended: [OnlineBook] = []
     private var recommendedState = L("Đang tải đề xuất…")
     private var categoryBooks: [String: [OnlineBook]] = [:]
@@ -476,6 +532,11 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
         super.viewDidLoad()
         title = L("Sách")
         view.backgroundColor = .clear
+        if PadLayout.styled {
+            glassSideInset = PadLayout.margin
+            navigationItem.largeTitleDisplayMode = .never
+            navigationItem.titleView = UIView()   // tiêu đề 40 nằm ngay trong trang
+        }
         setGlassBar(right: [
             Mat.active ? UIBarButtonItem(title: L("Mục"), style: .plain, target: self, action: #selector(showCategories))
                        : GlassBar.pill(title: L("Mục"), target: self, action: #selector(showCategories)),
@@ -491,6 +552,13 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
         tableView.register(FeaturedShelfCell.self, forCellReuseIdentifier: FeaturedShelfCell.reuseId)
         tableView.separatorStyle = .none
         tableView.tableFooterView = UIView()
+        if PadLayout.styled {
+            tableView.register(PadBookSkeletonCell.self, forCellReuseIdentifier: PadBookSkeletonCell.reuseId)
+            tableView.estimatedRowHeight = 0
+            tableView.estimatedSectionHeaderHeight = 0
+            tableView.estimatedSectionFooterHeight = 0
+            padHeader.addSubview(padTitle)
+        }
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -509,6 +577,23 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
         super.viewWillAppear(animated)
         reload()
     }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layoutPadHeader()
+    }
+
+    private func layoutPadHeader() {
+        let width = tableView.bounds.width
+        guard PadLayout.styled, width > 1 else { return }
+        padTitle.attributedText = Theme.tracked(L("Sách"), font: Theme.heavy(40), em: -0.04, color: Theme.primaryText)
+        padTitle.frame = CGRect(x: PadLayout.margin, y: 12, width: width - PadLayout.margin * 2, height: 48)
+        guard padHeader.frame.width != width || tableView.tableHeaderView !== padHeader else { return }
+        padHeader.frame = CGRect(x: 0, y: 0, width: width, height: 72)
+        tableView.tableHeaderView = padHeader
+    }
+
+    private var recommendedLoading: Bool { return recommendedState == L("Đang tải đề xuất…") }
 
     private func loadRecommended() {
         recommendedState = L("Đang tải đề xuất…")
@@ -540,6 +625,7 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
         list.append(.recommended)
         for c in BookSources.categories where !(categoryBooks[c.id] ?? []).isEmpty { list.append(.category(c.id)) }
         shelves = list
+        layoutPadHeader()
         tableView.reloadData()
     }
 
@@ -602,13 +688,15 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         switch shelves[indexPath.section] {
         case .featured: return FeaturedShelfCell.height
-        case .recommended: return recommended.isEmpty ? 64 : BookCardCell.size.height + 8
-        default: return BookCardCell.size.height + 8
+        case .recommended where recommended.isEmpty:
+            return PadLayout.styled && recommendedLoading ? PadBookSkeletonCell.height : 64
+        default: return BookCardCell.size.height + (PadLayout.styled ? 12 : 8)
         }
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        return shelves[section] == .featured ? 0.01 : 48
+        if shelves[section] == .featured { return 0.01 }
+        return PadLayout.styled ? 54 : 48
     }
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return 0.01 }
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
@@ -616,6 +704,7 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         let shelf = shelves[section]
         if shelf == .featured { return UIView() }
+        if PadLayout.styled { return padSectionHeader(section) }
         let container = UIView()
         container.backgroundColor = .clear
         let label = UILabel()
@@ -640,6 +729,47 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
         return container
     }
 
+    /// Tiêu đề mục iPad: chữ serif 24 ở lề 32, mũi tên cho thể loại, "Đang tải đề xuất…" ở bên phải.
+    private func padSectionHeader(_ section: Int) -> UIView {
+        let shelf = shelves[section]
+        let width = tableView.bounds.width
+        let margin = PadLayout.margin
+        let container = UIView()
+        container.backgroundColor = .clear
+        let label = UILabel()
+        label.font = UIFont(name: "Georgia-Bold", size: 24) ?? Theme.heavy(24)
+        label.textColor = Theme.primaryText
+        switch shelf {
+        case .reading: label.text = L("Đang đọc")
+        case .mine: label.text = L("Sách của bạn")
+        case .recommended: label.text = L("Đề xuất hôm nay")
+        case .category(let id): label.text = BookSources.categories.first { $0.id == id }?.title ?? ""
+        case .featured: break
+        }
+        let labelWidth = min(ceil(label.sizeThatFits(CGSize(width: width, height: 30)).width), max(0, width - margin * 2 - 30))
+        label.frame = CGRect(x: margin, y: 12, width: labelWidth, height: 30)
+        container.addSubview(label)
+        if case .category = shelf {
+            let chevron = UIImageView(image: AndroidSectionHeader.chevronImage(color: Theme.primaryText))
+            chevron.frame = CGRect(x: margin + labelWidth + 8, y: 18, width: 18, height: 18)
+            container.addSubview(chevron)
+            container.tag = section + 1
+            container.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(headerTapped(_:))))
+        }
+        if shelf == .recommended && recommended.isEmpty && recommendedLoading {
+            let state = UILabel()
+            state.text = recommendedState
+            state.font = AppFont.font(14, .semibold)
+            state.textColor = Theme.primaryText.withAlphaComponent(0.66)
+            state.textAlignment = .right
+            let x = margin + labelWidth + 16
+            state.frame = CGRect(x: x, y: 18, width: max(0, width - margin - x), height: 20)
+            state.autoresizingMask = [.flexibleWidth]
+            container.addSubview(state)
+        }
+        return container
+    }
+
     @objc private func headerTapped(_ g: UITapGestureRecognizer) {
         guard let tag = g.view?.tag, tag >= 1, tag - 1 < shelves.count, case .category(let id) = shelves[tag - 1],
               let c = BookSources.categories.first(where: { $0.id == id }) else { return }
@@ -653,14 +783,18 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
             let cell = tableView.dequeueReusableCell(withIdentifier: FeaturedShelfCell.reuseId, for: indexPath) as! FeaturedShelfCell
             let items = BooksViewController.featuredIDs.compactMap { id -> (category: BookSources.Category, books: [OnlineBook])? in
                 guard let c = BookSources.categories.first(where: { $0.id == id }), let list = categoryBooks[id], !list.isEmpty else { return nil }
-                return (c, Array(list.prefix(4)))
+                return (c, Array(list.prefix(FeaturedCardCell.coverCount)))
             }
             cell.configure(items: items)
             cell.onSelect = { [weak self] c in self?.openGrid(c) }
             return cell
         case .recommended where recommended.isEmpty:
+            if PadLayout.styled && recommendedLoading {
+                return tableView.dequeueReusableCell(withIdentifier: PadBookSkeletonCell.reuseId, for: indexPath)
+            }
             let cell = tableView.dequeueReusableCell(withIdentifier: "state") ?? UITableViewCell(style: .default, reuseIdentifier: "state")
             cell.backgroundColor = .clear
+            if PadLayout.styled { cell.indentationWidth = 16; cell.indentationLevel = 1 }
             cell.textLabel?.text = recommendedState
             cell.textLabel?.numberOfLines = 0
             cell.textLabel?.font = Theme.regular(15)
@@ -702,5 +836,55 @@ final class BooksViewController: UIViewController, UITableViewDataSource, UITabl
               recommendedState != L("Đang tải đề xuất…") else { return }
         loadRecommended()
         reload()
+    }
+}
+
+/// iPad: ba khung xám trong lúc tải "Đề xuất hôm nay" (đúng bản demo).
+final class PadBookSkeletonCell: UITableViewCell {
+    static let reuseId = "PadBookSkeletonCell"
+    static let height: CGFloat = 120
+
+    private var cards: [UIView] = []
+    private var parts: [[UIView]] = []
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+        for _ in 0..<3 {
+            let card = UIView()
+            card.backgroundColor = Theme.primaryText.withAlphaComponent(0.07)
+            card.layer.cornerRadius = 14
+            contentView.addSubview(card)
+            let cover = UIView(), line1 = UIView(), line2 = UIView()
+            cover.backgroundColor = Theme.primaryText.withAlphaComponent(0.12)
+            cover.layer.cornerRadius = 8
+            line1.backgroundColor = Theme.primaryText.withAlphaComponent(0.14)
+            line1.layer.cornerRadius = 7
+            line2.backgroundColor = Theme.primaryText.withAlphaComponent(0.10)
+            line2.layer.cornerRadius = 6
+            for v in [cover, line1, line2] { card.addSubview(v) }
+            cards.append(card)
+            parts.append([cover, line1, line2])
+        }
+        isAccessibilityElement = true
+        accessibilityLabel = L("Đang tải đề xuất…")
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let margin = PadLayout.margin, gap: CGFloat = 16
+        let width = max(0, (contentView.bounds.width - margin * 2 - gap * 2) / 3)
+        for (i, card) in cards.enumerated() {
+            card.frame = CGRect(x: margin + CGFloat(i) * (width + gap), y: 0, width: width, height: 108)
+            let cover = parts[i][0], line1 = parts[i][1], line2 = parts[i][2]
+            cover.frame = CGRect(x: 6, y: 6, width: 64, height: 96)
+            let x: CGFloat = 82
+            let room = max(0, width - x - 6)
+            line1.frame = CGRect(x: x, y: 36, width: room * 0.82, height: 14)
+            line2.frame = CGRect(x: x, y: 60, width: room * 0.54, height: 12)
+        }
     }
 }

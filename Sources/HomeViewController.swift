@@ -12,7 +12,11 @@ import UIKit
 final class SongCardCell: UICollectionViewCell {
     static let reuseId = "SongCardCell"
     /// Bản Android: ảnh vuông 137, dưới là hai dòng chữ (8 + 17 + 15) ⇒ cao 177 như HomeCardRow của bản gốc.
-    static var size: CGSize { return UIStyle.android ? CGSize(width: 137, height: 137 + 8 + 17 + 15) : CGSize(width: 142, height: 200) }
+    /// iPad: ảnh 168, tên 16 và nghệ sĩ 14 như bản demo.
+    static var size: CGSize {
+        if PadHome.enabled { return CGSize(width: 168, height: 168 + 10 + 20 + 3 + 17) }
+        return UIStyle.android ? CGSize(width: 137, height: 137 + 8 + 17 + 15) : CGSize(width: 142, height: 200)
+    }
 
     private let art = UIImageView()
     private let titleLabel = UILabel()
@@ -43,7 +47,7 @@ final class SongCardCell: UICollectionViewCell {
             art.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             art.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             art.heightAnchor.constraint(equalTo: art.widthAnchor),
-            stack.topAnchor.constraint(equalTo: art.bottomAnchor, constant: 8),
+            stack.topAnchor.constraint(equalTo: art.bottomAnchor, constant: PadHome.enabled ? 10 : 8),
             stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
         ])
@@ -62,14 +66,18 @@ final class SongCardCell: UICollectionViewCell {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard UIStyle.android else { return }
-        art.applyCorner(UIStyle.radius(25))
+        let corner = UIStyle.radius(PadHome.enabled ? 16 : 25)
+        art.applyCorner(corner)
         // Nền sáng khi bấm: to hơn thẻ 7pt mỗi phía, bo = góc ảnh + 6 (HomeCardHighlight của bản Android).
         highlightBox.frame = contentView.bounds.insetBy(dx: -7, dy: -7)
-        highlightBox.applyCorner(UIStyle.radius(25) + 6)
+        highlightBox.applyCorner(corner + 6)
     }
 
     func configure(song: Song) {
-        if UIStyle.android {
+        if PadHome.enabled {
+            titleLabel.attributedText = Theme.tracked(song.title, font: AppFont.font(16, .bold), em: -0.02, color: Theme.primaryText)
+            artistLabel.attributedText = Theme.tracked(song.artist, font: AppFont.font(14, .medium), em: -0.01, color: Theme.primaryText.withAlphaComponent(0.7))
+        } else if UIStyle.android {
             titleLabel.attributedText = Theme.tracked(song.title, font: AppFont.font(14, .semibold), em: -0.03, color: Theme.primaryText.withAlphaComponent(0.92))
             artistLabel.attributedText = Theme.tracked(song.artist, font: AppFont.font(12, .medium), em: -0.02, color: Theme.primaryText.withAlphaComponent(0.5))
         } else {
@@ -120,8 +128,8 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
         layout.itemSize = SongCardCell.size
-        layout.minimumLineSpacing = UIStyle.android ? 15 : 14
-        let inset: CGFloat = UIStyle.android ? 36 : 16
+        layout.minimumLineSpacing = PadHome.enabled ? 18 : (UIStyle.android ? 15 : 14)
+        let inset: CGFloat = PadHome.enabled ? PadLayout.margin : (UIStyle.android ? 36 : 16)
         layout.sectionInset = UIEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -419,6 +427,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private let chipScroll = UIScrollView()
     private var chipButtons: [UIButton] = []
     private let hero = HeroView()
+    private let padHero = PadHeroCarousel()   // iPad: hàng thẻ lớn thay cho băng rôn tràn màn
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private var shelves: [Shelf] = []
@@ -482,6 +491,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             // Chữ "Trang chủ" và dải mờ đặt lại mỗi lần màn hiện (đổi ngôn ngữ / giao diện sáng-tối ở Cài đặt rồi quay lại).
             aTitle.attributedText = Theme.tracked(L("Trang chủ"), font: AppFont.font(32, .bold), em: -0.06, color: Theme.primaryText)
             aScrim.refreshTheme()
+            // iPad: logo và nút Cài đặt nằm trên nền trang chứ không trên poster tối nên theo giao diện sáng/tối.
+            aLogo.tintColor = PadHome.enabled ? Theme.primaryText : .white
+            aSettings.setOverPage(PadHome.enabled || barSwapped)
             tableView.contentInsetAdjustmentBehavior = .never
             tableView.refreshControl = nil   // viên thuốc "Liquid Spotlight" thay cho vòng quay mặc định của iOS
         } else {
@@ -511,21 +523,25 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         guard UIStyle.android else { return }
         let top = view.safeAreaInsets.top
         let w = view.bounds.width
-        let cy = top + 14 + 22
+        let pad = PadHome.enabled
+        let cy = top + (pad ? PadHome.chromeCenterY : 14 + 22)
+        let leading = pad ? PadLayout.margin : AndroidSectionHeader.inset
         // Ảnh logo có viền trống quanh nét vẽ (nét chiếm ~80% × 85% khung), nên vẽ trong khung 36×36 cùng tâm với hộp 31×34
         // để nét logo to ~29×31 và nằm đúng chỗ như bản gốc. (Đặt bounds/center vì khung còn bị biến đổi khi cuộn.)
-        aLogo.bounds = CGRect(x: 0, y: 0, width: 36, height: 36)
-        aLogo.center = CGPoint(x: AndroidSectionHeader.inset + 15.5, y: cy)
+        let logoSide: CGFloat = pad ? 42 : 36
+        aLogo.bounds = CGRect(x: 0, y: 0, width: logoSide, height: logoSide)
+        aLogo.center = CGPoint(x: leading + (pad ? 21 : 15.5), y: cy)
         aSettings.bounds = CGRect(origin: .zero, size: HomeSettingsButton.boxSize)
-        aSettings.center = CGPoint(x: w - 30 - HomeSettingsButton.boxSize.width / 2, y: cy)
+        let trailing: CGFloat = pad ? PadLayout.margin : 30
+        aSettings.center = CGPoint(x: w - trailing - HomeSettingsButton.boxSize.width / 2, y: cy)
         aTitle.sizeToFit()
-        aTitle.bounds = CGRect(x: 0, y: 0, width: min(aTitle.bounds.width + 2, max(0, w - AndroidSectionHeader.inset - 30 - 44)), height: aTitle.bounds.height)
-        aTitle.center = CGPoint(x: AndroidSectionHeader.inset + aTitle.bounds.width / 2, y: cy)
+        aTitle.bounds = CGRect(x: 0, y: 0, width: min(aTitle.bounds.width + 2, max(0, w - leading - trailing - 44)), height: aTitle.bounds.height)
+        aTitle.center = CGPoint(x: leading + aTitle.bounds.width / 2, y: cy)
         aScrim.frame = CGRect(x: 0, y: 0, width: w, height: top + HomeTopScrimView.barExtent)
         // Viên thuốc làm mới đứng yên ở đúng hàng logo + nút Cài đặt, chừa hai bên cho chúng.
         liquid.frame = view.bounds
         liquid.restY = cy
-        liquid.sideClear = AndroidSectionHeader.inset + 38
+        liquid.sideClear = pad ? PadLayout.margin + HomeSettingsButton.boxSize.width + 4 : AndroidSectionHeader.inset + 38
         view.bringSubviewToFront(aScrim)
         view.bringSubviewToFront(aTitle)
         view.bringSubviewToFront(aLogo)
@@ -536,7 +552,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     /// Tiến độ cuộn qua poster, 0…1 (offset / chiều cao poster).
     private func heroScrollProgress() -> CGFloat {
-        let collapse = max(1, (hero.isHidden || hero.bounds.height < 1) ? 160 : hero.bounds.height)
+        let big: UIView = PadHome.enabled ? padHero : hero
+        let collapse = max(1, (big.isHidden || big.bounds.height < 1) ? 160 : big.bounds.height)
         let offset = max(0, tableView.contentOffset.y + tableView.contentInset.top)
         return min(1, offset / collapse)
     }
@@ -550,7 +567,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private func updatePull() {
         guard UIStyle.android else { return }
         let pull = currentPull()
-        hero.setStretch(min(pull, 260))
+        hero.setStretch(PadHome.enabled ? 0 : min(pull, 260))
         liquid.update(pull: pull, dragging: pullDragging)
     }
 
@@ -570,8 +587,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         updatePull()
         guard UIStyle.android, aScrim.superview != nil else { return }
         let p = heroScrollProgress()
-        aScrim.progress = p
-        aScrim.isHidden = p < 0.01
+        // iPad: thẻ lớn là một khung riêng nằm dưới hàng logo nên dải mờ phải hiện ngay khi nội dung chui xuống dưới.
+        let scrim = PadHome.enabled ? min(1, max(0, scrollView.contentOffset.y + scrollView.contentInset.top) / 60) : p
+        aScrim.progress = scrim
+        aScrim.isHidden = scrim < 0.01
         let swapped = p > 0.5
         if swapped != barSwapped {
             barSwapped = swapped
@@ -583,7 +602,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     /// Kiểu Android: poster tràn lên tận mép trên và đỉnh poster luôn tối, nên khi poster còn ở đỉnh màn thì chữ thanh trạng thái phải sáng
     /// (cả ở chế độ sáng, nơi mặc định là chữ đen). Cuộn qua nửa poster (thanh trên đổi sang chữ "Trang chủ" trên nền mờ sáng) thì trả về theo chế độ.
     private func updateStatusBarOverHero() {
-        RootViewController.shared?.homeHeroOnTop = UIStyle.android && isViewLoaded && !hero.isHidden && !barSwapped
+        // iPad: thẻ lớn không tràn lên thanh trạng thái nên chữ thanh trạng thái theo giao diện sáng/tối.
+        RootViewController.shared?.homeHeroOnTop = UIStyle.android && !PadHome.enabled && isViewLoaded && !hero.isHidden && !barSwapped
     }
 
     /// 600 ms, đường cong FastOutSlowIn (0,4 / 0 / 0,2 / 1) như tween của bản gốc; đổi chiều giữa chừng thì chạy tiếp từ trạng thái hiện tại.
@@ -608,16 +628,17 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private func applyBarSwap(_ t: CGFloat) {
         if !SplashView.landing { aLogo.alpha = 1 - t }
         let logoScale = 1 - 0.25 * t
-        aLogo.transform = CGAffineTransform(translationX: -(1 - logoScale) * 31 / 2, y: 0).scaledBy(x: logoScale, y: logoScale)
+        let logoWidth: CGFloat = PadHome.enabled ? 42 : 31
+        aLogo.transform = CGAffineTransform(translationX: -(1 - logoScale) * logoWidth / 2, y: 0).scaledBy(x: logoScale, y: logoScale)
         aTitle.alpha = t
         let setScale = 1 - 0.1 * t
         aSettings.transform = CGAffineTransform(translationX: (1 - setScale) * HomeSettingsButton.boxSize.width / 2, y: 0).scaledBy(x: setScale, y: setScale)
-        aSettings.setOverPage(t > 0.5)
+        aSettings.setOverPage(PadHome.enabled || t > 0.5)
     }
 
     /// Đổi bài / phát / tạm dừng: thẻ đầu của băng rôn là bài đang phát, nhãn "Đang phát" và nút Tạm dừng theo trạng thái.
     @objc private func playerStateForHero() {
-        guard UIStyle.android, isViewLoaded, hero.superview != nil else { return }
+        guard UIStyle.android, isViewLoaded, headerContainer.superview != nil || hero.superview != nil else { return }
         let hadHero = heroSong != nil
         refreshHeroCards()
         if hadHero != (heroSong != nil) { layoutHeader() }
@@ -628,7 +649,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let cards = filter == .all ? HeroCards.make() : []
         heroCards = cards
         heroSong = cards.first?.song
-        hero.configure(cards: cards, currentSong: PlayerEngine.shared.currentSong, playing: PlayerEngine.shared.isPlaying)
+        let pad = PadHome.enabled
+        // Chỉ dựng băng rôn đang hiện; cái còn lại để trống để không tự chuyển trang ngầm.
+        hero.configure(cards: pad ? [] : cards, currentSong: PlayerEngine.shared.currentSong, playing: PlayerEngine.shared.isPlaying)
+        padHero.configure(cards: pad ? cards : [], currentSong: PlayerEngine.shared.currentSong, playing: PlayerEngine.shared.isPlaying)
     }
 
     /// Cho phép băng rôn tự chuyển trang: chưa cuộn xuống quá 8% (HeroStillFrom), không có màn nào đè lên, không đang khóa app.
@@ -678,6 +702,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.register(ShelfCell.self, forCellReuseIdentifier: ShelfCell.reuseId)
         tableView.register(LikedCardCell.self, forCellReuseIdentifier: LikedCardCell.reuseId)
         tableView.register(HistoryListCell.self, forCellReuseIdentifier: HistoryListCell.reuseId)
+        tableView.register(PadSongGridCell.self, forCellReuseIdentifier: PadSongGridCell.reuseId)
         tableView.separatorStyle = .none
         tableView.allowsSelection = false
         tableView.tableFooterView = UIView()
@@ -766,6 +791,13 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             self.navigationController?.pushViewController(ArtistViewController(id: song.artistId, name: song.artist), animated: true)
         }
         headerContainer.addSubview(hero)
+        padHero.isHidden = true
+        padHero.onPlayCard = { [weak self] card in self?.playCard(card) }
+        padHero.onViewCard = { [weak self] card in
+            self?.navigationController?.pushViewController(ArtistViewController(id: card.song.artistId, name: card.song.artist), animated: true)
+        }
+        padHero.canAdvance = { [weak self] in self?.heroMayAdvance() ?? false }
+        headerContainer.addSubview(padHero)
     }
 
     @objc private func chipTapped(_ sender: UIButton) {
@@ -823,8 +855,20 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
         let android = UIStyle.android
         let showHero = heroSong != nil
-        hero.isHidden = !showHero
-        if showHero {
+        let isPad = PadHome.enabled
+        padHero.isHidden = !(isPad && showHero)
+        hero.isHidden = isPad || !showHero
+        if isPad {
+            // Thẻ lớn nằm dưới hàng logo + Cài đặt; chưa có bài nào thì chừa chỗ cho hàng đó.
+            if showHero {
+                let top = view.safeAreaInsets.top + PadHome.heroTop
+                let height = PadHeroCarousel.cardSize(forWidth: width).height
+                padHero.frame = CGRect(x: 0, y: top, width: width, height: height)
+                y = top + height + PadHome.sectionGap
+            } else {
+                y = view.safeAreaInsets.top + PadHome.heroTop
+            }
+        } else if showHero {
             // Xoay ngang: thẻ nổi bật thấp lại để thấy luôn các hàng bên dưới (không cao gần bằng cả màn hình).
             let landscape = view.bounds.width > view.bounds.height
             // Ngang: banner tràn cả khung nhìn (chiều cao = phần màn hình nhìn thấy), cuộn xuống mới tới các hàng nhạc.
@@ -840,7 +884,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         } else if android {
             y = view.safeAreaInsets.top + HomeTopScrimView.barExtent   // chưa có poster: chừa chỗ cho thanh logo + Cài đặt ở đỉnh
         }
-        if android && showHero {
+        if android && showHero && !isPad {
             y -= 7   // HeroSectionTuck: mục đầu tiên bắt đầu cao hơn đáy poster 7pt (cách nút Phát đúng 61pt như bản gốc)
         }
         if headerContainer.frame.size.width != width || headerContainer.frame.size.height != y {
@@ -895,6 +939,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let likedCard: [Shelf] = (UIStyle.android && !Library.shared.liked.isEmpty && filter == .all) ? [Shelf(title: "", songs: Array(Library.shared.liked.prefix(1)), tag: "androidLiked")] : []
         let all = recent + likedCard + (TasteProfile.shared.shelf().map { [$0] } ?? []) + HomeFeed.shared.shelves   // rồi "Dành cho bạn" (theo gu)
         shelves = filter.tag == nil ? all : all.filter { $0.tag == filter.tag }
+        if PadHome.enabled { shelves = PadHome.order(shelves) }
         if UIStyle.android {
             // Giống bản gốc: băng rôn nhiều thẻ (bài đang / vừa phát đứng đầu, nút Tạm dừng / Phát), tự chuyển và vuốt được.
             refreshHeroCards()
@@ -961,7 +1006,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        if isHistoryList(indexPath.section) { return HistoryListCell.totalHeight }
+        if isHistoryList(indexPath.section) {
+            if PadHome.enabled { return PadSongGridCell.height(count: min(PadHome.historyCount, shelves[indexPath.section].songs.count)) }
+            return HistoryListCell.totalHeight
+        }
         if isLikedCard(indexPath.section) { return LikedCardCell.totalHeight }
         return UIStyle.android ? SongCardCell.size.height : SongCardCell.size.height + 8   // Android: hàng thẻ cao đúng 177, không đệm dọc
     }
@@ -977,6 +1025,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
         if isLikedCard(section) { return 0.01 }
+        if PadHome.enabled { return PadSectionHeader.height(hasKicker: androidKicker(section) != nil) }
         if UIStyle.android { return AndroidSectionHeader.height(hasLabel: androidKicker(section) != nil) }   // 33 (chỉ tên) hoặc 48 (có nhãn)
         return 48
     }
@@ -989,18 +1038,24 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     /// Android: sau mỗi mục có Spacer(34) của bản gốc.
-    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return UIStyle.android ? 34 : 0.01 }
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
+        if PadHome.enabled { return PadHome.sectionGap }
+        return UIStyle.android ? 34 : 0.01
+    }
 
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
 
     /// Tiêu đề mục hiện dần lần đầu xuất hiện (revealOnAppear của bản gốc), cùng nhịp với các thẻ bên dưới.
     func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
-        guard UIStyle.android, section < shelves.count, let header = view as? AndroidSectionHeader else { return }
-        header.reveal(key: "title/" + shelves[section].title)
+        guard UIStyle.android, section < shelves.count else { return }
+        let key = "title/" + shelves[section].title
+        (view as? AndroidSectionHeader)?.reveal(key: key)
+        (view as? PadSectionHeader)?.reveal(key: key)
     }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         if isLikedCard(section) { return UIView() }
+        if PadHome.enabled { return padHeader(for: section) }
         if UIStyle.android { return androidHeader(for: section) }
         let container = UIView()
         container.backgroundColor = .clear
@@ -1042,6 +1097,41 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         return header
     }
 
+    /// Tiêu đề mục iPad. Hàng bìa đầu tiên (nếu đứng đầu trang) có thêm nút "Phát" và "Ngẫu nhiên" như bản demo.
+    private func padHeader(for section: Int) -> UIView {
+        let shelf = shelves[section]
+        let history = isHistoryList(section)
+        let forYou = shelf.title == TasteProfile.forYouTitle
+        let title = history ? L("Lịch sử") : (forYou ? L("Gợi ý hôm nay") : shelf.title)
+        let header = PadSectionHeader(title: title, kicker: androidKicker(section), tappable: history)
+        if history {
+            header.onTap = { [weak self] in
+                self?.navigationController?.pushViewController(SongListViewController(source: .history), animated: true)
+            }
+            return header
+        }
+        if forYou {
+            header.addAction(title: L("Lưu thành playlist"), target: self, action: #selector(saveForYou))
+        }
+        if section == 0 {
+            header.addAction(title: L("Phát"), target: self, action: #selector(playFeaturedShelf))
+            header.addAction(title: L("Ngẫu nhiên"), target: self, action: #selector(shuffleFeaturedShelf))
+        }
+        return header
+    }
+
+    @objc private func playFeaturedShelf() {
+        guard let shelf = shelves.first, !shelf.songs.isEmpty else { return }
+        Haptics.tap()
+        HomeFeed.shared.play(queue: shelf.songs, index: 0, context: shelf.title)
+    }
+
+    @objc private func shuffleFeaturedShelf() {
+        guard let shelf = shelves.first, !shelf.songs.isEmpty else { return }
+        Haptics.tap()
+        HomeFeed.shared.play(queue: shelf.songs.shuffled(), index: 0, context: shelf.title)
+    }
+
     @objc private func saveForYou() {
         guard TasteProfile.shared.saveForYouAsPlaylist() != nil else { return }
         Toast.show(L("Đã lưu playlist Dành cho bạn"))
@@ -1054,6 +1144,19 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             liked.configure(count: Library.shared.liked.count)
             liked.onSelect = { [weak self] in self?.navigationController?.pushViewController(SongListViewController(source: .liked), animated: true) }
             return liked
+        }
+        if isHistoryList(indexPath.section) && PadHome.enabled {
+            let grid = tableView.dequeueReusableCell(withIdentifier: PadSongGridCell.reuseId, for: indexPath) as! PadSongGridCell
+            let shelf = shelves[indexPath.section]
+            let songs = shelf.songs
+            grid.revealKey = shelf.title
+            grid.configure(songs: Array(songs.prefix(PadHome.historyCount)))
+            grid.onSelect = { index in HomeFeed.shared.play(queue: songs, index: index, context: shelf.title) }
+            grid.onMore = { [weak self] song, source in
+                guard let self = self else { return }
+                SongActions.present(for: song, from: self, sourceView: source)
+            }
+            return grid
         }
         if isHistoryList(indexPath.section) {
             let list = tableView.dequeueReusableCell(withIdentifier: HistoryListCell.reuseId, for: indexPath) as! HistoryListCell

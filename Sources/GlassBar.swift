@@ -101,13 +101,14 @@ final class GlassBarContainer: PassthroughView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let gap: CGFloat = 8
-        var x = 16 + safeAreaInsets.left
+        let inset = owner?.glassSideInset ?? 16
+        var x = inset + safeAreaInsets.left
         for v in left {
             let s = v.intrinsicContentSize
             v.frame = CGRect(x: x, y: ((bounds.height - s.height) / 2).rounded(), width: s.width, height: s.height)
             x += s.width + gap
         }
-        var r = bounds.width - 16 - safeAreaInsets.right
+        var r = bounds.width - inset - safeAreaInsets.right
         for v in right {
             let s = v.intrinsicContentSize
             v.frame = CGRect(x: r - s.width, y: ((bounds.height - s.height) / 2).rounded(), width: s.width, height: s.height)
@@ -118,8 +119,15 @@ final class GlassBarContainer: PassthroughView {
 
 private var glassLeftKey = 0
 private var glassRightKey = 0
+private var glassInsetKey = 0
 
 extension UIViewController {
+    /// Lề hai bên của hàng nút kính; mặc định 16, các trang gốc trên iPad dùng 32 cho thẳng hàng với nội dung.
+    var glassSideInset: CGFloat {
+        get { return (objc_getAssociatedObject(self, &glassInsetKey) as? CGFloat) ?? 16 }
+        set { objc_setAssociatedObject(self, &glassInsetKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+    }
+
     var glassLeft: [UIBarButtonItem]? { return objc_getAssociatedObject(self, &glassLeftKey) as? [UIBarButtonItem] }
     var glassRight: [UIBarButtonItem]? { return objc_getAssociatedObject(self, &glassRightKey) as? [UIBarButtonItem] }
 

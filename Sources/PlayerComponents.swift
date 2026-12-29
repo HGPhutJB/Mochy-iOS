@@ -566,9 +566,10 @@ final class InfoRow: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
     /// Nút dịch: vòng tròn mờ chứa "文A"; đang bật thì đặc, chữ tối.
-    static func translateImage(on: Bool) -> UIImage {
+    static func translateImage(on: Bool, side: CGFloat = 38) -> UIImage {
         let size = CGSize(width: 38, height: 38)
-        return UIGraphicsImageRenderer(size: size).image { _ in
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+            context.cgContext.scaleBy(x: side / 38, y: side / 38)   // vẽ theo khung 38, to theo `side` mà vẫn nét
             let circle = UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1))
             (on ? UIColor.white : UIColor(white: 1, alpha: 0.22)).setFill()
             circle.fill()

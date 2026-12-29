@@ -584,12 +584,16 @@ final class WordView: UIView {
 final class LyricCell: UITableViewCell {
     /// Xoay ngang: chữ nhỏ lại, các dòng gần bằng nhau (giống Apple Music).
     static var landscape = false
+    /// iPad xoay ngang (bản demo): cỡ dòng đang hát, các dòng khác ≈30/52 cỡ đó. 0 = cỡ iPhone.
+    static var padSize: CGFloat = 0
+    static var padLandscape: Bool { return landscape && padSize > 0 }
     static var font: UIFont {
+        if padLandscape { return RoundedFont.font((padSize * AppSettings.lyricScale).rounded(), index: AppSettings.lyricWeight) }
         // Kiểu Android: Inter SemiBold 32 (LyricsFontSize của bản Android).
         if androidLyrics { return AppFont.font(landscape ? 24 : 32, .semibold) }
         return RoundedFont.font(landscape ? 23 : 30, index: AppSettings.lyricWeight)
     }
-    static var inactiveScale: CGFloat { return androidLyrics ? 0.9 : (landscape ? 0.94 : 0.78) }
+    static var inactiveScale: CGFloat { return padLandscape ? 30.0 / 52.0 : (androidLyrics ? 0.9 : (landscape ? 0.94 : 0.78)) }
     static var sideInset: CGFloat { return landscape ? 20 : 26 }
     /// Kiểu Android: dòng đang hát 1,06 · sắp hát 0,98 · xa phía trước 0,93 · đã hát 0,95 (tính tương đối so với dòng đang hát).
     static func stateScale(row: Int, current: Int) -> CGFloat {
@@ -598,7 +602,7 @@ final class LyricCell: UITableViewCell {
         let abs: CGFloat = (current >= 0 && row < current) ? 0.95 : (row == current + 1 ? 0.98 : 0.93)
         return abs / 1.06
     }
-    static var vPad: CGFloat { return androidLyrics ? 16 : 17 }   // khoảng cách giữa hai câu = 2 × vPad (kiểu Apple Music: thoáng, rõ từng câu)
+    static var vPad: CGFloat { return padLandscape ? 14 : (androidLyrics ? 16 : 17) }   // khoảng cách giữa hai câu = 2 × vPad (kiểu Apple Music: thoáng, rõ từng câu)
     static let blurPad: CGFloat = 44   // đủ rộng để vầng mờ lan hết, không bị cắt
 
     static func attributes(font: UIFont, color: UIColor) -> [NSAttributedString.Key: Any] {
@@ -622,7 +626,7 @@ final class LyricCell: UITableViewCell {
     let subBlur = UIImageView()
     private(set) var translation = ""
     private var scaleNow: CGFloat = 1
-    static var translationFont: UIFont { return RoundedFont.font(landscape ? 15 : 17, index: 4) }
+    static var translationFont: UIFont { return RoundedFont.font(padLandscape ? (padSize * 0.42).rounded() : (landscape ? 15 : 17), index: 4) }
     private let wordsHost = UIView()
     private(set) var row = -1
     private var text = ""
@@ -875,7 +879,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private var transCache: [Int: CGFloat] = [:]
     private var translations: [String] = []
     private var lastWidth: CGFloat = 0
-    private static var plainFont: UIFont { return RoundedFont.font(22, index: AppSettings.lyricWeight - 1) }
+    private static var plainFont: UIFont { return RoundedFont.font(LyricCell.padLandscape ? 28 : 22, index: AppSettings.lyricWeight - 1) }
     private var link: CADisplayLink?
     private let dotsView = LyricDotsView(frame: CGRect(x: 0, y: 0, width: 100, height: 44))
     private var dotsShown = false
@@ -1286,7 +1290,8 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         let pad = LyricCell.blurPad
         let size = CGSize(width: width + pad * 2, height: height + pad * 2)
         let points: [CGFloat] = androidLyrics ? [0, 1.8, 4.5, 8, 8] : [0, 2.6, 4, 5.4, 6.8]
-        let radius = points[bucket] * (immersive ? 1.5 : 1.0) * (translation ? 0.75 : 1.0)
+        let pad52 = LyricCell.padLandscape
+        let radius = points[bucket] * (immersive ? 1.5 : 1.0) * (translation ? 0.75 : 1.0) * (pad52 ? 1.5 : 1.0)
         func drawFlat(scale: CGFloat) -> UIImage {
             let format = UIGraphicsImageRendererFormat()
             format.scale = scale
@@ -1300,7 +1305,8 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         let fast: UIImage? = hasOld ? keep : (prewarm ? nil : drawFlat(scale: UIScreen.main.scale / max(2, radius * 0.9)))
         if !blurPending.contains(key) {
             blurPending.insert(key)
-            let screenScale = UIScreen.main.scale
+            // iPad: ảnh mờ to gấp đôi iPhone mà lại hiện thu nhỏ, dựng ở 0,6 độ phân giải là đủ (đỡ bộ nhớ trên iPad cũ).
+            let screenScale = UIScreen.main.scale * (pad52 ? 0.6 : 1)
             blurQueue.async { [weak self] in
                 guard let self = self else { return }
                 let image = softBlurred(drawFlat(scale: screenScale), sigma: radius * screenScale)

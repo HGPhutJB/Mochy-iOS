@@ -61,18 +61,60 @@ final class PosterOverlayView: UIView {
         return v === self ? nil : v
     }
 
+    private static let pillSize = CGSize(width: 59, height: 42)
+
+    /// Cột viên thuốc (tim, lùi, phát, tiến): rộng 59, cao 42, cách nhau 11; tâm ở `x`, viên cuối ở `lastY`. Trả về mép trên của cột.
+    @discardableResult
+    private func layoutPills(x: CGFloat, lastY: CGFloat) -> CGFloat {
+        let size = PosterOverlayView.pillSize, gap: CGFloat = 11
+        for (i, b) in [heartButton, prevButton, playButton, nextButton].enumerated() {
+            b.bounds = CGRect(origin: .zero, size: size)
+            b.center = CGPoint(x: x, y: lastY - CGFloat(3 - i) * (size.height + gap))
+        }
+        return lastY - 3 * (size.height + gap) - size.height / 2
+    }
+
+    /// iPad dọc theo bản demo đã chốt: lời rộng gần hết màn ngay dưới cung tròn (dòng trước, dòng đang hát, hai dòng sau),
+    /// tên bài rồi nghệ sĩ cỡ lớn ở góc dưới trái, cột 4 nút như trên iPhone ở góc dưới phải.
+    private func layoutPad(w: CGFloat, h: CGFloat) {
+        let k = PadLayout.scale(side: w)
+        let side = (56 * k).rounded()
+        let pillW = PosterOverlayView.pillSize.width
+        let colX = w - PadLayout.margin - pillW / 2
+        let pillsTop = layoutPills(x: colX, lastY: h * 0.95)
+        let textW = min((520 * k).rounded(), colX - pillW / 2 - 16 - side)
+        let titleH = (44 * k).rounded(), artistH = (26 * k).rounded()
+        let artistY = h - side - artistH
+        let titleY = artistY - (8 * k).rounded() - titleH
+        titleLabel.font = AppFont.font((36 * k).rounded(), .heavy)
+        artistLabel.font = AppFont.font((20 * k).rounded(), .semibold)
+        artistLabel.textColor = UIColor(white: 1, alpha: 0.78)
+        titleLabel.frame = CGRect(x: side, y: titleY, width: textW, height: titleH)
+        artistLabel.frame = CGRect(x: side, y: artistY, width: textW, height: artistH)
+
+        let u = unit > 0 ? unit : w
+        let circleBottom = (PosterGeometry.center.y + PosterGeometry.radius) * u
+        // Dưới dải sóng âm; tắt sóng âm vẫn chừa 50pt để không che thanh thời lượng khi nó nở ra.
+        let lyricTop = circleBottom + max(50, visualizerRoom + 10)
+        let lyricBottom = min(pillsTop - 12, titleY - 16)
+        lyricRoom = max(60, lyricBottom - lyricTop)
+        let px = PosterLyricsView.padX, pt = PosterLyricsView.padTop, pb = PosterLyricsView.padBottom
+        lyrics.frame = CGRect(x: side - px, y: lyricTop - pt, width: w - side * 2 + px, height: lyricRoom + pt + pb)
+        lyrics.contextSize = (28 * k).rounded()
+        lyrics.baseSize = min((44 * k).rounded(), max(24, lyricRoom * 0.3)) * AppSettings.lyricScale
+        lyrics.dustEnabled = AppSettings.posterDust
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = bounds.width, h = bounds.height
+        if PosterGeometry.isPadPortrait(bounds.size) { layoutPad(w: w, h: h); return }
+        lyrics.contextSize = 0
         let side = w * 0.07
-        // Cột viên thuốc: rộng 59, cao 42, cách nhau 11, cách mép phải 22; viên cuối nằm ở 0,95 chiều cao.
-        let pillW: CGFloat = 59, pillH: CGFloat = 42, gap: CGFloat = 11
+        // Cột viên thuốc: cách mép phải 22; viên cuối nằm ở 0,95 chiều cao.
+        let pillW = PosterOverlayView.pillSize.width
         let colX = w - 22 - pillW / 2
-        let lastY = h * 0.95
-        for (i, b) in [heartButton, prevButton, playButton, nextButton].enumerated() {
-            b.bounds = CGRect(x: 0, y: 0, width: pillW, height: pillH)
-            b.center = CGPoint(x: colX, y: lastY - CGFloat(3 - i) * (pillH + gap))
-        }
+        layoutPills(x: colX, lastY: h * 0.95)
         let u = unit > 0 ? unit : w
         let artistY = h * 0.914 - 9
         // Khu vực của lời: từ đáy dải sóng âm (hoặc đáy cung tròn nếu tắt sóng) cộng một khoảng thở, tới ngay trên khối tên bài.
