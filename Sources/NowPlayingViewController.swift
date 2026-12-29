@@ -350,6 +350,7 @@ final class NowPlayingViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        LyricCell.landscape = isLandscape   // cỡ lời là biến chung: đóng lúc đang xoay ngang thì màn mới không được dùng cỡ ngang
         OrientationPolicy.allowLandscape = true
         refreshHidesPast()
     }

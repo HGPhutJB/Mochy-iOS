@@ -412,17 +412,19 @@ final class PosterLyricsView: UIView {
             guard rest + contextLine <= room + PosterLyricsView.padBottom else { break }
             drawPlain(shown + n, y: rest + (1 - p) * slot, alpha: n == 1 ? 0.52 : 0.45 * p, width: width)
         }
-        // Dòng trước: không vẽ khi dòng cũ còn đang hát chồng (đang được vẽ rõ ở trên).
+        // Dòng trước: không vẽ khi dòng cũ còn đang hát chồng (đang được vẽ rõ ở trên). Dòng trống (dạo nhạc) không tính.
         guard s.above > 0, offsetY < 0.5 else { return }
         let y = -slot
-        if let exit = exitAt[shown], t > exit + 0.2 {
+        let empty = isBlank(shown)
+        if !empty, let exit = exitAt[shown], t > exit + 0.2 {
             drawPlain(shown, y: y, alpha: 0.52 * smoothstep(CGFloat((t - exit - 0.25) / 0.4)), width: width)
             return
         }
+        let prev = sungLine(before: shown)
         var a = smoothstep(CGFloat((t - enter - 0.2) / 0.4))
         var sliding = p < 1
-        if shown > 0, let x = exitAt[shown - 1] {
-            if overlaps[shown - 1] {
+        if prev >= 0, let x = exitAt[prev] {
+            if overlaps[prev] {
                 a = smoothstep(CGFloat((t - x - 1.06) / 0.4))     // dòng chồng bay hết rồi mới hiện
                 sliding = false
             } else if enter - x > 0.65 {
@@ -430,9 +432,18 @@ final class PosterLyricsView: UIView {
                 sliding = false
             }
         }
-        if let exit = exitAt[shown] { a *= 1 - smoothstep(CGFloat((t - exit) / 0.2)) }
-        drawPlain(shown - 1, y: y, alpha: 0.52 * a, width: width)
-        if sliding { drawPlain(shown - 2, y: y - slot * 0.5 * p, alpha: 0.52 * (1 - smoothstep(CGFloat((t - enter) / 0.2))), width: width) }
+        if !empty, let exit = exitAt[shown] { a *= 1 - smoothstep(CGFloat((t - exit) / 0.2)) }
+        drawPlain(prev, y: y, alpha: 0.52 * a, width: width)
+        if sliding { drawPlain(sungLine(before: prev), y: y - slot * 0.5 * p, alpha: 0.52 * (1 - smoothstep(CGFloat((t - enter) / 0.2))), width: width) }
+    }
+
+    private func isBlank(_ index: Int) -> Bool { return lines[index].text.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// Dòng có chữ gần nhất đứng trước `index` (-1 nếu không có).
+    private func sungLine(before index: Int) -> Int {
+        var i = index - 1
+        while i >= 0 && isBlank(i) { i -= 1 }
+        return i
     }
 
     private func drawPlain(_ index: Int, y: CGFloat, alpha: CGFloat, width: CGFloat) {
