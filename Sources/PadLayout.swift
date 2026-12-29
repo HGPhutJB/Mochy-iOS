@@ -27,6 +27,8 @@ enum PadLayout {
     // MARK: Số đo chung theo bản demo đã chốt (khung 1024×1366)
 
     /// Lề hai bên của nội dung.
+    /// Bố cục iPad chỉ áp cho giao diện kiểu Android (mặc định); các kiểu khác giữ nguyên.
+    static var styled: Bool { return UIStyle.android && device }
     static let margin: CGFloat = 32
     /// Lề hai bên của thanh dưới và khoảng cách giữa thanh tab, thanh phát và nút Tìm kiếm.
     static let barMargin: CGFloat = 28

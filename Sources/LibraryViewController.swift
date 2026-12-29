@@ -92,19 +92,26 @@ final class LibraryRowCell: UITableViewCell {
 /// Tab "Thư viện": Yêu thích, Đã tải xuống, Lịch sử và danh sách playlist.
 final class LibraryViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let tableView = UITableView(frame: .zero, style: .grouped)
+    private var padPage: PadLibraryPage?   // iPad: trang riêng (ô mục một hàng, lưới playlist, nghe gần đây)
 
-    @objc private func accentRefresh() { tableView.reloadData() }
+    @objc private func accentRefresh() { tableView.reloadData(); padPage?.reload() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(accentRefresh), name: .accentChanged, object: nil)
         title = L("Thư viện")
         view.backgroundColor = .clear
+        if PadLayout.styled { glassSideInset = PadLayout.margin }
         setGlassBar(
             left: [GlassBar.pill(title: L("Nhập"), target: self, action: #selector(openImport))],
             right: [Mat.active
                 ? UIBarButtonItem(title: L("Playlist mới"), style: .plain, target: self, action: #selector(newPlaylist))
                 : GlassBar.circle(icon: Icons.plus(20), accent: true, target: self, action: #selector(newPlaylist))])
+        NotificationCenter.default.addObserver(self, selector: #selector(dataChanged), name: .libraryChanged, object: nil)
+        if PadLayout.styled {
+            setupPadPage()
+            return
+        }
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = .clear
@@ -126,17 +133,49 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
-        NotificationCenter.default.addObserver(self, selector: #selector(dataChanged), name: .libraryChanged, object: nil)
+    }
+
+    private func setupPadPage() {
+        navigationItem.largeTitleDisplayMode = .never
+        navigationItem.titleView = UIView()   // tiêu đề lớn 40 nằm ngay trong trang
+        let page = PadLibraryPage()
+        page.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(page)
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: view.topAnchor),
+            page.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            page.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+        page.onOpen = { [weak self] source in
+            self?.navigationController?.pushViewController(SongListViewController(source: source), animated: true)
+        }
+        page.onNewPlaylist = { [weak self] in self?.newPlaylist() }
+        page.onDelete = { [weak self] list in self?.confirmDelete(list) }
+        page.onMore = { [weak self] song, source in
+            guard let self = self else { return }
+            SongActions.present(for: song, from: self, sourceView: source)
+        }
+        page.onPlayRecent = { songs, index in HomeFeed.shared.play(queue: songs, index: index, context: L("Nghe gần đây")) }
+        padPage = page
+    }
+
+    private func confirmDelete(_ list: Playlist) {
+        DeleteDialogViewController.present(from: self, title: L("Xoá playlist này?"), message: LibraryViewController.deleteMessage(for: list),
+                                           onConfirm: { Library.shared.deletePlaylist(id: list.id) },
+                                           onCancel: { [weak self] in self?.tableView.reloadData() })
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         tableView.separatorStyle = UIStyle.android ? .none : .singleLine
         tableView.reloadData()
+        padPage?.reload()
     }
 
     @objc private func dataChanged() {
         tableView.reloadData()
+        padPage?.reload()
     }
 
     @objc private func openImport() {
@@ -266,10 +305,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
     func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
         guard editingStyle == .delete, indexPath.section == 1 else { return }
-        let list = Library.shared.playlists[indexPath.row]
-        DeleteDialogViewController.present(from: self, title: L("Xoá playlist này?"), message: LibraryViewController.deleteMessage(for: list),
-                                           onConfirm: { Library.shared.deletePlaylist(id: list.id) },
-                                           onCancel: { [weak self] in self?.tableView.reloadData() })
+        confirmDelete(Library.shared.playlists[indexPath.row])
     }
 
     static func deleteMessage(for list: Playlist) -> String {

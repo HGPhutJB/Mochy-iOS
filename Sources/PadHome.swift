@@ -12,7 +12,7 @@ import UIKit
 // hàng bìa 168, "Lịch sử" hai cột. iPhone vẫn dùng bố cục cũ.
 
 enum PadHome {
-    static var enabled: Bool { return UIStyle.android && PadLayout.device }
+    static var enabled: Bool { return PadLayout.styled }
 
     /// Tâm hàng logo + Cài đặt, tính từ mép trên vùng an toàn.
     static let chromeCenterY: CGFloat = 32

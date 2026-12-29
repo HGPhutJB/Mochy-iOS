@@ -694,6 +694,7 @@ enum EnglishStrings {
  "Đặt ảnh bìa…": "Set cover…",
  "Tải tất cả bài": "Download all songs",
  "Xoá playlist": "Delete playlist",
+ "Tạo playlist": "Create playlist",
  "Ảnh bìa playlist": "Playlist cover",
  "Chọn từ thư viện ảnh": "Choose from photo library",
  "Dùng ảnh bìa của một bài hát": "Use a song's cover",
