@@ -56,8 +56,9 @@ final class UpdateDotView: UIView {
 /// Thay cho nút tài khoản cũ: đĩa tròn 36 kính mờ + biểu tượng thanh trượt, nằm trong vùng chạm 44 (đĩa sát mép phải).
 /// Bấm vào mở màn Cài đặt (ở đó có thẻ tài khoản kiểu Cài đặt iOS). Có chấm báo khi có bản cập nhật mới.
 final class HomeSettingsButton: UIControl {
-    static let boxSize = CGSize(width: 44, height: 44)
-    static let discSide: CGFloat = 36
+    /// iPad (bản demo): nút to hơn một chút.
+    static var boxSize: CGSize { let side: CGFloat = PadLayout.styled ? 56 : 44; return CGSize(width: side, height: side) }
+    static var discSide: CGFloat { return PadLayout.styled ? 48 : 36 }
 
     private let disc = UIView()
     private let iconView = UIImageView()
@@ -72,7 +73,7 @@ final class HomeSettingsButton: UIControl {
         disc.isUserInteractionEnabled = false
         addSubview(disc)
         disc.addGlassBorder(.pill, light: false)   // luôn nằm trên ảnh nền tối của thẻ nổi bật
-        iconView.image = Icons.sliders(18).withRenderingMode(.alwaysTemplate)
+        iconView.image = Icons.sliders(PadLayout.styled ? 22 : 18).withRenderingMode(.alwaysTemplate)
         iconView.tintColor = UIColor(white: 1, alpha: 0.94)
         iconView.contentMode = .center
         iconView.frame = disc.bounds

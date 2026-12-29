@@ -164,8 +164,21 @@ final class PosterLyricsView: UIView {
     var onTap: (() -> Void)?
     /// Cỡ chữ gốc (pt) — Android: 0,12 × bề ngang, kẹp 34…56.
     var dustEnabled = true { didSet { setNeedsDisplay() } }
-    func reloadFont() { cache.removeAll(); setNeedsDisplay() }
+    func reloadFont() { cache.removeAll(); contextFont = AppSettings.lyricFont(max(1, contextSize)); setNeedsDisplay() }
     var baseSize: CGFloat = 40 { didSet { if abs(oldValue - baseSize) > 0.5 { cache.removeAll(); setNeedsDisplay() } } }
+    /// Cỡ chữ các dòng mờ trước/sau dòng đang hát (0 = chỉ vẽ dòng đang hát, như trên iPhone). iPad theo bản demo: 28pt.
+    var contextSize: CGFloat = 0 {
+        didSet {
+            guard abs(oldValue - contextSize) > 0.5 else { return }
+            contextFont = AppSettings.lyricFont(max(1, contextSize))
+            cache.removeAll(); centerReady = false; dirty = true
+            setNeedsDisplay()
+        }
+    }
+    private var contextFont = UIFont.systemFont(ofSize: 28)
+    private var contextLine: CGFloat { return contextSize > 0 ? ceil(contextFont.lineHeight) : 0 }
+    /// Một "nấc" của dòng mờ: chiều cao dòng + khoảng cách.
+    private var contextSlot: CGFloat { return contextSize > 0 ? contextLine + (contextSize * 0.5).rounded() : 0 }
 
     private var lines: [LyricLine] = []
     private var key = ""
@@ -260,7 +273,7 @@ final class PosterLyricsView: UIView {
         if shown >= 0, let cells = measure(shown) {
             cells.frameAt(t)
             let avail = bounds.height - PosterLyricsView.padTop - PosterLyricsView.padBottom
-            let target = max(0, (avail - cells.totalHeight) / 2)
+            let target = currentTop(for: cells.totalHeight, avail: avail)
             if !centerReady {
                 centerShift = target
                 centerReady = true
@@ -293,7 +306,9 @@ final class PosterLyricsView: UIView {
         guard !words.isEmpty else { return nil }
         let shared = overlaps[index] || (index > 0 && overlaps[index - 1])
         let stackGap = baseSize * 0.28
-        let budget = height + PosterLyricsView.padBottom * 0.5
+        // Có dòng mờ quanh thì chừa chỗ cho chúng (một dòng sau, một dòng trước) rồi mới tới dòng đang hát.
+        var budget = height + PosterLyricsView.padBottom * 0.5
+        if contextSize > 0 { budget = max(40, height - contextSlot * (height >= 200 ? 2 : 1)) }
         _ = shared; _ = stackGap
         let scales = wordScales(words.map { $0.text })
         // Đo một dòng ở cỡ `base` và chiều rộng ngắt hàng `wrapW`: số hàng, tổng cao, từ rộng nhất.
@@ -368,6 +383,68 @@ final class PosterLyricsView: UIView {
         return line
     }
 
+    // MARK: - Chỗ của các dòng mờ (iPad)
+
+    /// Số dòng mờ đặt được quanh dòng đang hát cao `h`: trước hết một dòng sau, rồi một dòng trước, rồi thêm một dòng sau nữa.
+    private func slots(for h: CGFloat, avail: CGFloat) -> (above: Int, below: Int) {
+        guard contextSize > 0 else { return (0, 0) }
+        let n = max(0, Int((avail - h + 1) / contextSlot))
+        return (n >= 2 ? 1 : 0, (n >= 1 ? 1 : 0) + (n >= 3 ? 1 : 0))
+    }
+
+    /// Vị trí (tính từ đỉnh khu vực lời) của dòng đang hát để cả khối, gồm các dòng mờ, nằm giữa.
+    private func currentTop(for h: CGFloat, avail: CGFloat) -> CGFloat {
+        let s = slots(for: h, avail: avail)
+        let block = CGFloat(s.above + s.below) * contextSlot + h
+        return max(0, (avail - block) / 2) + CGFloat(s.above) * contextSlot
+    }
+
+    /// Dòng mờ trước và sau dòng đang hát: một dòng trước, tối đa hai dòng sau, mỗi dòng một hàng, dài thì cắt "…".
+    /// Đổi dòng thì các dòng sau trượt lên một nấc và dòng trước hiện dần; đoạn nhạc dạo thì dòng vừa hát xong nằm ở chỗ "dòng trước".
+    private func drawContext(t: Double, shown: Int, offsetY: CGFloat, height h: CGFloat, avail: CGFloat, room: CGFloat) {
+        let s = slots(for: h, avail: avail)
+        let slot = contextSlot, gap = slot - contextLine
+        let width = bounds.width - PosterLyricsView.padX
+        let enter = enterAt[shown]
+        let p = easeOutCubic(CGFloat((t - enter) / 0.5))
+        for n in [1, 2] where n <= s.below && shown + n < lines.count {
+            let rest = offsetY + h + gap + CGFloat(n - 1) * slot
+            guard rest + contextLine <= room + PosterLyricsView.padBottom else { break }
+            drawPlain(shown + n, y: rest + (1 - p) * slot, alpha: n == 1 ? 0.52 : 0.45 * p, width: width)
+        }
+        // Dòng trước: không vẽ khi dòng cũ còn đang hát chồng (đang được vẽ rõ ở trên).
+        guard s.above > 0, offsetY < 0.5 else { return }
+        let y = -slot
+        if let exit = exitAt[shown], t > exit + 0.2 {
+            drawPlain(shown, y: y, alpha: 0.52 * smoothstep(CGFloat((t - exit - 0.25) / 0.4)), width: width)
+            return
+        }
+        var a = smoothstep(CGFloat((t - enter - 0.2) / 0.4))
+        var sliding = p < 1
+        if shown > 0, let x = exitAt[shown - 1] {
+            if overlaps[shown - 1] {
+                a = smoothstep(CGFloat((t - x - 1.06) / 0.4))     // dòng chồng bay hết rồi mới hiện
+                sliding = false
+            } else if enter - x > 0.65 {
+                a = 1                                             // đã nằm sẵn ở đây từ đoạn dạo
+                sliding = false
+            }
+        }
+        if let exit = exitAt[shown] { a *= 1 - smoothstep(CGFloat((t - exit) / 0.2)) }
+        drawPlain(shown - 1, y: y, alpha: 0.52 * a, width: width)
+        if sliding { drawPlain(shown - 2, y: y - slot * 0.5 * p, alpha: 0.52 * (1 - smoothstep(CGFloat((t - enter) / 0.2))), width: width) }
+    }
+
+    private func drawPlain(_ index: Int, y: CGFloat, alpha: CGFloat, width: CGFloat) {
+        guard index >= 0, index < lines.count, alpha > 0.01 else { return }
+        let text = lines[index].text.trimmingCharacters(in: .whitespaces)
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        ((text.isEmpty ? "♪" : text) as NSString).draw(
+            in: CGRect(x: 0, y: y, width: width, height: contextLine),
+            withAttributes: [.font: contextFont, .foregroundColor: UIColor(white: 1, alpha: alpha), .paragraphStyle: style])
+    }
+
     // MARK: - Chọn dòng đang hiện
 
     private func lastAtOrBefore(_ arr: [Double], _ t: Double) -> Int {
@@ -412,8 +489,16 @@ final class PosterLyricsView: UIView {
         // Căn giữa theo chiều dọc, nhưng không bao giờ đẩy dòng mới nhất xuống quá đáy khu vực lời.
         let avail = bounds.height - PosterLyricsView.padTop - PosterLyricsView.padBottom
         var shift = centerShift
-        if let last = entries.last { shift = max(0, min(shift, avail - (last.offsetY + last.cells.totalHeight))) }
+        if let last = entries.last {
+            let below = CGFloat(slots(for: last.cells.totalHeight, avail: avail).below) * contextSlot   // dòng mờ cũng phải lọt khung
+            shift = max(0, min(shift, avail - (last.offsetY + last.cells.totalHeight + below)))
+        }
         ctx.translateBy(x: 0, y: shift)
+        if contextSize > 0 {
+            let current = entries.last(where: { $0.index == shown })
+            drawContext(t: t, shown: shown, offsetY: current?.offsetY ?? 0, height: current?.cells.totalHeight ?? contextLine,
+                        avail: avail, room: avail - shift)
+        }
         for entry in entries { drawLine(ctx, cells: entry.cells, index: entry.index, t: t, offsetY: entry.offsetY) }
     }
 

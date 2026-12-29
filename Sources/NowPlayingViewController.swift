@@ -217,6 +217,7 @@ final class NowPlayingViewController: UIViewController {
     private let lyricsView = LyricsView()
     private let stage = LandscapeStage()
     private var lyricsLeading: NSLayoutConstraint?
+    private var lyricsTrailing: NSLayoutConstraint?
     private var isLandscape = false
     /// Xoay ngang: mặc định không lời (bìa vuông + điều khiển); nút lời bài hát để bật/tắt lời.
     private var landscapeLyrics = false
@@ -279,7 +280,8 @@ final class NowPlayingViewController: UIViewController {
                 return CoverAnchor(view: artView, shape: .faded(top: top), belowBlur: true)
             }
             let pu = PosterGeometry.unit(width: view.bounds.width, height: view.bounds.height)
-            let center = CGPoint(x: PosterGeometry.center.x * pu, y: PosterGeometry.center.y * pu)
+            let k = PosterGeometry.centerPoint(for: view.bounds.size)
+            let center = CGPoint(x: k.x * pu, y: k.y * pu)
             return CoverAnchor(view: artView, shape: .poster(center: center, radius: PosterGeometry.radius * pu, top: top),
                                belowBlur: true)
         case .lyrics:
@@ -292,7 +294,7 @@ final class NowPlayingViewController: UIViewController {
     /// Máy có màn bo góc (tai thỏ, Dynamic Island, thanh Home).
     var hasRoundedDisplay: Bool { return (view.window?.safeAreaInsets.bottom ?? 0) > 0 }
     /// Độ bo 2 góc trên khi cả màn đang trượt (như Apple Music).
-    var cardRadius: CGFloat { return hasRoundedDisplay ? 39 : 10 }
+    var cardRadius: CGFloat { return hasRoundedDisplay ? (PadLayout.device ? 18 : 39) : 10 }   // góc màn iPad nhỏ hơn iPhone
     var currentCardRadius: CGFloat { return mediaView.layer.cornerRadius }
 
     /// Bo 2 góc trên của từng lớp nền. Không cắt view gốc vì ảnh bìa bay có lúc nằm ngoài khung màn.
@@ -407,11 +409,12 @@ final class NowPlayingViewController: UIViewController {
         artFade.frame = artView.bounds
         if poster {
             posterMask.frame = artView.bounds
-            posterMask.path = PosterGeometry.circlePath(width: pu)
+            let k = PosterGeometry.centerPoint(for: view.bounds.size)
+            posterMask.path = PosterGeometry.circlePath(width: pu, center: k)
             // Viền bìa hơi tối dần ra mép như bản Android (radialGradient 0,82 → 1 đen 28%), nằm dưới mặt nạ tròn.
             if posterRim.superlayer !== artView.layer { artView.layer.addSublayer(posterRim) }
             posterRim.frame = artView.bounds
-            let cx = PosterGeometry.center.x * pu / w, cy = PosterGeometry.center.y * pu / artH
+            let cx = k.x * pu / w, cy = k.y * pu / artH
             posterRim.startPoint = CGPoint(x: cx, y: cy)
             posterRim.endPoint = CGPoint(x: cx + PosterGeometry.radius * pu / w, y: cy + PosterGeometry.radius * pu / artH)
             if artView.layer.mask !== posterMask { artView.layer.mask = posterMask }
@@ -581,6 +584,9 @@ final class NowPlayingViewController: UIViewController {
         stage.queue.addTarget(self, action: #selector(queueTapped), for: .touchUpInside)
         stage.more.addTarget(self, action: #selector(moreTapped), for: .touchUpInside)
         stage.lyricsBtn.addTarget(self, action: #selector(landscapeLyricsTapped), for: .touchUpInside)
+        stage.shuffleBtn.addTarget(self, action: #selector(shuffleTapped), for: .touchUpInside)
+        stage.repeatBtn.addTarget(self, action: #selector(repeatTapped), for: .touchUpInside)
+        stage.heartBtn.addTarget(self, action: #selector(likeTapped(_:)), for: .touchUpInside)
         view.addSubview(stage)
 
         dragZone.translatesAutoresizingMaskIntoConstraints = false
@@ -596,15 +602,16 @@ final class NowPlayingViewController: UIViewController {
         infoB.checkButton.addTarget(self, action: #selector(likeTapped(_:)), for: .touchUpInside)
         infoB.translateButton.addTarget(self, action: #selector(translateTapped), for: .touchUpInside)
 
-        // Thanh trên cùng.
+        // Thanh trên cùng (iPad theo bản demo: nút tròn 48, nhãn cao 44).
+        let pad = PadLayout.styled
         chevron.translatesAutoresizingMaskIntoConstraints = false
-        chevron.iconView.image = Icons.chevronDown(20)
+        chevron.iconView.image = Icons.chevronDown(pad ? 24 : 20)
         chevron.onTap = { [weak self] in self?.dismiss(animated: true, completion: nil) }
         contextPill.translatesAutoresizingMaskIntoConstraints = false
-        contextPill.titleLabel.font = RoundedFont.font(13, index: 5)
+        contextPill.titleLabel.font = pad ? RoundedFont.font(15, index: 6) : RoundedFont.font(13, index: 5)
         contextPill.onTap = nil
         moreGlass.translatesAutoresizingMaskIntoConstraints = false
-        moreGlass.iconView.image = Icons.more(20)
+        moreGlass.iconView.image = Icons.more(pad ? 24 : 20)
         moreGlass.onTap = { [weak self] in self?.moreTapped() }
         [chevron, contextPill, moreGlass].forEach { view.addSubview($0) }
         chromeTop = [chevron, contextPill, moreGlass]
@@ -663,6 +670,7 @@ final class NowPlayingViewController: UIViewController {
 
         let guide = view.safeAreaLayoutGuide
         let side: CGFloat = 30
+        let barEdge: CGFloat = pad ? PadLayout.margin : 17, barButton: CGFloat = pad ? 48 : 40
         func ratio(_ v: UIView, _ m: CGFloat) -> NSLayoutConstraint {
             return NSLayoutConstraint(item: v, attribute: .centerX, relatedBy: .equal, toItem: view, attribute: .centerX, multiplier: m, constant: 0)
         }
@@ -673,20 +681,22 @@ final class NowPlayingViewController: UIViewController {
         lyricsTop = lt
         let ll = lyricsView.leadingAnchor.constraint(equalTo: view.leadingAnchor)
         lyricsLeading = ll
+        let lr = lyricsView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        lyricsTrailing = lr
         lyricsBottom = lb
 
         NSLayoutConstraint.activate([
-            chevron.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 17),
-            chevron.topAnchor.constraint(equalTo: guide.topAnchor, constant: 8),
-            chevron.widthAnchor.constraint(equalToConstant: 40),
-            chevron.heightAnchor.constraint(equalToConstant: 40),
-            moreGlass.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -17),
+            chevron.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: barEdge),
+            chevron.topAnchor.constraint(equalTo: guide.topAnchor, constant: pad ? 12 : 8),
+            chevron.widthAnchor.constraint(equalToConstant: barButton),
+            chevron.heightAnchor.constraint(equalToConstant: barButton),
+            moreGlass.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -barEdge),
             moreGlass.topAnchor.constraint(equalTo: chevron.topAnchor),
-            moreGlass.widthAnchor.constraint(equalToConstant: 40),
-            moreGlass.heightAnchor.constraint(equalToConstant: 40),
+            moreGlass.widthAnchor.constraint(equalToConstant: barButton),
+            moreGlass.heightAnchor.constraint(equalToConstant: barButton),
             contextPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             contextPill.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
-            contextPill.heightAnchor.constraint(equalToConstant: 32),
+            contextPill.heightAnchor.constraint(equalToConstant: pad ? 44 : 32),
             pw,
 
             infoB.topAnchor.constraint(equalTo: chevron.bottomAnchor, constant: 10),
@@ -694,8 +704,7 @@ final class NowPlayingViewController: UIViewController {
             infoB.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -side),
             infoB.heightAnchor.constraint(equalToConstant: 62),
 
-            ll,
-            lyricsView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            ll, lr,
             lt, lb,
 
             dragZone.topAnchor.constraint(equalTo: view.topAnchor),
@@ -758,17 +767,28 @@ final class NowPlayingViewController: UIViewController {
     private func updateLyricsFrame() {
         let safe = view.safeAreaInsets
         if isLandscape {
-            lyricsLeading?.constant = view.bounds.width * 0.47
-            lyricsTop?.constant = 0
-            lyricsBottom?.constant = 0
+            if PadLayout.styled {
+                // iPad ngang theo bản demo: chữ lời bắt đầu ở ~0,505 bề ngang, cách mép phải 56, chừa hàng nút phía trên.
+                lyricsLeading?.constant = (view.bounds.width * 0.505).rounded() - LyricCell.sideInset
+                lyricsTrailing?.constant = -(56 - LyricCell.sideInset)
+                lyricsTop?.constant = 96
+                lyricsBottom?.constant = -56
+            } else {
+                lyricsLeading?.constant = view.bounds.width * 0.47
+                lyricsTrailing?.constant = 0
+                lyricsTop?.constant = 0
+                lyricsBottom?.constant = 0
+            }
             return
         }
         lyricsLeading?.constant = 0
+        lyricsTrailing?.constant = 0
         if mode == .immersive {
             lyricsTop?.constant = 0
             lyricsBottom?.constant = 0
         } else {
-            lyricsTop?.constant = safe.top + 8 + 40 + 10 + 62 + 8
+            let bar: CGFloat = PadLayout.styled ? 12 + 48 : 8 + 40
+            lyricsTop?.constant = safe.top + bar + 10 + 62 + 8
             lyricsBottom?.constant = -(safe.bottom + 236)
         }
     }
@@ -863,7 +883,7 @@ final class NowPlayingViewController: UIViewController {
         switch AppSettings.hidePastLyrics {
         case 1: lyricsView.hidesPast = true
         case 2: lyricsView.hidesPast = false
-        default: lyricsView.hidesPast = isLandscape
+        default: lyricsView.hidesPast = isLandscape && !PadLayout.styled   // iPad ngang vẫn hiện dòng đã hát như bản demo
         }
     }
 
@@ -875,15 +895,17 @@ final class NowPlayingViewController: UIViewController {
         view.bringSubviewToFront(stage)
         if on {
             modeBeforeLandscape = mode == .immersive ? .lyrics : mode
-            landscapeLyrics = false
-            stage.showsLyrics = false
+            let pad = PadLayout.styled   // iPad theo bản demo: lời hiện sẵn ở nửa phải, chữ to
+            LyricCell.padSize = pad ? (52 * PadLayout.scale(side: min(view.bounds.width, view.bounds.height))).rounded() : 0
+            landscapeLyrics = pad
+            stage.showsLyrics = pad
             lyricsView.resetFollow()
             loadLyrics()
             apply(mode: .lyrics, animated: false)
             stage.isHidden = false
             stage.setControls(visible: true, animated: false)
             stage.setInfo(hidden: false, animated: false)
-            lyricsView.anchorFraction = 0.33
+            lyricsView.anchorFraction = pad ? 0.4 : 0.33
             lyricsView.immersive = false
             updateLyricsFrame()
             view.layoutIfNeeded()
@@ -923,7 +945,7 @@ final class NowPlayingViewController: UIViewController {
         lyricsView.isUserInteractionEnabled = landscapeLyrics
         if !landscapeLyrics { lyricsView.setRunning(false) }   // không lời: dừng cập nhật lời để dành khung hình
         LiquidGlass.suspended = landscapeLyrics
-        lyricsView.anchorFraction = 0.33
+        lyricsView.anchorFraction = PadLayout.styled ? 0.4 : 0.33
         lyricsView.immersive = false
     }
 
@@ -945,11 +967,20 @@ final class NowPlayingViewController: UIViewController {
         stage.set(title: song.title, artist: artistLine(song), image: engine.artwork)
         stage.setPlaying(engine.isPlaying || engine.isLoading)
         stage.reverb.tintColor = ReverbSettings.enabled ? NowPlayingViewController.green : .white
-        stage.translate.setImage(InfoRow.translateImage(on: TranslateSettings.enabled), for: .normal)
+        stage.setTranslate(on: TranslateSettings.enabled)
+        syncStageModes()
         let total = engine.duration
         stage.setTime(fraction: total > 0 ? min(1, engine.currentTime / total) : 0,
                       elapsedText: formatTime(engine.currentTime),
                       remainingText: total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--")
+    }
+
+    /// Tim, ngẫu nhiên, lặp lại trên sân khấu ngang (iPad).
+    private func syncStageModes() {
+        let engine = PlayerEngine.shared
+        guard let song = engine.currentSong else { return }
+        stage.setModes(liked: Library.shared.isLiked(song), shuffle: engine.shuffleOn, repeatOne: engine.repeatMode == .one,
+                       repeating: engine.repeatMode != .off, accent: NowPlayingViewController.green)
     }
 
     @objc private func closeTapped() {
@@ -995,7 +1026,7 @@ final class NowPlayingViewController: UIViewController {
                 if self.stage.progress.isDragging { self.scheduleIdle(); return }
                 self.stage.setControls(visible: false, animated: true)
                 // Tên bài + nghệ sĩ và bìa phóng to chỉ áp dụng khi đang bật lời bài hát; không lời thì giữ nguyên.
-                if self.landscapeLyrics { self.stage.setInfo(hidden: true, animated: true) }
+                if self.landscapeLyrics && !PadLayout.styled { self.stage.setInfo(hidden: true, animated: true) }
             }
             return
         }
@@ -1053,7 +1084,7 @@ final class NowPlayingViewController: UIViewController {
         if contextPill.titleLabel.text != context {
             contextPill.titleLabel.text = context
             let width = (context as NSString).size(withAttributes: [.font: contextPill.titleLabel.font as Any]).width
-            pillWidth?.constant = min(190, ceil(width) + 32)
+            pillWidth?.constant = PadLayout.styled ? min(260, ceil(width) + 48) : min(190, ceil(width) + 32)
         }
 
         if let image = engine.artwork, shownArtwork !== image {
@@ -1155,6 +1186,7 @@ final class NowPlayingViewController: UIViewController {
         infoA.set(title: song.title, artist: artistLine(song), explicit: explicit, liked: liked)
         infoB.set(title: song.title, artist: artistLine(song), explicit: explicit, liked: liked)
         posterOverlay.set(title: song.title, artist: artistLine(song), liked: liked)
+        if isLandscape { syncStageModes() }
     }
 
     /// Dòng nghệ sĩ ở màn hình đang phát: bài Apple Music có huy hiệu chất lượng (Lossless / Dolby Atmos) nối phía sau.
@@ -1250,7 +1282,7 @@ final class NowPlayingViewController: UIViewController {
         Haptics.tap()
         TranslateSettings.enabled.toggle()
         infoB.translateButton.setImage(InfoRow.translateImage(on: TranslateSettings.enabled), for: .normal)
-        stage.translate.setImage(InfoRow.translateImage(on: TranslateSettings.enabled), for: .normal)
+        stage.setTranslate(on: TranslateSettings.enabled)
         infoB.translateButton.pop()
         if TranslateSettings.enabled {
             applyTranslation(manual: true)

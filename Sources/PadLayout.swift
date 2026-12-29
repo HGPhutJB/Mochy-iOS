@@ -30,6 +30,9 @@ enum PadLayout {
     /// Bố cục iPad chỉ áp cho giao diện kiểu Android (mặc định); các kiểu khác giữ nguyên.
     static var styled: Bool { return UIStyle.android && device }
     static let margin: CGFloat = 32
+
+    /// Hệ số chữ và khoảng cách cho iPad nhỏ hơn khung demo (cạnh ngắn 1024pt): iPad mini, 9,7" thu lại, tối thiểu 0,7.
+    static func scale(side: CGFloat) -> CGFloat { return min(1, max(0.7, side / 1024)) }
     /// Lề hai bên của thanh dưới và khoảng cách giữa thanh tab, thanh phát và nút Tìm kiếm.
     static let barMargin: CGFloat = 28
     static let barSpacing: CGFloat = 12

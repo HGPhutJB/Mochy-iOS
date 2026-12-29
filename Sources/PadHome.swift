@@ -576,9 +576,10 @@ final class PadSongGridCell: UITableViewCell {
         let columnWidth = max(0, (contentView.bounds.width - inset * 2 - PadSongGridCell.columnGap) / 2)
         for (i, row) in rows.enumerated() {
             let column = CGFloat(i % 2), line = CGFloat(i / 2)
-            row.frame = CGRect(x: inset + column * (columnWidth + PadSongGridCell.columnGap),
-                               y: line * (PadSongGridCell.rowHeight + PadSongGridCell.rowGap),
-                               width: columnWidth, height: PadSongGridCell.rowHeight)
+            // Hàng đang chạy hiệu ứng hiện dần (có transform) nên đặt bằng bounds + center, không dùng frame.
+            row.bounds = CGRect(x: 0, y: 0, width: columnWidth, height: PadSongGridCell.rowHeight)
+            row.center = CGPoint(x: inset + column * (columnWidth + PadSongGridCell.columnGap) + columnWidth / 2,
+                                 y: line * (PadSongGridCell.rowHeight + PadSongGridCell.rowGap) + PadSongGridCell.rowHeight / 2)
         }
     }
 

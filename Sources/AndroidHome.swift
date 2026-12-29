@@ -135,8 +135,10 @@ final class HistoryListCell: UITableViewCell {
 /// bên dưới là tên và "Danh sách phát tự động • N".
 final class LikedCardCell: UITableViewCell {
     static let reuseId = "LikedCardCell"
-    static let side: CGFloat = 137
-    static var totalHeight: CGFloat { return side + 8 + 17 + 15 }   // = 177 như một hàng thẻ
+    /// iPad (bản demo): vuông 168 như thẻ bài hát bên cạnh.
+    static var side: CGFloat { return PadLayout.styled ? 168 : 137 }
+    static var totalHeight: CGFloat { return PadLayout.styled ? side + 10 + 20 + 3 + 17 : side + 8 + 17 + 15 }   // iPhone: 177 như một hàng thẻ
+    private static var corner: CGFloat { return PadLayout.styled ? UIStyle.radius(16) : 25 }
 
     var onSelect: (() -> Void)?
     var revealKey = ""
@@ -160,7 +162,7 @@ final class LikedCardCell: UITableViewCell {
         icon.contentMode = .center
         icon.isUserInteractionEnabled = false
         card.addSubview(icon)
-        card.addGlassBorder(.smooth(25), light: false)   // thẻ chuyển sắc luôn đậm màu: viền kiểu tối
+        card.addGlassBorder(.smooth(LikedCardCell.corner), light: false)   // thẻ chuyển sắc luôn đậm màu: viền kiểu tối
         card.addTarget(self, action: #selector(tapped), for: .touchUpInside)
         contentView.addSubview(card)
         title.isUserInteractionEnabled = false
@@ -173,21 +175,24 @@ final class LikedCardCell: UITableViewCell {
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
     func configure(count: Int) {
-        title.attributedText = Theme.tracked(L("Nhạc đã thích"), font: AppFont.font(14, .semibold), em: -0.03, color: Theme.primaryText.withAlphaComponent(0.92))
-        sub.attributedText = Theme.tracked(Lf("Danh sách phát tự động • %@", count), font: AppFont.font(11, .semibold), em: -0.02, color: Theme.primaryText.withAlphaComponent(0.5))
+        let pad = PadLayout.styled
+        title.attributedText = Theme.tracked(L("Nhạc đã thích"), font: AppFont.font(pad ? 16 : 14, pad ? .bold : .semibold), em: -0.03, color: Theme.primaryText.withAlphaComponent(0.92))
+        sub.attributedText = Theme.tracked(Lf("Danh sách phát tự động • %@", count), font: AppFont.font(pad ? 14 : 11, pad ? .medium : .semibold), em: -0.02, color: Theme.primaryText.withAlphaComponent(0.5))
         setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let x: CGFloat = 36
+        let pad = PadLayout.styled
+        let x: CGFloat = pad ? PadLayout.margin : 36
         let s = LikedCardCell.side
-        card.frame = CGRect(x: x, y: 0, width: s, height: s)
-        card.applyCorner(25)
+        card.bounds = CGRect(x: 0, y: 0, width: s, height: s)   // thẻ có hiệu ứng nhấn (transform): đặt bằng bounds + center
+        card.center = CGPoint(x: x + s / 2, y: s / 2)
+        card.applyCorner(LikedCardCell.corner)
         gradient.frame = card.bounds
         icon.frame = card.bounds
-        title.frame = CGRect(x: x, y: s + 8, width: s + 40, height: 18)
-        sub.frame = CGRect(x: x, y: s + 8 + 17, width: s + 80, height: 15)
+        title.frame = CGRect(x: x, y: s + (pad ? 10 : 8), width: s + 40, height: pad ? 20 : 18)
+        sub.frame = CGRect(x: x, y: pad ? s + 10 + 20 + 3 : s + 8 + 17, width: s + 80, height: pad ? 17 : 15)
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {

@@ -17,10 +17,21 @@ enum PosterGeometry {
     /// Đơn vị dài của poster: bằng bề ngang màn hình, nhưng màn thấp (16:9) thì thu lại theo chiều cao để bìa vẫn nằm trọn
     /// trong vòng tròn và lời không bị cung đè lên (cùng luật `minOf(w, h * 0.48f)` của bản Android cho màn gần vuông).
     static func unit(width w: CGFloat, height h: CGFloat) -> CGFloat {
+        if isPadPortrait(CGSize(width: w, height: h)) { return (w * 0.651).rounded() }
         return min(w, max(h * 0.5, w * 0.7))
     }
 
-    static func circlePath(width w: CGFloat) -> CGPath {
+    /// iPad dọc: cung tròn theo bản demo đã chốt (tâm 120 · 40, bán kính ≈760, đáy ≈800 trên khung 1024×1366).
+    static func isPadPortrait(_ size: CGSize) -> Bool {
+        return size.height > size.width && PadLayout.isActive(size)
+    }
+
+    /// Tâm cung (theo đơn vị poster) cho khung `size`; iPad dọc lùi sang phải một chút như bản demo.
+    static func centerPoint(for size: CGSize) -> CGPoint {
+        return isPadPortrait(size) ? CGPoint(x: 0.18, y: center.y) : center
+    }
+
+    static func circlePath(width w: CGFloat, center: CGPoint = PosterGeometry.center) -> CGPath {
         let c = CGPoint(x: center.x * w, y: center.y * w)
         return UIBezierPath(arcCenter: c, radius: radius * w, startAngle: 0, endAngle: .pi * 2, clockwise: true).cgPath
     }
@@ -63,6 +74,7 @@ final class PosterRingView: UIView {
     private let fillLayer = CAShapeLayer()
     private let elapsedLabel = UILabel()
     private let totalLabel = UILabel()
+    private let knob = CALayer()   // núm tròn ở vị trí đang phát (chỉ iPad, theo bản demo)
     private var dyn = BarDynamics()
     private var analysis = SpectrumFrame()
     private var latency: Double = 0            // độ trễ loa + người dùng chỉnh (giây), cập nhật ~2 lần/giây
@@ -85,12 +97,18 @@ final class PosterRingView: UIView {
             layer.addSublayer(l)
         }
         for l in zoneLayers { l.lineWidth = 5 }      // nét 5pt như bản cũ; ba vùng khác nhau ở độ sáng và nhịp nảy, không ở độ dày
+        knob.bounds = CGRect(x: 0, y: 0, width: 22, height: 22)
+        knob.cornerRadius = 11
+        knob.backgroundColor = UIColor.white.cgColor
+        knob.isHidden = true
+        layer.addSublayer(knob)
         for l in [elapsedLabel, totalLabel] {
             l.font = AppFont.font(12, .semibold)
             l.textColor = .white
             l.alpha = 0
             addSubview(l)
         }
+        elapsedLabel.text = elapsedText   // bài mới ở 0:00 thì chữ vẫn có sẵn (trên iPad số hiện ngay, không đợi nhịp đổi đầu tiên)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         pan.maximumNumberOfTouches = 1
         addGestureRecognizer(pan)
@@ -102,7 +120,12 @@ final class PosterRingView: UIView {
     /// Đơn vị dài của poster (xem `PosterGeometry.unit`); mặc định là bề ngang.
     var unit: CGFloat = 0 { didSet { if abs(oldValue - unit) > 0.5 { setNeedsLayout() } } }
     private var u: CGFloat { return unit > 0 ? unit : bounds.width }
-    private var c: CGPoint { return CGPoint(x: PosterGeometry.center.x * u, y: PosterGeometry.center.y * u) }
+    /// iPad dọc: thanh thời lượng dày, luôn hiện số và có núm (bản demo); iPhone giữ kiểu thanh mỏng ẩn trong bìa.
+    private var pad: Bool { return PosterGeometry.isPadPortrait(bounds.size) }
+    private var c: CGPoint {
+        let k = PosterGeometry.centerPoint(for: bounds.size)
+        return CGPoint(x: k.x * u, y: k.y * u)
+    }
     private var R: CGFloat { return PosterGeometry.radius * u }
 
     // MARK: Hình học (RingGeometry của bản Android)
@@ -118,6 +141,8 @@ final class PosterRingView: UIView {
         return (angleAtX(from, r), angleAtX(bounds.width - to, r))
     }
     private func barEnds(_ e: CGFloat) -> (CGFloat, CGFloat) {
+        // iPad: đầu trái chừa chỗ cho số thời gian đã phát (bản demo bắt đầu ở x≈81).
+        if pad { return span(barRadius(e), from: lerp(81, 96, e), to: lerp(26, 52, e)) }
         return span(barRadius(e), from: lerp(26, 64, e), to: lerp(26, 52, e))
     }
 
@@ -125,6 +150,7 @@ final class PosterRingView: UIView {
         super.layoutSubviews()
         guard bounds.width > 0 else { return }
         for l in zoneLayers { l.frame = bounds }
+        for l in [elapsedLabel, totalLabel] { l.font = pad ? AppFont.font(16, .bold) : AppFont.font(12, .semibold) }
         renderBar()
     }
 
@@ -134,21 +160,28 @@ final class PosterRingView: UIView {
         guard bounds.width > 0 else { return }
         let r = barRadius(e)
         let (start, end) = barEnds(e)
-        let stroke = lerp(3, 7, e)
-        let ink = lerp(0.3, 1, e)
+        let stroke = pad ? lerp(8, 10, e) : lerp(3, 7, e)
+        let ink = pad ? 1 : lerp(0.3, 1, e)
         let v = CGFloat(min(1, max(0, value)))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         baseLayer.path = UIBezierPath(arcCenter: c, radius: r, startAngle: start, endAngle: end, clockwise: false).cgPath
         baseLayer.lineWidth = stroke
-        baseLayer.strokeColor = UIColor(white: 1, alpha: 0.38 * ink).cgColor
+        baseLayer.strokeColor = UIColor(white: 1, alpha: (pad ? 0.36 : 0.38) * ink).cgColor
         let played = max(v, 0.0005)
         fillLayer.path = UIBezierPath(arcCenter: c, radius: r, startAngle: start, endAngle: start + (end - start) * played, clockwise: false).cgPath
         fillLayer.lineWidth = stroke
-        fillLayer.strokeColor = UIColor(white: 1, alpha: 0.96 * ink).cgColor
+        fillLayer.strokeColor = UIColor(white: 1, alpha: (pad ? 1 : 0.96) * ink).cgColor
+        knob.isHidden = !pad
+        if pad {
+            let a = start + (end - start) * v
+            knob.position = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
+            let k: CGFloat = isDragging ? 1.3 : 1
+            knob.transform = CATransform3DMakeScale(k, k, 1)
+        }
         CATransaction.commit()
-        // hai số thời gian: chỉ hiện khi thanh đã nở (e > 0,3), xoay theo cung, luôn đứng thẳng chiều đọc
-        let shown = min(1, max(0, (e - 0.3) / 0.7))
+        // hai số thời gian: chỉ hiện khi thanh đã nở (e > 0,3), xoay theo cung, luôn đứng thẳng chiều đọc (iPad: luôn hiện)
+        let shown = pad ? 1 : min(1, max(0, (e - 0.3) / 0.7))
         let hasTotal = totalText != "-:--"
         place(elapsedLabel, at: start, outward: 1, r: r, shown: shown)
         place(totalLabel, at: end, outward: -1, r: r, shown: hasTotal ? shown : 0)
@@ -158,7 +191,14 @@ final class PosterRingView: UIView {
         label.alpha = shown
         guard shown > 0.001 else { return }
         label.sizeToFit()
-        let gapPx = label.bounds.width / 2 + 8 + 10 * (1 - shown)
+        // iPad: đầu phải của cung nằm sát điểm xa nhất (gần như thẳng đứng) nên tổng thời gian đứng ngang ngay trên đầu thanh như bản demo.
+        if pad && outward < 0 && abs(angle) < 0.35 {
+            label.center = CGPoint(x: c.x + cos(angle) * r, y: c.y + sin(angle) * r - label.bounds.height / 2 - 12)
+            label.transform = .identity
+            return
+        }
+        // iPad: chừa thêm cho núm tròn khi mới bắt đầu bài.
+        let gapPx = label.bounds.width / 2 + (pad ? 16 : 8) + 10 * (1 - shown)
         let a = angle + outward * gapPx / r
         let at = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
         var turn = a - .pi / 2
