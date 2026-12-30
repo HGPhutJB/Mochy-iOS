@@ -9,7 +9,6 @@ import glob
 import hashlib
 import json
 import os
-import subprocess
 import sys
 
 
@@ -29,11 +28,8 @@ def main():
     repo = os.environ["REPO"]
     tag = os.environ["TAG"]
 
-    if channel == "stable" and os.path.exists("RELEASE_NOTES.md"):
-        notes = open("RELEASE_NOTES.md", encoding="utf-8").read().strip()
-    else:
-        notes = subprocess.run(["git", "log", "-1", "--format=%B"], capture_output=True, text=True).stdout.strip()
-    notes = notes[:1500]
+    # Quy ước của chủ dự án: mô tả phiên bản hiện trong hộp cập nhật của app luôn là đúng một dòng này (cả stable và dev).
+    notes = "New Update %s" % version
 
     files = {}
     for kind, pattern in (("deb", "dist/*.deb"), ("ipa", "dist/*.ipa")):
