@@ -32,7 +32,7 @@ final class AccountResultCell: UITableViewCell {
         if let tick = CloudSocial.tick(for: user.username, badges: user.badges) {
             let attachment = NSTextAttachment()
             attachment.image = tick
-            attachment.bounds = CGRect(x: 0, y: -3, width: 16, height: 16)
+            attachment.bounds = CGRect(x: 0, y: -3, width: tick.size.width, height: tick.size.height)
             text.append(NSAttributedString(attachment: attachment))
         }
         textLabel?.attributedText = text
@@ -61,6 +61,7 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
     private let countLabel = UILabel()
     private let grid = PlaylistGridView()
     private let card = PremiumProfileCard()
+    private let recapCard = RecapProfileCard()
 
     init(username: String) {
         self.username = username
@@ -78,7 +79,10 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
         countLabel.font = Theme.regular(14)
         countLabel.textColor = Theme.secondaryText
         countLabel.textAlignment = .left
-        [countLabel, card, grid].forEach { header.addSubview($0) }
+        [countLabel, card, recapCard, grid].forEach { header.addSubview($0) }
+        recapCard.onLeaderboard = { [weak self] in
+            self?.navigationController?.pushViewController(LeaderboardViewController(), animated: true)
+        }
         grid.onSelect = { [weak self] list in
             guard let self = self else { return }
             self.navigationController?.pushViewController(SharedPlaylistViewController(playlist: list, owner: self.username), animated: true)
@@ -150,8 +154,17 @@ final class PublicProfileViewController: UIViewController, UITableViewDataSource
         card.refresh()
         let cardHeight = PremiumProfileCard.height(showsStats: false)
         card.frame = CGRect(x: 16, y: 12, width: gridWidth, height: cardHeight)
+        var y = 12 + cardHeight
+        recapCard.frame = CGRect(x: 16, y: y + 12, width: gridWidth, height: 0)
+        let isSelf = username.lowercased() == (MochyCloud.shared.username ?? "").lowercased()
+        let hasRecap = recapCard.configure(profile?.recap, isSelf: isSelf)
+        recapCard.isHidden = !hasRecap
+        if hasRecap {
+            recapCard.frame.size.height = recapCard.height(forWidth: gridWidth)
+            y = recapCard.frame.maxY
+        }
         countLabel.text = profile == nil ? nil : Lf("%@ playlist công khai", n)
-        countLabel.frame = CGRect(x: 16, y: 12 + cardHeight + 8, width: w - 32, height: 20)
+        countLabel.frame = CGRect(x: 16, y: y + 8, width: w - 32, height: 20)
         grid.frame = CGRect(x: 16, y: countLabel.frame.maxY + 10, width: gridWidth, height: gridHeight)
         header.frame = CGRect(x: 0, y: 0, width: w, height: grid.frame.maxY + 20)
         tableView.tableHeaderView = header
@@ -352,14 +365,17 @@ final class PrivacySettingsViewController: UIViewController, UITableViewDataSour
 
     func numberOfSections(in tableView: UITableView) -> Int { return 2 }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { return section == 0 ? 1 : lists.count }
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { return section == 0 ? 2 : lists.count }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         return section == 0 ? L("Hồ sơ") : L("Playlist")
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        if section == 0 { return L("Bật thì người khác tìm thấy tên và ảnh đại diện của bạn. Tắt thì hồ sơ và mọi playlist đều ẩn.") }
+        if section == 0 {
+            return L("Bật thì người khác tìm thấy tên và ảnh đại diện của bạn. Tắt thì hồ sơ và mọi playlist đều ẩn.") + "\n"
+                + L("Recap gồm số phút, top bài hát, top nghệ sĩ và chuỗi ngày nghe. Chỉ hiện khi hồ sơ đang bật. Tắt đi thì số phút của bạn vẫn được đếm ẩn danh để tính phần trăm.")
+        }
         return lists.isEmpty ? L("Bạn chưa có playlist nào.") : L("Playlist chỉ hiện với người khác khi hồ sơ đang bật và playlist đó được bật công khai.")
     }
 
@@ -368,7 +384,11 @@ final class PrivacySettingsViewController: UIViewController, UITableViewDataSour
         Theme.style(cell: cell, grouped: true)
         let toggle = UISwitch()
         toggle.onTintColor = Theme.accent
-        if indexPath.section == 0 {
+        if indexPath.section == 0 && indexPath.row == 1 {
+            cell.textLabel?.text = L("Hiện Recap trên hồ sơ và bảng xếp hạng")
+            toggle.isOn = CloudSocial.shared.recapPublic
+            toggle.addTarget(self, action: #selector(recapToggled(_:)), for: .valueChanged)
+        } else if indexPath.section == 0 {
             cell.textLabel?.text = L("Hiện hồ sơ khi người khác tìm kiếm")
             toggle.isOn = CloudSocial.shared.profilePublic
             toggle.addTarget(self, action: #selector(profileToggled(_:)), for: .valueChanged)
@@ -388,6 +408,18 @@ final class PrivacySettingsViewController: UIViewController, UITableViewDataSour
         let on = sender.isOn
         sender.isEnabled = false
         CloudSocial.shared.setProfilePublic(on) { [weak self, weak sender] error in
+            sender?.isEnabled = true
+            if let error = error {
+                sender?.setOn(!on, animated: true)
+                self?.show(error)
+            }
+        }
+    }
+
+    @objc private func recapToggled(_ sender: UISwitch) {
+        let on = sender.isOn
+        sender.isEnabled = false
+        CloudSocial.shared.setRecapPublic(on) { [weak self, weak sender] error in
             sender?.isEnabled = true
             if let error = error {
                 sender?.setOn(!on, animated: true)

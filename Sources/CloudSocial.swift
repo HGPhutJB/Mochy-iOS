@@ -20,6 +20,7 @@ struct PublicProfile {
     let playlists: [Playlist]
     var premium: PremiumStyle? = nil
     var banner: UIImage? = nil
+    var recap: RecapPair? = nil
 }
 
 /// Phần "mạng xã hội" của tài khoản Mochy: quyền riêng tư (hồ sơ + từng playlist, mặc định riêng tư),
@@ -50,18 +51,27 @@ final class CloudSocial {
 
     func isPublic(_ playlistId: String) -> Bool { return publicIds.contains(playlistId) }
 
+    /// Hiện Recap trên hồ sơ công khai và bảng xếp hạng (mặc định bật, chỉ có tác dụng khi hồ sơ công khai).
+    var recapPublic: Bool {
+        get { return !defaults.bool(forKey: "cloud.privacy.recapOff") }
+        set { defaults.set(!newValue, forKey: "cloud.privacy.recapOff") }
+    }
+
     func reset() {
         pulled = false
         unsupported = false
         defaults.removeObject(forKey: "cloud.privacy.profile")
         defaults.removeObject(forKey: "cloud.privacy.public")
         defaults.removeObject(forKey: "cloud.privacy.hash")
+        defaults.removeObject(forKey: "cloud.privacy.recapOff")
+        RecapSync.shared.reset()
     }
 
     // MARK: - Đồng bộ quyền riêng tư
 
     /// Gọi sau mỗi lần đồng bộ thư viện thành công: kéo cài đặt (một lần mỗi phiên) rồi đẩy lên nếu nội dung công khai đã đổi.
     func afterSync() {
+        RecapSync.shared.uploadIfNeeded()
         guard MochyCloud.shared.isLoggedIn, !unsupported else { return }
         if pulled { pushIfChanged() } else { pull { [weak self] ok in if ok { self?.pushIfChanged() } } }
     }
@@ -73,6 +83,7 @@ final class CloudSocial {
                 self.pulled = true
                 self.profilePublic = (json["profile"] as? Bool) ?? false
                 self.publicIds = Set((json["playlists"] as? [String]) ?? [])
+                self.recapPublic = (json["recap"] as? Bool) ?? true
                 self.defaults.removeObject(forKey: "cloud.privacy.hash")
                 NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
                 done(true)
@@ -104,9 +115,11 @@ final class CloudSocial {
         return String(h, radix: 16)
     }
 
-    private func pushIfChanged(force: Bool = false, completion: ((String?) -> Void)? = nil) {
-        let body = payload()
+    /// `recap` chỉ được gửi khi người dùng tự đổi công tắc trên máy này (máy khác còn giữ giá trị cũ sẽ không bật lại nhầm).
+    private func pushIfChanged(force: Bool = false, recap: Bool? = nil, completion: ((String?) -> Void)? = nil) {
+        var body = payload()
         let fp = fingerprint(body)
+        if let recap = recap { body["recap"] = recap }
         let last = defaults.string(forKey: "cloud.privacy.hash")
         let emptyPrivate = !profilePublic && publicIds.isEmpty
         if !force && (fp == last || (last == nil && emptyPrivate)) { completion?(nil); return }
@@ -136,10 +149,27 @@ final class CloudSocial {
             let before = self.profilePublic
             self.profilePublic = on
             self.pushIfChanged(force: true) { error in
-                if error != nil { self.profilePublic = before }
+                if error != nil { self.profilePublic = before } else { self.republishRecap() }
                 completion(error)
             }
         }
+    }
+
+    func setRecapPublic(_ on: Bool, completion: @escaping (String?) -> Void) {
+        ensureReady(fail: { completion($0) }) {
+            let before = self.recapPublic
+            self.recapPublic = on
+            self.pushIfChanged(force: true, recap: on) { error in
+                if error != nil { self.recapPublic = before } else { self.republishRecap() }
+                completion(error)
+            }
+        }
+    }
+
+    /// Đổi chế độ công khai thì gửi lại Recap để máy chủ lưu (hoặc bỏ) top bài hát, nghệ sĩ.
+    private func republishRecap() {
+        RecapSync.shared.invalidate()
+        RecapSync.shared.refresh { _, _ in }
     }
 
     func setPlaylist(_ id: String, public on: Bool, completion: @escaping (String?) -> Void) {
@@ -178,7 +208,7 @@ final class CloudSocial {
     }
 
     func profile(of name: String, completion: @escaping (PublicProfile?, String?) -> Void) {
-        MochyCloud.shared.request("/user?name=" + name, method: "GET", body: nil, auth: true) { status, json in
+        MochyCloud.shared.request("/user?name=" + name + "&month=" + RecapMath.currentMonth, method: "GET", body: nil, auth: true) { status, json in
             guard status == 200, let json = json else {
                 completion(nil, status == 404 ? CloudSocial.unsupportedMessage : ((json?["error"] as? String) ?? L("Không mở được hồ sơ.")))
                 return
@@ -199,7 +229,8 @@ final class CloudSocial {
             var banner: UIImage?
             if let text = json["banner"] as? String, let data = Data(base64Encoded: text) { banner = UIImage(data: data) }
             completion(PublicProfile(username: (json["username"] as? String) ?? name, badges: (json["badges"] as? [String]) ?? [],
-                                     avatar: avatar, playlists: lists, premium: PremiumStyle(json: json["premium"]), banner: banner), nil)
+                                     avatar: avatar, playlists: lists, premium: PremiumStyle(json: json["premium"]), banner: banner,
+                                     recap: RecapPair(json: json["recap"])), nil)
         }
     }
 
@@ -221,6 +252,17 @@ final class CloudSocial {
 
     /// Số tick xanh/đen hiển thị cạnh tên (khớp với trang cá nhân).
     static func tick(for username: String, badges: [String]) -> UIImage? {
+        let main = mainTick(for: username, badges: badges)
+        guard badges.contains("bestrecap") else { return main }
+        let best = AccountAvatarButton.verifiedTick(size: 16, color: AccountAvatarButton.bestRecapColor)
+        guard let first = main else { return best }
+        return UIGraphicsImageRenderer(size: CGSize(width: 34, height: 16)).image { _ in
+            first.draw(in: CGRect(x: 0, y: 0, width: 16, height: 16))
+            best.draw(in: CGRect(x: 18, y: 0, width: 16, height: 16))
+        }
+    }
+
+    private static func mainTick(for username: String, badges: [String]) -> UIImage? {
         let n = username.lowercased()
         if n == "taojb" { return AccountAvatarButton.verifiedTick(size: 16, color: AccountAvatarButton.goldTick) }
         if n == "zepew.music" || n == "thanhmehack" || (badges.contains("blue") && !badges.contains("verified")) {

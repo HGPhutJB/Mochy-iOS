@@ -303,6 +303,7 @@ final class PremiumProfileCard: UIView, UIGestureRecognizerDelegate {
     private let sub = UILabel()
     private let premiumChip = UILabel()
     private let ownerChip = UILabel()
+    private let bestRecapChip = UILabel()
     private let editButton = ProfileEditButton()
     private let statsLine = UIView()
     private let statsSeparator = UIView()
@@ -355,9 +356,11 @@ final class PremiumProfileCard: UIView, UIGestureRecognizerDelegate {
         premiumChip.backgroundColor = UIColor(red: 1, green: 0.82, blue: 0.3, alpha: 1)
         ownerChip.text = "  👑 OWNER  "
         ownerChip.backgroundColor = .white
-        for chip in [premiumChip, ownerChip] {
+        bestRecapChip.text = "  ★ BESTRECAP  "
+        bestRecapChip.backgroundColor = AccountAvatarButton.bestRecapColor
+        for chip in [premiumChip, bestRecapChip, ownerChip] {
             chip.font = Theme.bold(11)
-            chip.textColor = .black
+            chip.textColor = chip === bestRecapChip ? .white : .black
             chip.textAlignment = .center
             chip.layer.cornerRadius = 11
             chip.clipsToBounds = true
@@ -423,6 +426,7 @@ final class PremiumProfileCard: UIView, UIGestureRecognizerDelegate {
         statusDot.backgroundColor = cloud.lastError == nil ? PremiumProfileCard.onlineColor : PremiumProfileCard.idleColor
         premiumChip.isHidden = !(premium && style.badge)
         ownerChip.isHidden = !badges.contains("owner")
+        bestRecapChip.isHidden = !badges.contains("bestrecap")
         setNeedsLayout()
     }
 
@@ -445,6 +449,18 @@ final class PremiumProfileCard: UIView, UIGestureRecognizerDelegate {
     /// Tick cạnh tên, cùng quy tắc với trang cá nhân: taojb tick vàng, zepew.music 10 tick xanh, thanhmehack tick xanh, còn lại theo huy hiệu máy chủ.
     /// Vẽ thành một ảnh duy nhất; luôn có viền sáng vì nền thẻ tối.
     private static func tickImage(username: String, badges: [String]) -> UIImage? {
+        let main = mainTickImage(username: username, badges: badges)
+        guard badges.contains("bestrecap") else { return main }
+        let best = AccountAvatarButton.verifiedTick(size: 20, color: AccountAvatarButton.bestRecapColor, ring: true)
+        guard let first = main else { return best }
+        let size = CGSize(width: first.size.width + 2 + 20, height: max(first.size.height, 20))
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            first.draw(at: CGPoint(x: 0, y: (size.height - first.size.height) / 2))
+            best.draw(in: CGRect(x: first.size.width + 2, y: (size.height - 20) / 2, width: 20, height: 20))
+        }
+    }
+
+    private static func mainTickImage(username: String, badges: [String]) -> UIImage? {
         let n = username.lowercased()
         let count: Int
         let color: UIColor
@@ -506,7 +522,7 @@ final class PremiumProfileCard: UIView, UIGestureRecognizerDelegate {
         // Khay huy hiệu dựa phải ngay dưới biểu ngữ; chip nào không còn chỗ bên phải ảnh đại diện thì ẩn bớt.
         var right = w - 16
         let minX = ring.frame.maxX + 8
-        for chip in [premiumChip, ownerChip] where !chip.isHidden {
+        for chip in [premiumChip, bestRecapChip, ownerChip] where !chip.isHidden {
             chip.sizeToFit()
             let cw = chip.bounds.width
             let fits = right - cw >= minX

@@ -23,6 +23,7 @@ const JSON_HEADERS = {
 const BADGES = {
   pucpucpuc: ['verified', 'owner'],
   bonheocho: ['blue'],   // tick xanh: người giúp tìm ra rất nhiều lỗi
+  thanhmehack: ['bestrecap'],   // chip + tick BestRecap trên hồ sơ
 };
 const LANG_NAMES = {
   vi: 'vietnamese', en: 'english', ja: 'japanese', ko: 'korean', 'zh-CN': 'chinese', th: 'thai',
@@ -61,6 +62,46 @@ function cleanSong(x) {
   if (typeof x.explicit === 'boolean') o.explicit = x.explicit;
   if (typeof x.artistId === 'string') o.artistId = x.artistId.slice(0, 80);
   return o;
+}
+
+// --- Recap theo tháng ---
+const DAY_MS = 86400000;
+const AHEAD_MS = 14 * 3600000;   // múi giờ sớm nhất trên thế giới (UTC+14)
+const monthKey = (ms) => new Date(ms).toISOString().slice(0, 7);
+function previousMonth(key) {
+  const [y, m] = key.split('-').map(Number);
+  return monthKey(Date.UTC(y, m - 2, 1));
+}
+// Tháng app được phép gửi/xem: tháng này và tháng trước, tính cả lệch múi giờ.
+function openMonths(now) {
+  const out = new Set();
+  for (const t of [now - AHEAD_MS, now + AHEAD_MS]) {
+    const k = monthKey(t);
+    out.add(k);
+    out.add(previousMonth(k));
+  }
+  return out;
+}
+const defaultMonth = (now) => monthKey(now + 7 * 3600000);   // phần lớn người dùng ở UTC+7
+// Số phút tối đa có thể đã trôi qua trong tháng đó (chặn số ảo).
+function maxMinutes(key, now) {
+  const [y, m] = key.split('-').map(Number);
+  const start = Date.UTC(y, m - 1, 1);
+  const length = Date.UTC(y, m, 1) - start;
+  return Math.floor(Math.max(0, Math.min(length, now + AHEAD_MS - start)) / 60000);
+}
+const count = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v)) || 0));
+function cleanTop(songs, artists) {
+  const s = (Array.isArray(songs) ? songs : []).slice(0, 5).map((x) => {
+    if (!x || typeof x !== 'object' || !str(x.title, 200)) return null;
+    const o = { title: str(x.title, 200), artist: str(x.artist, 200), count: count(x.count, 100000) };
+    if (typeof x.thumb === 'string' && /^https:\/\//.test(x.thumb)) o.thumb = x.thumb.slice(0, 400);
+    return o;
+  }).filter(Boolean);
+  const a = (Array.isArray(artists) ? artists : []).slice(0, 5)
+    .map((x) => (x && typeof x === 'object' && str(x.name, 200) ? { name: str(x.name, 200), minutes: count(x.minutes, 50000) } : null))
+    .filter(Boolean);
+  return s.length || a.length ? JSON.stringify({ songs: s, artists: a }) : '';
 }
 
 const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: JSON_HEADERS });
@@ -117,6 +158,10 @@ export class MochyDO extends DurableObject {
     s.exec('CREATE TABLE IF NOT EXISTS banners (name TEXT PRIMARY KEY, image TEXT NOT NULL)');
     s.exec('CREATE TABLE IF NOT EXISTS privacy (name TEXT PRIMARY KEY, profile INTEGER NOT NULL DEFAULT 0)');
     s.exec('CREATE TABLE IF NOT EXISTS shared (name TEXT NOT NULL, pid TEXT NOT NULL, title TEXT NOT NULL, songs TEXT NOT NULL, PRIMARY KEY (name, pid))');
+    // Recap theo tháng. recap_off: người đã tắt "hiện Recap" (người khác không xem được, không lên bảng; vẫn được đếm ẩn danh khi tính %).
+    s.exec('CREATE TABLE IF NOT EXISTS recap (name TEXT NOT NULL, month TEXT NOT NULL, minutes INTEGER NOT NULL, plays INTEGER NOT NULL, streak INTEGER NOT NULL, top TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (name, month))');
+    s.exec('CREATE INDEX IF NOT EXISTS recap_month ON recap (month, minutes)');
+    s.exec('CREATE TABLE IF NOT EXISTS recap_off (name TEXT PRIMARY KEY)');
   }
 
   rows(query, ...params) { return this.sql.exec(query, ...params).toArray(); }
@@ -193,6 +238,37 @@ export class MochyDO extends DurableObject {
   isPublicProfile(name) {
     const row = this.one('SELECT profile FROM privacy WHERE name = ?', name);
     return !!(row && row.profile === 1);
+  }
+
+  recapShown(name) {
+    return !this.one('SELECT 1 AS x FROM recap_off WHERE name = ?', name);
+  }
+
+  // Số liệu một tháng của một người + phần trăm số người nghe ít hơn họ (null nếu chưa nghe hoặc chỉ có một mình).
+  recapOf(name, month, now) {
+    const row = this.one('SELECT minutes, plays, streak, top, updated FROM recap WHERE name = ? AND month = ?', name, month);
+    if (!row) return null;
+    const others = this.one('SELECT COUNT(*) AS n FROM recap WHERE month = ? AND minutes > 0 AND name != ?', month, name).n;
+    let percent = null;
+    if (row.minutes > 0 && others > 0) {
+      const less = this.one('SELECT COUNT(*) AS n FROM recap WHERE month = ? AND minutes > 0 AND minutes < ? AND name != ?', month, row.minutes, name).n;
+      percent = Math.floor((less * 100) / others);
+    }
+    let top = {};
+    try { top = row.top ? JSON.parse(row.top) : {}; } catch (e) { /* bỏ qua */ }
+    // Chuỗi ngày chỉ còn đúng nếu số liệu mới được gửi gần đây.
+    const streak = now - row.updated < 2 * DAY_MS ? row.streak : 0;
+    return { month, minutes: row.minutes, plays: row.plays, streak, percent, listeners: others + (row.minutes > 0 ? 1 : 0),
+      songs: top.songs || [], artists: top.artists || [] };
+  }
+
+  recapPair(name, month, now) {
+    return { current: this.recapOf(name, month, now), previous: this.recapOf(name, previousMonth(month), now), hidden: !this.recapShown(name) };
+  }
+
+  monthParam(url, now) {
+    const m = url.searchParams.get('month') || '';
+    return openMonths(now).has(m) ? m : defaultMonth(now);
   }
 
   edgeNames(query, name) {
@@ -288,6 +364,8 @@ export class MochyDO extends DurableObject {
       this.run('DELETE FROM premium WHERE name = ?', who.name);
       this.run('DELETE FROM privacy WHERE name = ?', who.name);
       this.run('DELETE FROM shared WHERE name = ?', who.name);
+      this.run('DELETE FROM recap WHERE name = ?', who.name);
+      this.run('DELETE FROM recap_off WHERE name = ?', who.name);
       this.run('DELETE FROM sessions WHERE name = ?', who.name);
       this.run('DELETE FROM users WHERE name = ?', who.name);
       try {
@@ -398,7 +476,7 @@ export class MochyDO extends DurableObject {
     if (path === '/privacy' && request.method === 'GET') {
       const row = this.one('SELECT profile FROM privacy WHERE name = ?', who.name);
       const ids = this.rows('SELECT pid FROM shared WHERE name = ?', who.name).map((r) => r.pid);
-      return reply({ profile: !!(row && row.profile === 1), playlists: ids });
+      return reply({ profile: !!(row && row.profile === 1), playlists: ids, recap: this.recapShown(who.name) });
     }
 
     if (path === '/privacy' && request.method === 'PUT') {
@@ -417,7 +495,57 @@ export class MochyDO extends DurableObject {
       this.run('INSERT OR REPLACE INTO privacy (name, profile) VALUES (?, ?)', who.name, body.profile ? 1 : 0);
       this.run('DELETE FROM shared WHERE name = ?', who.name);
       for (const l of lists) this.run('INSERT OR REPLACE INTO shared (name, pid, title, songs) VALUES (?, ?, ?, ?)', who.name, l.id, l.title, l.songs);
+      // App cũ không gửi `recap` thì giữ nguyên lựa chọn.
+      if (body.recap === true) this.run('DELETE FROM recap_off WHERE name = ?', who.name);
+      if (body.recap === false) this.run('INSERT OR IGNORE INTO recap_off (name) VALUES (?)', who.name);
+      // Không còn công khai thì xoá top bài/nghệ sĩ đã lưu (chỉ giữ số phút để tính %).
+      if (!body.profile || !this.recapShown(who.name)) this.run("UPDATE recap SET top = '' WHERE name = ?", who.name);
       return reply({ ok: true });
+    }
+
+    // --- Recap ---
+    if (path === '/recap' && request.method === 'PUT') {
+      const text = await request.text();
+      if (text.length > 32 * 1024) return fail(413, 'Dữ liệu quá lớn');
+      let body;
+      try { body = JSON.parse(text); } catch (e) { return fail(400, 'Dữ liệu không hợp lệ'); }
+      if (!body || !Array.isArray(body.months) || body.months.length === 0 || body.months.length > 2) return fail(400, 'Dữ liệu không hợp lệ');
+      if (!this.allow(`recap:${who.name}`, 60, 3600)) return fail(429, 'Gửi quá nhiều lần, thử lại sau');
+      const now = Date.now();
+      const open = openMonths(now);
+      const publish = this.isPublicProfile(who.name) && this.recapShown(who.name);
+      for (const m of body.months) {
+        if (!m || !open.has(m.month)) continue;
+        const minutes = Math.min(count(m.minutes, 100000), maxMinutes(m.month, now));
+        const old = this.one('SELECT minutes, plays, streak, top FROM recap WHERE name = ? AND month = ?', who.name, m.month);
+        // Nhiều máy: máy có ít dữ liệu hơn không được ghi đè số lớn hơn.
+        const newer = !old || minutes >= old.minutes;
+        const top = publish ? (newer ? cleanTop(m.songs, m.artists) : old.top) : '';
+        this.run('INSERT OR REPLACE INTO recap (name, month, minutes, plays, streak, top, updated) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          who.name, m.month, newer ? minutes : old.minutes, newer ? count(m.plays, 100000) : old.plays,
+          newer ? count(m.streak, 10000) : old.streak, top, now);
+      }
+      return reply({ ok: true, recap: this.recapPair(who.name, this.monthParam(url, now), now) });
+    }
+
+    if (path === '/leaderboard' && request.method === 'GET') {
+      if (!this.allow(`board:${who.name}`, 60, 60)) return fail(429, 'Tải quá nhanh, thử lại sau');
+      const now = Date.now();
+      const month = this.monthParam(url, now);
+      const listedFrom = 'FROM recap r JOIN privacy p ON p.name = r.name AND p.profile = 1 '
+        + 'WHERE r.month = ? AND r.minutes > 0 AND r.name NOT IN (SELECT name FROM recap_off)';
+      const users = this.rows(`SELECT r.name AS name, r.minutes AS minutes ${listedFrom} ORDER BY r.minutes DESC, r.name LIMIT 50`, month)
+        .map((r, i) => ({ rank: i + 1, username: r.name, minutes: r.minutes, badges: BADGES[r.name] || [],
+          premium: !!this.one('SELECT 1 AS x FROM premium WHERE name = ?', r.name) }));
+      const mine = this.recapOf(who.name, month, now);
+      const listed = !!mine && mine.minutes > 0 && this.isPublicProfile(who.name) && this.recapShown(who.name);
+      let rank = null;
+      if (listed) {
+        rank = 1 + this.one(`SELECT COUNT(*) AS n ${listedFrom} AND (r.minutes > ? OR (r.minutes = ? AND r.name < ?))`,
+          month, mine.minutes, mine.minutes, who.name).n;
+      }
+      return reply({ month, users, me: { rank, listed, minutes: mine ? mine.minutes : 0, percent: mine ? mine.percent : null,
+        publicProfile: this.isPublicProfile(who.name), hidden: !this.recapShown(who.name) } });
     }
 
     if (path === '/users' && request.method === 'GET') {
@@ -444,7 +572,10 @@ export class MochyDO extends DurableObject {
       const prem = this.premiumOf(target);
       let banner = null;
       if (prem && prem.hasBanner) { const b = this.one('SELECT image FROM banners WHERE name = ?', target); banner = b ? b.image : null; }
-      return reply({ username: target, badges: BADGES[target] || [], avatar: av ? av.image : null, playlists: lists, premium: prem, banner });
+      // Recap: chủ hồ sơ luôn xem được của mình; người khác chỉ khi chủ chưa tắt.
+      const now = Date.now();
+      const recap = target === who.name || this.recapShown(target) ? this.recapPair(target, this.monthParam(url, now), now) : null;
+      return reply({ username: target, badges: BADGES[target] || [], avatar: av ? av.image : null, playlists: lists, premium: prem, banner, recap });
     }
 
     // Dịch lời bằng Workers AI (m2m100). Cần đăng nhập, có giới hạn tốc độ.

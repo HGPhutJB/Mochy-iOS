@@ -37,6 +37,7 @@ final class AccountAvatarButton: UIButton {
     static let blueTick = UIColor(red: 0.11, green: 0.61, blue: 0.94, alpha: 1)
     /// Tick vàng riêng cho tài khoản taojb.
     static let goldTick = UIColor(red: 1.0, green: 0.78, blue: 0.14, alpha: 1)
+    static let bestRecapColor = UIColor(red: 0.76, green: 0.28, blue: 0.98, alpha: 1)   // tick BestRecap
 
     /// Tick đã xác minh: hình tròn màu `color`, dấu ✓ trắng (đen nếu nền tròn rất sáng, để dấu không chìm). Tick đen có viền trắng mảnh để vẫn thấy
     /// trên nền tối; `ring` nil = theo chế độ sáng/tối của app, true/false = ép (thẻ hồ sơ luôn tối nên truyền true).

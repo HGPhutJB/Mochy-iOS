@@ -137,8 +137,10 @@ final class MochyCloud {
             // Tách dữ liệu: khách cất riêng vào máy; tài khoản (mới hay đổi) thay hẳn bằng dữ liệu của nó, không đẩy playlist khách lên.
             if !self.isLoggedIn {
                 Library.shared.stashGuestAndClear()
+                PlayLog.shared.stashGuestAndClear()
             } else if (self.username ?? "").lowercased() != name.lowercased() {
                 Library.shared.clearForAccountSwitch()
+                PlayLog.shared.clearForAccountSwitch()
             }
             Keychain.set(token, for: "mochy.token")
             Keychain.set(name, for: "mochy.user")
@@ -168,6 +170,7 @@ final class MochyCloud {
         pushWork?.cancel()
         CloudSocial.shared.reset()
         Library.shared.restoreGuest()
+        PlayLog.shared.restoreGuest()
         UserDefaults.standard.removeObject(forKey: "cloud.badges")
         UserDefaults.standard.removeObject(forKey: "cloud.lastSync")
         NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
@@ -286,7 +289,8 @@ final class MochyCloud {
         store.playlists = store.playlists.filter { $0.id != Library.cloudDownloadsId }
         let settings = BackupManager.Settings(quality: AppSettings.audioQuality.rawValue, video: AppSettings.videoBackdrop,
                                               blur: AppSettings.playerBlur.rawValue, lyricWeight: AppSettings.lyricWeight, theme: Theme.mode.rawValue)
-        return CloudBlob(library: store, settings: settings, plays: PlayLog.shared.records, downloaded: Library.shared.downloads)
+        // Chỉ gửi các lượt nghe mới nhất: gửi hết (tới 30.000) sẽ vượt giới hạn 2 MB của máy chủ và làm hỏng cả đồng bộ.
+        return CloudBlob(library: store, settings: settings, plays: Array(PlayLog.shared.records.suffix(5000)), downloaded: Library.shared.downloads)
     }
 
     private func encode(_ blob: CloudBlob, sorted: Bool) -> String? {
