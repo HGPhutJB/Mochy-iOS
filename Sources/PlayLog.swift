@@ -53,11 +53,50 @@ final class PlayLog {
     }
 
     func merge(_ other: [PlayRecord]) {
-        let known = Set(records.map { "\($0.id)|\(Int($0.date.timeIntervalSince1970))" })
-        for r in other where !known.contains("\(r.id)|\(Int(r.date.timeIntervalSince1970))") { records.append(r) }
+        func key(_ r: PlayRecord) -> String { return "\(r.id)|\(Int(r.date.timeIntervalSince1970))" }
+        var known = [String: Int]()
+        for (i, r) in records.enumerated() { known[key(r)] = i }
+        for r in other {
+            if let i = known[key(r)] {
+                // Cùng một lượt nghe: giữ số giây lớn hơn (bản đồng bộ sớm thường chưa đủ thời gian).
+                if r.seconds > records[i].seconds { records[i].seconds = r.seconds }
+            } else {
+                known[key(r)] = records.count
+                records.append(r)
+            }
+        }
         records.sort { $0.date < $1.date }
         if records.count > limit { records.removeFirst(records.count - limit) }
         markDirty()
+    }
+
+    // MARK: - Tách theo tài khoản (đi cùng Library) để lượt nghe của người này không bị tính cho người khác.
+
+    private var guestURL: URL { return Library.supportDirectory.appendingPathComponent("plays-guest.json") }
+
+    /// Đăng nhập từ chế độ khách: cất lượt nghe của khách rồi bắt đầu trống.
+    func stashGuestAndClear() {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        if let data = try? encoder.encode(records) { try? data.write(to: guestURL, options: .atomic) }
+        clearForAccountSwitch()
+    }
+
+    func clearForAccountSwitch() {
+        records = []
+        markDirty()
+        flush()
+    }
+
+    /// Đăng xuất: trả lại lượt nghe của khách. Không có bản cất thì giữ nguyên.
+    func restoreGuest() {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        guard let data = try? Data(contentsOf: guestURL), let list = try? decoder.decode([PlayRecord].self, from: data) else { return }
+        records = list
+        try? FileManager.default.removeItem(at: guestURL)
+        markDirty()
+        flush()
     }
 
     private func markDirty() {

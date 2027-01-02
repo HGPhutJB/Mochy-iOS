@@ -33,6 +33,8 @@ final class RecapViewController: UIViewController {
     private let scroll = UIScrollView()
     private let content = UIStackView()
     private let segmented = UISegmentedControl(items: Period.allCases.map { $0.title })
+    private var pair: RecapPair?
+    private weak var boardButton: UIButton?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -71,11 +73,22 @@ final class RecapViewController: UIViewController {
         rebuild()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        RecapSync.shared.refresh { [weak self] pair, _ in
+            guard let self = self, let pair = pair else { return }
+            self.pair = pair
+            self.rebuild()
+        }
+    }
+
     @objc private func periodChanged() { rebuild() }
 
     // MARK: - Tính toán
 
     private func records(in period: Period) -> [PlayRecord] {
+        // "Tháng" là tháng dương lịch hiện tại, khớp với danh hiệu và bảng xếp hạng.
+        if period == .month { return RecapMath.records(month: RecapMath.currentMonth) }
         let all = PlayLog.shared.records
         guard let days = period.days else { return all }
         let from = Date().addingTimeInterval(-Double(days) * 86400)
@@ -88,58 +101,86 @@ final class RecapViewController: UIViewController {
         content.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let period = Period(rawValue: segmented.selectedSegmentIndex) ?? .month
         let list = records(in: period)
-        if list.isEmpty {
+        let played = list.filter { RecapMath.counted($0) }
+        if period == .month {
+            addMonthCard(local: RecapMath.minutes(list))
+        }
+        if played.isEmpty {
             content.addArrangedSubview(label(L("Chưa có dữ liệu nghe trong khoảng này.\nNghe nhạc một lúc rồi quay lại nhé."), font: Theme.regular(16), color: Theme.secondaryText, centered: true))
             return
         }
-        // Lượt nghe cũ (trước khi có Recap) chưa có thời gian: ước tính 3 phút rưỡi mỗi bài.
-        let totalSeconds = list.reduce(0.0) { $0 + ($1.seconds > 0 ? $1.seconds : 210) }
-        let uniqueSongs = Set(list.map { $0.id }).count
-        let uniqueArtists = Set(list.map { $0.artist }).filter { !$0.isEmpty }.count
+        let totalSeconds = list.reduce(0.0) { $0 + $1.seconds }
+        let uniqueSongs = Set(played.map { $0.id }).count
+        let uniqueArtists = Set(played.map { $0.artist }).filter { !$0.isEmpty }.count
 
-        content.addArrangedSubview(heroCard(minutes: minutes(totalSeconds), plays: list.count, songs: uniqueSongs, artists: uniqueArtists))
+        if period == .month {
+            content.addArrangedSubview(label(Lf("%@ lượt nghe · %@ bài · %@ nghệ sĩ", played.count, uniqueSongs, uniqueArtists), font: Theme.bold(14), color: Theme.secondaryText, centered: true))
+        } else {
+            content.addArrangedSubview(heroCard(minutes: minutes(totalSeconds), plays: played.count, songs: uniqueSongs, artists: uniqueArtists))
+        }
         addTasteCard()
 
-        var songCounts: [String: (record: PlayRecord, count: Int)] = [:]
-        var artistSeconds: [String: Double] = [:]
+        content.addArrangedSubview(section(L("Bài nghe nhiều nhất"), rows: RecapMath.topSongs(list).enumerated().map { i, e in
+            (String(i + 1), e.title, e.artist, Lf("%@ lần", e.count), e.thumb)
+        }))
+        content.addArrangedSubview(section(L("Nghệ sĩ nghe nhiều nhất"), rows: RecapMath.topArtists(list).enumerated().map { i, e in
+            (String(i + 1), e.name, "", Lf("%@ phút", e.minutes), nil)
+        }))
+
         var weekdays = [Int](repeating: 0, count: 8)
         var hours = [Int](repeating: 0, count: 24)
-        let calendar = Calendar.current
+        let calendar = RecapMath.calendar
         var days = Set<Date>()
-        for r in list {
-            var entry = songCounts[r.id] ?? (r, 0)
-            entry.count += 1
-            songCounts[r.id] = entry
-            if !r.artist.isEmpty { artistSeconds[r.artist, default: 0] += r.seconds > 0 ? r.seconds : 210 }
+        for r in played {
             weekdays[calendar.component(.weekday, from: r.date)] += 1
             hours[calendar.component(.hour, from: r.date)] += 1
             days.insert(calendar.startOfDay(for: r.date))
         }
-        let topSongs = songCounts.values.sorted { $0.count > $1.count }.prefix(5)
-        content.addArrangedSubview(section(L("Bài nghe nhiều nhất"), rows: topSongs.enumerated().map { i, e in
-            (String(i + 1), e.record.title, e.record.artist, Lf("%@ lần", e.count), e.record.thumb)
-        }))
-        let topArtists = artistSeconds.sorted { $0.value > $1.value }.prefix(5)
-        content.addArrangedSubview(section(L("Nghệ sĩ nghe nhiều nhất"), rows: topArtists.enumerated().map { i, e in
-            (String(i + 1), e.key, "", Lf("%@ phút", minutes(e.value)), nil)
-        }))
-
         let names = ["", L("Chủ nhật"), L("Thứ Hai"), L("Thứ Ba"), L("Thứ Tư"), L("Thứ Năm"), L("Thứ Sáu"), L("Thứ Bảy")]
         let bestDay = (1...7).max { weekdays[$0] < weekdays[$1] } ?? 1
         let bestHour = (0..<24).max { hours[$0] < hours[$1] } ?? 0
-        var streak = 0
-        var cursor = calendar.startOfDay(for: Date())
-        if !days.contains(cursor) { cursor = calendar.date(byAdding: .day, value: -1, to: cursor) ?? cursor }
-        while days.contains(cursor) {
-            streak += 1
-            cursor = calendar.date(byAdding: .day, value: -1, to: cursor) ?? cursor.addingTimeInterval(-86400)
-        }
         content.addArrangedSubview(section(L("Thói quen"), rows: [
             ("", L("Ngày nghe nhiều nhất"), names[bestDay], "", nil),
             ("", L("Giờ nghe nhiều nhất"), Lf("%@ giờ", bestHour), "", nil),
-            ("", L("Chuỗi ngày liên tiếp"), Lf("%@ ngày", streak), "", nil),
+            ("", L("Chuỗi ngày liên tiếp"), Lf("%@ ngày", RecapMath.streak()), "", nil),
             ("", L("Số ngày có nghe"), Lf("%@ ngày", days.count), "", nil)
         ]))
+    }
+
+    /// Thẻ danh hiệu của tháng này + nút bảng xếp hạng.
+    private func addMonthCard(local: Int) {
+        let month = RecapMath.currentMonth
+        // Máy chủ có thể giữ số lớn hơn (nghe trên máy khác).
+        let server = pair?.current?.month == month ? pair?.current : nil
+        let total = max(local, server?.minutes ?? 0)
+        var lines: [String] = []
+        if !MochyCloud.shared.isLoggedIn {
+            lines.append(L("Đăng nhập tài khoản Mochy để xem bạn vượt bao nhiêu % người nghe."))
+        } else if let server = server, let text = RecapUI.percentText(server) {
+            lines.append(text)
+        }
+        content.addArrangedSubview(RecapUI.hero(month: month, minutes: total, lines: lines))
+        if let previous = pair?.previous, previous.minutes > 0 {
+            var text = Lf("Tháng %@: %@ phút · %@", RecapMath.monthLabel(previous.month), previous.minutes, RecapTier.of(minutes: previous.minutes).title)
+            if let percent = previous.percent { text += " · " + Lf("vượt %@%", percent) }
+            content.addArrangedSubview(label(text, font: Theme.regular(13), color: Theme.secondaryText, centered: true))
+        }
+        guard MochyCloud.shared.isLoggedIn else { return }
+        let board = UIButton(type: .system)
+        board.setTitle(L("Xem bảng xếp hạng"), for: .normal)
+        board.titleLabel?.font = Theme.bold(15)
+        board.setTitleColor(Theme.accent, for: .normal)
+        board.backgroundColor = Theme.card
+        board.layer.cornerRadius = 22
+        board.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        board.addTarget(self, action: #selector(openLeaderboard), for: .touchUpInside)
+        content.addArrangedSubview(board)
+        boardButton = board
+    }
+
+    @objc private func openLeaderboard() {
+        Haptics.tap()
+        navigationController?.pushViewController(LeaderboardViewController(), animated: true)
     }
 
     // MARK: - Gu nghe nhạc
@@ -266,6 +307,10 @@ final class RecapViewController: UIViewController {
     // MARK: - Chia sẻ
 
     @objc private func share() {
+        // Nút bấm không đưa vào ảnh chia sẻ.
+        boardButton?.isHidden = true
+        view.layoutIfNeeded()
+        defer { boardButton?.isHidden = false }
         UIGraphicsBeginImageContextWithOptions(content.bounds.size, true, 2)
         Theme.background.setFill()
         UIRectFill(CGRect(origin: .zero, size: content.bounds.size))
